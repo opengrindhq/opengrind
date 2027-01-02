@@ -1,0 +1,735 @@
+# Tagging and Hashtag Service: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The one thought that carries the whole story: a post knows its tags, a tag doesn't
+# know its posts. So we keep lists by tag, and every list is a copy of what a post says.
+#
+# Values to assume in numbers.yaml (each placeholder brings its own unit):
+#   posts_day 500 million posts a day; posts_peak 20,000 posts a second; tags_per_post 3 tags;
+#   max_tags 30 tags; tag_rows_peak = posts_peak x tags_per_post = 60,000 rows a second;
+#   db_writes 5,000 rows a second, one machine, each row's version checked; tag_posts
+#   20 million posts; hot_opens 100,000 opens a second; db_reads 20,000 pages a second;
+#   page_servers 50 page servers; page_kept 1 second; hot_refreshes = 50 reads a second;
+#   hot_posts 8,000 posts a second (part of posts_peak); list_parts 8 parts;
+#   part_rate = 1,000 rows a second; listed_within 5 seconds; marker_days 7 days; log_days 3 days.
+#   list_machines 24 list machines, each half full at the peak: usual_rate = 2,500 rows a second.
+#   So a part's machine takes 2,500 + 1,000. Two parts would make it 6,500 (two_parts), four
+#   4,500 (four_parts). cache_reads 100,000 pages a second, one cache machine flat out.
+#   worker_silence 30 seconds before a quiet worker is replaced.
+#   tag_limit 2,000 rows a second, the most one list may take; cut_after 2 minutes, from the flood to
+#   the cut. So 720,000 rows wait (waiting_rows), and fill in over 6 minutes (gap_fills).
+#   takeover 30 seconds before a copy takes over from a machine that died.
+# Post ids grow with time: 481 is older than Priya's 900, and 2,090 to 2,099 are newer.
+outline: 1
+question: hld-tagging-and-hashtag-service
+
+hard: >-
+  A post is saved once, but it must be found under each of its tags. So every tag
+  has a list, and each list is a copy of something the post says. Copies go wrong:
+  one is never written, an old change lands after a new one, a deleted post stays
+  listed. And one busy tag can be more than a machine can write or read.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-requirement, grow-by-pressure]
+  why: >-
+    The question already describes one post's life: it's saved with its tags, listed,
+    the tagged person is told, it's edited, it's deleted. So we follow one post,
+    Priya's, in that order, and add a part wherever it gets stuck. A newcomer knows
+    each of these moments from any social app, and can check each list by eye on a
+    few rows. It also keeps the hard part in view: each step asks whether the lists
+    still say what the post says. The problem set in the question (an old change
+    that lands after a newer one) is paid off in step 8. The busy tag comes last,
+    when the fireworks start: by then the lists are right, and only then do we make
+    them fast. Starting with the busy tag would show machinery before a reader knows
+    what a tag's list is for.
+
+example:
+  story: >-
+    It's the night of a lantern festival. At 20:40 Priya posts a photo: "Lanterns
+    over the river! @tomas #lanternfest #river". Tomas is told. At 20:42 she sees it's
+    a canal, and changes #river to #canal. At 21:10 she deletes the post. At 22:00
+    the fireworks start, and half the city posts to #lanternfest and opens its page.
+  small: >-
+    Priya's post has three tags: #lanternfest, #river and Tomas. Version 1 is what
+    she published, version 2 is her edit, version 3 is the delete. The #river list
+    holds her row at version 1. After the edit it must not show her post, whatever
+    order the two changes arrive in.
+  values:
+    author: Priya
+    tagged: Tomas
+    reader: Mei
+    busy_tag: '#lanternfest'
+    removed_tag: '#river'
+    added_tag: '#canal'
+    posted: '20:40'
+    edited: '20:42'
+    deleted: '21:10'
+    fireworks: '22:00'
+
+scope:
+  asks:
+    - you: What does a tag's page show?
+      them: The newest posts first, twenty at a time, as far back as you care to scroll. Every post with the tag must be there.
+    - you: How soon must a new post be on its tags' pages?
+      them: The tags are on the post the moment it's published. On a normal day, its tags' pages have it within {{listed_within}}.
+    - you: And when a tag or a post is removed?
+      them: Gone from the tag's page within {{listed_within}} too, even on a bad day. People delete posts for a reason.
+    - you: How many tags can one post have?
+      them: At most {{max_tags}}, people and hashtags together. Most have about {{tags_per_post}}.
+    - you: Are posts from private accounts listed?
+      them: No, only public posts. If a post turns private, treat it like a delete here.
+    - you: Should Tomas hear about it again each time the post is edited?
+      them: No. He hears once per post.
+  must:
+    - Save a post's hashtags and tagged people with it, when it's published.
+    - List every public post with a given tag, newest first. A tagged person has such a list too.
+    - Tell a tagged person, once per post.
+    - Take a tag off when the post is edited, and every tag when it's deleted.
+  well:
+    - '{{posts_peak}} at the busiest moment, with about {{tags_per_post}} each.'
+    - 'One busy tag: {{hot_posts}} and {{hot_opens}}.'
+    - A new post listed within {{listed_within}} on a normal day. A removed one gone within {{listed_within}}, always.
+  not_now:
+    - Which tags are trending, and the "top posts" of a tag. Both are ranking, and come back as variants for practice.
+    - Suggesting tags as you type.
+    - The home feed, and storing the photos.
+
+numbers_that_matter:
+  - n: tag_rows_peak
+    decides: 'One machine can''t take the writes, so the tag lists are split over many (step 4).'
+  - n: hot_opens
+    decides: 'One tag''s page is opened more often than one machine can answer (step 10).'
+  - n: hot_posts
+    decides: 'One tag''s list gets more writes than one machine can take (step 11).'
+
+steps:
+  - id: keep-tags
+    title: Save the tags with the post
+    reason:
+      kind: requirement
+      says: 'Priya publishes "Lanterns over the river! @tomas #lanternfest #river". From that moment the post must carry its three tags.'
+    idea: >-
+      When the post arrives, the post server picks out the tags and saves them in the
+      post's own row, in the same write as the text. There's never a moment when the
+      post exists without its tags. It saves what a tag means, not how it was typed.
+      #LanternFest and #lanternfest are one tag, so hashtags are saved in lower case.
+      Tomas can change his name tomorrow, so he's saved as his user id.
+    moves: [simplest-design, tiny-example]
+    cost: The server does a little work on each post, and looks up one user per tagged name. At most {{max_tags}}, so the work is bounded.
+    leaves_open: 'We can go from a post to its tags. Mei taps #lanternfest, and needs to go the other way.'
+    numbers: [max_tags]
+    term: null
+    pictures: [map:keep-tags, saved-post]
+    ask: 'Priya''s text has @tomas, #lanternfest and #river in it. What exactly do we save, and when?'
+    wrong:
+      - says: 'Save only the text, and look for the # signs later'
+        breaks: 'every reader has to pick the tags out again, and "@tomas" points at nobody once he changes his name'
+      - says: 'Publish the post, then add its tags in a second write'
+        breaks: 'if the server stops between the two, the post is live with no tags'
+    exit: Why save Tomas's user id rather than the name Priya typed?
+
+  - id: tag-lists
+    title: Find every post with a tag
+    reason:
+      kind: number
+      n: posts_day
+      says: 'Mei taps #lanternfest. With only the posts table, we''d read every post there is to see which ones have it, and we add {{posts_day}}.'
+    idea: >-
+      Keep a second table, turned the other way round. It has one row for each tag on
+      each post: the tag, then the post's id. This is an inverted index, like the index
+      at the back of a book. To open #lanternfest, read the rows whose tag is
+      #lanternfest. Tomas is a tag as well, so the posts he's tagged in are found the
+      same way. For now both tables are in one database, so the post and its three
+      rows are saved in one transaction: all of them, or none.
+    moves: [simplest-design, real-sql]
+    cost: 'Priya''s post is now four rows, not one. And the same fact, "this post has #river", is written in two places.'
+    leaves_open: '#lanternfest has {{tag_posts}}. Mei wants the newest twenty.'
+    numbers: [posts_day, tag_posts]
+    term: inverted-index
+    pictures: [map:tag-lists, turned-round]
+    ask: 'The posts table says which tags a post has. Mei wants the posts a tag has. What do we add?'
+    wrong:
+      - says: 'Search the text of every post for the tag'
+        breaks: 'one tap reads every post ever published'
+      - says: 'Keep one row per tag, holding a list of all its post ids'
+        breaks: 'a busy tag''s row grows to millions of ids, and every new post has to change that same row'
+    exit: What does one row of the tag lists hold, and how many rows does Priya's post add?
+
+  - id: newest-first
+    title: Show the newest twenty, then the next
+    reason:
+      kind: number
+      n: tag_posts
+      says: '#lanternfest is on {{tag_posts}}. Fetching them all and sorting them, to show twenty, is work thrown away on every tap.'
+    idea: >-
+      Keep each tag's rows sorted, newest first. A post's id starts with the time it
+      was published, so the table's key is the tag, then the post id. The newest twenty
+      are the first twenty rows, side by side, and reading them costs the same for a
+      tag with forty posts or forty million. The next page starts just after the last
+      post id Mei saw. That id is a cursor.
+    worked: >-
+      Mei's first page ends at post 481. While she reads, three new posts arrive at the
+      top. "Skip twenty rows" would show her three posts again. "Start after 481" shows
+      her the right ones, whatever arrived above.
+    moves: [tiny-example, wrong-answer-failing, real-sql]
+    cost: >-
+      There's one order only, by the time the post was published. A tag added in a
+      later edit puts the post where its own time belongs, not at the top. That's also what
+      stops people from adding a busy tag to an old post to push it up.
+    leaves_open: This works, and for a small app it's enough. Our app is not small.
+    numbers: [tag_posts]
+    term: cursor
+    pictures: [one-stretch]
+    ask: 'How do we show the newest twenty of a very long list, and then the next twenty?'
+    wrong:
+      - says: 'For page two, skip the first twenty rows'
+        breaks: 'posts that arrived since push rows down, so she sees some of them twice, and a deep page reads everything it skips'
+    exit: New posts arrive while Mei reads page one. Why doesn't she see a post twice on page two?
+
+  - id: split
+    title: Spread the lists over many machines
+    reason:
+      kind: number
+      n: tag_rows_peak
+      against: db_writes
+      says: 'At the busiest moment we write {{tag_rows_peak}} to the lists. One machine takes about {{db_writes}}. Even the posts alone, {{posts_peak}}, are too many for it.'
+    idea: >-
+      Split the rows over many machines. What we split by decides what a reader pays.
+      Split the lists by tag, and all of #lanternfest is on one machine, so Mei's page
+      asks one. The posts are split by post id, because a post is always looked up by
+      its id. The tag's machine gives twenty ids, and the page server then asks for
+      those twenty posts. We run {{list_machines}} for the lists. At the peak each one takes
+      about {{usual_rate}}, half of what it can, so there's room when something goes wrong.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep a post''s tag rows beside the post, split by post id'
+        verdict: 'works at a cost'
+        why: 'saving stays one transaction, but every page asks every machine, so each machine sees every page that''s opened. Adding machines adds no room for readers'
+      - try: 'Split the lists by tag'
+        verdict: 'our pick'
+        why: 'one page asks one machine, so each new machine takes a share of the readers'
+    cost: >-
+      A page is now two trips, for the ids and then for the posts. Priya's post is on
+      one machine while its three rows are on up to three others. And a busy tag's whole list
+      sits on one machine, which steps 10 and 11 come back to.
+      Each machine's rows are also kept on two more, so one can take over if it dies (Go deeper).
+    leaves_open: One transaction can no longer cover the post and its rows.
+    numbers: [tag_rows_peak, db_writes, posts_peak, list_machines, usual_rate]
+    term: partition-key
+    pictures: [map:split, rows-each-second, two-splits]
+    ask: 'The lists must be split over many machines. Should we split them by post, or by tag?'
+    wrong:
+      - says: 'By post, so a post and its tag rows stay together'
+        works_at_a_cost: 'saving is simple, but each page must ask every machine, so adding machines adds no room for readers'
+      - says: 'Add copies of the database'
+        breaks: 'every copy has to take every write, so each is as full as the first'
+    exit: What does splitting by tag make cheap, and what does it make harder?
+
+  - id: never-missed
+    title: Get the post onto every list
+    reason:
+      kind: example
+      says: 'The post server saves Priya''s post, adds it to #lanternfest, and crashes before #river. Nobody is left who knows #river is missing a row.'
+    idea: >-
+      Write down the work that's left, in the same transaction as the post. Beside the
+      post's row, the post server saves a change note: "post 900, version 1, add
+      #lanternfest, #river, Tomas". Version 1 is her first saved version. That table of notes is an outbox. A small relay copies
+      each note to a log, such as Kafka, and saves how far it has copied. The log
+      keeps messages for a few days. It's split by post id, so one post's notes reach one
+      worker, in order. An index worker reads the note and writes the three rows. Only then
+      does it move its place in the log forward. If it stops halfway, another worker starts from
+      that place, and does the whole note again. Writing the same row twice changes nothing.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'The post server writes each list, and retries the ones that fail'
+        verdict: breaks
+        why: 'if it crashes, the retry goes with it'
+      - try: 'One transaction across all the machines'
+        verdict: 'works at a cost'
+        why: 'a post waits for the machines of up to {{max_tags}}, and one that''s down stops every post with a tag on it'
+      - try: 'Save a note with the post, and let a worker follow it'
+        verdict: 'our pick'
+    cost: >-
+      The tags are on the post at once, but the lists follow a second or two later. When a
+      worker or a relay dies, another takes over after {{worker_silence}} of silence. Posting still
+      works, but the posts that worker had in hand are listed late by that long.
+    leaves_open: The lists will be complete. Tomas still doesn't know he was tagged.
+    numbers: [max_tags, worker_silence]
+    term: outbox
+    pictures: [map:never-missed, half-done, note-kept]
+    ask: 'The post server crashes after writing one of three lists. How does the post still get onto the other two?'
+    wrong:
+      - says: 'Retry until every list is written'
+        breaks: 'the retry lives in the server that just crashed'
+      - says: 'Send the message to the log right after saving the post'
+        breaks: 'it can crash between those two as well, and then no message is ever sent'
+      - says: 'One transaction across all the machines'
+        works_at_a_cost: 'a post waits for every one of its tags'' machines, and one that''s down stops every post with a tag on it'
+    exit: Why is the change note saved in the same transaction as the post?
+
+  - id: tell-tomas
+    title: Tell Tomas once
+    reason:
+      kind: requirement
+      says: 'Tomas should hear that Priya tagged him. But a worker that stops halfway does its note again, and a buzz sent twice is noticed.'
+    idea: >-
+      The change is already on the log, so a second worker reads the same notes: the
+      notifier. Before it sends anything, it saves a notification whose key
+      is the post and the person. The key must be unique, so a repeat finds the row and
+      makes no second one. The row also says whether the push went out. Posting doesn't
+      change at all, and a slow push service delays nobody's post.
+    worked: >-
+      The worker saves "post 900, Tomas", sends the push, marks the row as sent, and crashes before
+      moving its place in the log. The next worker reads the note, finds the row marked as sent, and
+      skips it.
+    moves: [tiny-example, numbered-flow]
+    cost: >-
+      If the worker crashes after sending the push and before marking the row, the push
+      goes again. It carries the same key, so his phone shows one banner, though it may
+      buzz again. In the app, his list only ever shows one.
+    leaves_open: Priya's post is saved, listed and announced. Two minutes later she changes it.
+    numbers: []
+    term: idempotency-key
+    pictures: [map:tell-tomas, told-once]
+    ask: 'The worker that tells Tomas may handle the same note twice. How does he hear only once?'
+    wrong:
+      - says: 'The post server sends the push while publishing'
+        breaks: 'a slow push service makes posting slow, and a crash before it is sent means he never hears'
+      - says: 'Move on in the log before sending'
+        breaks: 'a crash in between means he never hears at all'
+    exit: What is the notification's key, and what does it do when a note is handled twice?
+
+  - id: edit
+    title: Change the lists when the post changes
+    reason:
+      kind: example
+      says: 'At 20:42 Priya changes #river to #canal. Her post now says #canal, but #river''s list still has it.'
+    idea: >-
+      Only the edit sees both the old tags and the new ones, so compare them there. In
+      one transaction the post server reads the saved tags, works out what left and what
+      came. It saves the post as version 2, with a note: "post 900, version 2, remove
+      #river, add #canal". #lanternfest and Tomas are on both sides, so nothing
+      happens to them. The index worker follows the note as before. If a person is taken
+      off, the notifier marks their row off, and keeps it, with whether the push went
+      out. So putting them back sends no second push.
+    moves: [tiny-example]
+    cost: >-
+      An edit reads before it writes. If Priya edits on two devices at once, the
+      post's row lets one in at a time, so there's a version 2 and then a version 3. A push
+      already on someone's phone can't be taken back. Tapping it says the tag is gone.
+    leaves_open: 'The notes arrive in order. But a worker that hung and was replaced can wake up later, and still write "add #river", from version 1.'
+    numbers: []
+    term: null
+    pictures: [before-and-after]
+    ask: 'Priya''s edit arrives with the new text. How do we know which lists to change?'
+    wrong:
+      - says: 'Send the new tags to the worker and let it add them'
+        breaks: 'nothing says #river has to go, so the post stays there'
+      - says: 'Remove the post from every list and add it again'
+        works_at_a_cost: 'it ends up right, but the post blinks off the lists that didn''t change'
+    exit: Why must the old and new tags be compared inside the edit's own transaction?
+
+  - id: late-change
+    title: Stop an old change undoing a new one
+    reason:
+      kind: example
+      says: 'The problem from the start. A worker hangs while adding #river. After {{worker_silence}} of silence another takes over, adds it, then removes it for the edit. Then the first wakes up and adds #river back.'
+    idea: >-
+      Let each row remember the version that last changed it, and refuse anything older.
+      Checking and writing is one step on the row's own machine, so two workers can't
+      both pass. A removal can't just delete the row, or there'd be nothing left to
+      compare with. It leaves a marker, a tombstone: "post 900, off, version 2".
+      When the late "add, version 1" arrives, 1 is older than 2, and it's refused. Tomas's
+      notification row carries a version for the same reason.
+    worked: >-
+      #river, post 900. The second worker writes "on, version 1", then "off, version 2".
+      The first worker wakes and asks for "on, version 1". The row holds 2, so nothing
+      changes. If Priya puts #river back, that's version 3, and it goes in.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Send one post''s changes to one worker, in order'
+        verdict: breaks
+        why: 'we''ve done this since step 5, and it isn''t enough: a worker that hung and was replaced can still wake up and write'
+      - try: 'Compare the times at which the workers write'
+        verdict: breaks
+        why: 'the late write has the newest time, and it''s the wrong one'
+      - try: 'Compare the post''s version, row by row'
+        verdict: 'our pick'
+    cost: >-
+      Tombstones take space, and a page reads past them. A cleaner removes each one after
+      {{marker_days}}. The log keeps a note for only {{log_days}}, so by then no old note
+      can be replayed.
+    leaves_open: The lists always end up right. "End up" can still be too late for a delete.
+    numbers: [worker_silence, marker_days, log_days]
+    term: tombstone
+    pictures: ['race:old-lands-last', 'race:versions']
+    ask: 'The old "add #river" lands after the newer "remove #river". How can the list tell which one to believe?'
+    wrong:
+      - says: 'The last write wins'
+        breaks: 'the last one to arrive is the old one'
+      - says: 'Handle each post''s changes in order, on one worker'
+        breaks: 'we already do, and a hung worker that was replaced can still wake up and write'
+    exit: Why does removing a tag leave a marker instead of deleting the row?
+
+  - id: delete
+    title: Hide a deleted post at once
+    reason:
+      kind: example
+      says: 'At 21:10 Priya deletes her post. The index workers are restarting and a few minutes behind, so three lists still have it. We promised {{listed_within}}.'
+    idea: >-
+      Let the post have the last word. The page server already loads the twenty posts to
+      show them. So as it loads each one, it checks: is it still there, is it public, and
+      does it still have this tag? If not, it's left out. The delete is saved as version 3
+      of the post, on the post's one machine, and the next page that loads it sees that. The rows are
+      marked off later by the worker, from a note like any other. So is Tomas's notification,
+      and until then his list makes the same check. The post is the source of
+      truth. A list only says where to look.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Wait for the worker to remove the rows'
+        verdict: breaks
+        why: 'when the workers are behind, a deleted post is shown for minutes'
+      - try: 'Remove the rows before answering Priya'
+        verdict: 'works at a cost'
+        why: 'the delete waits for every tag''s machine, and one that''s down leaves her post up'
+      - try: 'Check each post as the page loads it'
+        verdict: 'our pick'
+    why_enough: >-
+      The check covers one kind of mistake: a row that should be gone. It can't bring
+      back a row that's missing, because the page never learns there's a post to load. So
+      the outbox and the versions still matter: they make sure a row is never lost or
+      wrongly removed.
+    cost: A page can come up a few posts short, so the page server reads a few more rows until it has twenty.
+    leaves_open: Everything is right now. At 22:00 the fireworks start.
+    numbers: [listed_within]
+    term: source-of-truth
+    pictures: [map:delete, last-word]
+    ask: 'Priya deletes her post while the workers are behind. How is it off the #lanternfest page in seconds?'
+    wrong:
+      - says: 'Wait for the worker to take it off the lists'
+        breaks: 'it''s minutes behind, and the post shows until it catches up'
+      - says: 'With this check, we can drop the versions'
+        breaks: 'the check can hide an extra row, but a row wrongly removed is never looked at, so the post goes missing'
+    exit: Which mistake in a list does the check hide, and which can it not fix?
+
+  - id: busy-page
+    title: Serve a page everyone opens
+    reason:
+      kind: number
+      n: hot_opens
+      against: db_reads
+      says: 'At the fireworks, {{hot_opens}} land on #lanternfest. Its whole list is on one machine, which answers about {{db_reads}}. And each open loads the same twenty posts, so each of those is read just as often.'
+    idea: >-
+      Everyone who opens #lanternfest in the same second can be shown the same page. So
+      each page server keeps the first page it built, posts already checked, for
+      {{page_kept}}. That time is its time to live. However many people come, each of our
+      {{page_servers}} asks the list once a second, so the list sees
+      {{hot_refreshes}}. When a page runs out, one request builds the new one and the
+      others wait for it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More copies of the list''s machine'
+        verdict: 'works at a cost'
+        why: 'it takes more than five, in place before the crowd comes, and every one of them for a single tag'
+      - try: 'Keep the page in a shared cache'
+        verdict: 'works at a cost'
+        why: 'one page lives on one cache machine. It answers about {{cache_reads}}, which is the whole crowd, with no room to spare. When it stops, the crowd lands on the list'
+      - try: 'Keep the page on every page server for a second'
+        verdict: 'our pick'
+        why: 'the crowd is already spread over the page servers'
+    cost: >-
+      A new post shows up to a second later, and a deleted one stays up to a second
+      longer. Both fit in {{listed_within}}. Older pages aren't kept, since few people scroll
+      to the same place. So each of those still reaches the list, and after step 11 every one of its
+      parts.
+    leaves_open: The crowd isn't only looking. It's posting too.
+    numbers: [hot_opens, db_reads, cache_reads, page_kept, page_servers, hot_refreshes, listed_within]
+    term: time-to-live
+    pictures: [map:busy-page, one-second]
+    ask: '{{hot_opens}} of the same page, and one machine holds its list. What do we do?'
+    wrong:
+      - says: 'Split the list over more machines'
+        breaks: 'every open still wants the newest twenty, so each of those machines is asked every time'
+      - says: 'Put the page in a shared cache'
+        works_at_a_cost: 'one page lives on one cache machine. It may just take the whole crowd, with no room to spare, and when it stops the crowd lands on the list'
+      - says: 'Keep the page for a minute'
+        breaks: 'a deleted post would stay up for a minute, and we promised {{listed_within}}'
+    exit: Why doesn't the list's load grow when twice as many people open the page?
+
+  - id: busy-list
+    title: Take in a flood of posts on one tag
+    reason:
+      kind: number
+      n: hot_posts
+      against: db_writes
+      says: '{{hot_posts}} carry #lanternfest. Each is a row in one list, on one machine. That comes on top of its usual {{usual_rate}}, and it takes about {{db_writes}}.'
+    idea: >-
+      Cut only the busy list, into {{list_parts}} on different machines. The post's
+      id decides its part, so an edit or a delete finds the row in the same place. Each
+      part gets {{part_rate}}. To build a page, ask every part for its newest twenty, put
+      them in order, and keep the newest twenty of all. That's a question to
+      every part instead of one, but since step 10 each page server asks only once a second. A row in
+      a small table, the tag settings, says which tags are cut. Every other tag keeps its
+      single list.
+    worked: >-
+      Three parts, and a page of two. Part 1 has posts 2098 and 2091, part 2 has 2097
+      and 2096, part 3 has 2099 and 2090. Put in order, they start 2099, 2098, 2097. The page
+      is 2099 and 2098. No post in the true newest two can be missing, because it's in its own part's
+      newest two.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Start a new list every hour'
+        verdict: breaks
+        why: 'at 22:05 every new post still goes to the same list, the one for 22:00'
+      - try: 'Write many rows at once'
+        verdict: 'works at a cost'
+        why: 'worth doing, but each row still has its version checked, and one machine is still the limit'
+      - try: 'List only some of the posts'
+        verdict: breaks
+        why: 'every post with the tag must be found'
+      - try: 'Cut the busy list into parts by post id'
+        verdict: 'our pick'
+    why_enough: >-
+      A machine takes {{db_writes}}, and already has {{usual_rate}}. With {{list_parts}},
+      each gets {{part_rate}} more, and stays well inside that. Two parts would bring each one to
+      {{two_parts}}, too many. Four would bring it to {{four_parts}}, which fits with little room.
+      Many more than eight would make each page wait for more machines and gain little.
+    cost: >-
+      A page of a busy tag waits for the slowest of its parts. And it takes {{cut_after}} to notice the
+      flood and cut the list. Until then one list may take at most {{tag_limit}}, less than its machine
+      has to spare, so its other tags are on time. A refused row goes on a side queue, and the worker
+      moves on. Its version makes it safe to write late. Most of the newest #lanternfest posts are
+      missing until the cut. The ones that waited fill in over {{gap_fills}} after it. For a festival we
+      know about, we cut the list the day before.
+    leaves_open: Nothing. This is the final design.
+    numbers: [hot_posts, db_writes, usual_rate, list_parts, part_rate, two_parts, four_parts, tag_limit]
+    term: hot-key
+    pictures: [map:busy-list, 'where-rows-go:by-hour', 'where-rows-go:by-part', how-many-parts, merge-parts, slow-list]
+    ask: '#lanternfest gets {{hot_posts}}, all for one list on one machine. How do we take them in?'
+    wrong:
+      - says: 'Start a new list every hour'
+        breaks: 'right now every new post still goes to the same one, the newest'
+      - says: 'Keep the page for longer'
+        breaks: 'that cuts the reads; the writes are the problem here'
+      - says: 'Cut every tag''s list into parts'
+        works_at_a_cost: 'a tag with forty posts would also ask every part for each page'
+    exit: Why does a new list every hour not help, when cutting by post id does?
+
+final:
+  picture: map:busy-list
+  flows:
+    - id: flow-publish
+      title: Priya publishes
+      lines:
+        - 'The post server picks out #lanternfest, #river and Tomas, and saves the post and its change note in one transaction. Then it answers Priya: the post is live.'
+        - The relay picks up the new note, and copies it to the log.
+        - The index worker reads the note, and adds a row to each of the three lists, with version 1.
+    - id: flow-tell
+      title: Tomas is told
+      lines:
+        - The notifier reads the same note.
+        - It saves one notification, for the post and Tomas.
+        - It sends the push, marks the row as sent, and moves on in the log.
+    - id: flow-open
+      title: 'Mei opens #lanternfest'
+      lines:
+        - Mei's tap reaches a page server. If it built this page in the last second, it answers now.
+        - 'If not, it looks up in the tag settings whether #lanternfest is cut into parts.'
+        - It asks each part for its newest twenty post ids, and keeps the newest twenty of all.
+        - It loads those posts, and leaves out any that's gone, private, or no longer has the tag.
+        - It keeps the page for {{page_kept}}, and answers Mei.
+    - id: flow-edit
+      title: 'Priya swaps #river for #canal'
+      lines:
+        - The post server compares the saved tags with the new ones, and saves version 2 with its note in one transaction.
+        - 'From now on, a #river page that loads this post leaves it out.'
+        - The relay copies the note to the log.
+        - 'The index worker marks the #river row off at version 2, and adds a #canal row at version 2.'
+        - Tomas is on both versions, so the notifier has nothing to do.
+  stored: stores
+
+recap:
+  picture: map:busy-list
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: cut-a-list
+    title: 'Cutting a list while people post to it'
+    covers: >-
+      who notices a busy tag (its list's own machine), and why the settings say "from 22:02, in parts": the time in a post's
+      own id decides its layout, so a row is never looked for in two places. The change is announced a minute
+      ahead. The rows that wait on the side queue until then, and how long they take to fill in, scrolling past 22:02, and going back to one list
+    pictures: [new-layout]
+  - id: how-long-shown
+    title: 'How long does a change take to show?'
+    covers: >-
+      the delays added up at a slow percentile, from the delete to the last page that shows the post; a cache in front of
+      the posts, why it compares versions when it's filled, and the most a copy can be behind; then the same sum
+      for a new post
+    pictures: [delete-path]
+  - id: short-page
+    title: 'A page that comes up short'
+    covers: 'reading on when rows are tombstones or posts are hidden, a limit on how far, where the cursor ends, leaving out authors this viewer has blocked without giving up the shared page, and a whole account that turns private or is deleted: thousands of rows, hidden at once by the check, marked off in the background by a job that saves a new version of each post'
+  - id: tomas-untags
+    title: 'Tomas takes his own tag off'
+    covers: 'his removal is a new version of Priya''s post, and it holds when she edits the text again; people he has blocked can''t tag him, and a private post tells him only if he may see it; a limit on how many people one account tags in an hour'
+    pictures: [tomas-untags]
+  - id: missing-rows
+    title: 'Finding a row that went missing'
+    covers: 'a nightly job that looks for the rows of each post that changed that day, and rebuilding a list from the posts; why versions let both run beside live changes, and why a repair also writes at an equal version; a slower pass from the lists for extra rows; and what to watch: the age of the oldest note'
+  - id: lost-machine
+    title: 'When a machine dies'
+    covers: 'a row counts once it is on two machines; the copy that takes over, and why it has every saved row; what readers, writers and the tagged person see for that half minute, for the lists, the posts and the notifications'
+    pictures: [machine-dies]
+  - id: sizing
+    title: 'How many machines'
+    covers: 'machines for the lists at the busiest moment and all their copies, storage a year, how many index workers, and how groups of tags move to a new machine'
+  - id: other-ways
+    title: 'Other questions you may hear'
+    covers: 'a search engine instead of our own lists, one grouped push for a person tagged by thousands, the number of posts shown at the top of a tag''s page, and posts with two tags at once'
+
+pictures:
+  - id: question
+    shows: 'Priya''s post, the three places it has to appear, and the buzz on Tomas''s phone'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: race
+    shows: 'Two changes to one row of #river: the old one lands last, then each carries its version'
+    kind: 'step-through on one row, two stages'
+    look: sketch
+    where: [question, late-change]
+    stages: [old-lands-last, versions]
+    note: 'the question shows the first stage only, and asks which page the post is on. It gives no hint of versions'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [keep-tags, tag-lists, split, never-missed, tell-tomas, delete, busy-page, busy-list]
+    note: 'newest-first, edit and late-change add no part, so they show the stage before. The page server comes at tag-lists. delete turns "loads them" into "loads and checks". busy-page changes only the page server''s note. busy-list adds the tag settings and the side queue'
+  - id: saved-post
+    shows: 'Priya''s text, and the row it becomes: lower-case tags and Tomas''s user id'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: keep-tags
+  - id: turned-round
+    shows: 'Three posts with their tags, then the same facts listed by tag'
+    kind: 'two tables, the second the first turned round'
+    look: sketch
+    where: tag-lists
+  - id: one-stretch
+    shows: '#lanternfest newest first: page one, three new posts, then page two'
+    kind: 'shelf of rows, three stages'
+    look: sketch
+    where: newest-first
+    stages: [page-one, new-posts, page-two]
+  - id: rows-each-second
+    shows: 'Tag rows a second at the busiest moment against what one machine takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: split
+  - id: two-splits
+    shows: 'One page opened: which machines are asked when split by post, and by tag'
+    kind: 'side by side'
+    look: sketch
+    where: split
+    stages: [by-post, by-tag]
+  - id: half-done
+    shows: 'The post server crashes after writing one of three lists'
+    kind: sequence
+    look: sketch
+    where: never-missed
+  - id: note-kept
+    shows: 'The same crash with a saved note: a worker finishes the lists'
+    kind: sequence
+    look: sketch
+    where: never-missed
+  - id: told-once
+    shows: 'One note handled twice: the second time finds Tomas''s row'
+    kind: sequence
+    look: sketch
+    where: tell-tomas
+  - id: before-and-after
+    shows: 'The tags before and after the edit, and the note they make'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: edit
+  - id: last-word
+    shows: 'Ids from the list, each post loaded and checked, and Priya''s left out'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: delete
+  - id: one-second
+    shows: 'One page server''s second: many opens, one question to the list'
+    kind: timeline
+    look: clean
+    where: busy-page
+  - id: where-rows-go
+    shows: 'Where new posts land at 22:05: lists by the hour, then parts by post id'
+    kind: 'side by side, two stages'
+    look: sketch
+    where: busy-list
+    stages: [by-hour, by-part]
+  - id: how-many-parts
+    shows: 'The rows a second on a machine that holds #lanternfest: one list, two parts, four, eight, against what it takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: busy-list
+  - id: merge-parts
+    shows: 'The newest two of each of three parts, and the newest two of all'
+    kind: 'small lists merged'
+    look: sketch
+    where: busy-list
+  - id: slow-list
+    shows: 'A busy list refuses rows over its limit. The worker sets them aside, and goes on with the notes behind'
+    kind: sequence
+    look: sketch
+    where: busy-list
+  - id: flow-publish
+    shows: 'Priya publishes'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-tell
+    shows: 'The notifier tells Tomas from the same note'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-open
+    shows: 'Mei opens #lanternfest'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-edit
+    shows: 'Priya swaps #river for #canal'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: machine-dies
+    shows: 'A row saved on two machines, then the main one stops and the second takes over'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: new-layout
+    shows: 'One list before 22:02, parts after, and where a post from 20:50 is found'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: delete-path
+    shows: 'From the delete to the last page that shows the post, delay by delay'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: tomas-untags
+    shows: 'Priya''s post over four versions, with Tomas taken off and staying off'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
