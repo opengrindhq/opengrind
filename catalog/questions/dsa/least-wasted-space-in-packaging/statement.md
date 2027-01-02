@@ -1,8 +1,12 @@
-There are `n` packages. Package `i` has size `packages[i]`. Each package goes in its own box, and a box can hold a package only when the box is at least as large as the package. The space left over in a box, the box size minus the package size, is wasted.
+You have `n` packages, and package `i` has size `packages[i]`. Each package goes in a box of its own. A box holds a package when the box is at least as large as the package. The wasted space is the box size minus the package size.
 
-There are `m` suppliers. Supplier `j` sells boxes of the sizes listed in `boxes[j]`, and each size comes in unlimited quantity. Choose one supplier and use only its boxes. The total waste is the sum of the wasted space over all packages.
+There are `m` suppliers. Supplier `j` sells boxes of the sizes in `boxes[j]`, and you can buy as many of each size as you like. All your boxes must come from one supplier.
 
-Return the least total waste over all suppliers. A supplier that cannot hold every package is not allowed. If no supplier can hold every package, return -1. Since the answer can be large, return it modulo `10^9 + 7`.
+<figure data-figure="question"></figure>
+
+Choose the supplier and the boxes that waste the least space in total, added up over all packages. Return that total modulo `10^9 + 7`. If no supplier has a box for every package, return `-1`.
+
+The least total is the smallest one before the modulo is taken. Packages and box sizes can come in any order, and package sizes can repeat.
 
 ## Constraints
 
@@ -11,6 +15,7 @@ Return the least total waste over all suppliers. A supplier that cannot hold eve
 - `1 <= n <= 10^5`
 - `1 <= m <= 10^5`
 - `1 <= packages[i] <= 10^5`
-- `1 <= boxes[j].length` and `sum(boxes[j].length) <= 10^5`
+- `1 <= boxes[j].length`
+- `sum(boxes[j].length) <= 10^5`
 - `1 <= boxes[j][k] <= 10^5`
 - Within one supplier, every box size is different.

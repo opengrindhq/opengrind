@@ -14,13 +14,18 @@ public:
         long long best = 0;
         for (vector<int> sizes : boxes) {
             sort(sizes.begin(), sizes.end());
-            if (sizes.back() < packages.back()) continue;  // the largest package doesn't fit this supplier
+            int largest = sizes.back();
+            if (largest < packages.back()) continue;  // the largest package doesn't fit this supplier
             long long waste = 0;
-            int start = 0;  // packages before this index are already placed
-            for (int b : sizes) {
-                // Packages larger than the previous box and at most b use the box b, the smallest that fits them.
-                int end = upper_bound(packages.begin(), packages.end(), b) - packages.begin();
-                waste += (long long)b * (end - start) - (prefix[end] - prefix[start]);
+            int start = 0;  // packages before this index already have a box
+            for (int box : sizes) {
+                // Packages above the last size and up to this one take this box, the smallest that fits them.
+                int end = upper_bound(packages.begin(), packages.end(), box) - packages.begin();
+                int count = end - start;
+                long long room = (long long)box * count;
+                long long packed = prefix[end] - prefix[start];
+                long long gap = room - packed;
+                waste += gap;
                 start = end;
             }
             best = found ? min(best, waste) : waste;
