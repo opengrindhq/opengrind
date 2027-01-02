@@ -2,7 +2,7 @@ class Solution {
     public int leastScore(int[] values) {
         int n = values.length;
         int best = Integer.MAX_VALUE;
-        for (int first = 0; first < n; first++) {
+        for (int first = 0; first < n - 1; first++) {
             for (int second = first + 1; second < n; second++) {
                 int lowest = Integer.MAX_VALUE;
                 int highest = Integer.MIN_VALUE;

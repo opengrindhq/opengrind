@@ -1,7 +1,7 @@
 def least_score(values: list[int]) -> int:
     n = len(values)
     best = float("inf")
-    for first in range(n):
+    for first in range(n - 1):
         for second in range(first + 1, n):
             lowest = float("inf")
             highest = float("-inf")

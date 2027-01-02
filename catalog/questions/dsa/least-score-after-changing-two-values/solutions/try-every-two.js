@@ -1,7 +1,7 @@
 function leastScore(values) {
     const n = values.length;
     let best = Infinity;
-    for (let first = 0; first < n; first++) {
+    for (let first = 0; first < n - 1; first++) {
         for (let second = first + 1; second < n; second++) {
             let lowest = Infinity;
             let highest = -Infinity;

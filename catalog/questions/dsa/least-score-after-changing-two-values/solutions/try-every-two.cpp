@@ -8,7 +8,7 @@ public:
     int leastScore(vector<int>& values) {
         int n = values.size();
         int best = INT_MAX;
-        for (int first = 0; first < n; first++) {
+        for (int first = 0; first < n - 1; first++) {
             for (int second = first + 1; second < n; second++) {
                 int lowest = INT_MAX;
                 int highest = INT_MIN;
