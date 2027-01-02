@@ -1,8 +1,14 @@
-Each point is given as `[x, y]`. Every point must be covered by a rectangle. A rectangle here stands on the x-axis: its bottom edge lies on the axis, it spans from `x1` to `x2` along the axis, and it may be as tall as needed. A rectangle covers a point when the point lies inside it or on its border.
+You are given `points`, where each point is `[x, y]`, and an integer `w`. Cover every point with rectangles that stand on the x-axis, and use as few rectangles as you can.
 
-Every rectangle's width, `x2 - x1`, may be at most `w`. Points can be covered by more than one rectangle, and rectangles can overlap.
+A rectangle's bottom edge lies on the x-axis, from `x1` to `x2`. Its width, `x2 - x1`, may be at most `w`, and it may be as tall as you like. When `w` is `0`, a rectangle is a vertical line.
 
-Return the fewest rectangles that cover all the points.
+A rectangle covers the points inside it and the points on its border. Rectangles may overlap, and a point may be covered more than once.
+
+Return the smallest number of rectangles that covers all the points.
+
+The picture below shows the points of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -10,4 +16,5 @@ Return the fewest rectangles that cover all the points.
 - `points[i]` holds exactly two integers, `x` then `y`
 - `0 <= x <= 10^9` and `0 <= y <= 10^9` for every point
 - `0 <= w <= 10^9`
-- No two points are the same.
+- No two points are the same, but several may share an `x`.
+- The points come in any order.
