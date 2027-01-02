@@ -6,14 +6,14 @@
 function scheduleMatches(occupied, m) {
     const last = occupied.reduce((a, b) => Math.max(a, b), 0);
     const blocked = new Array(last + 1).fill(false);
-    let distinct = 0;
-    for (const d of occupied) {
-        if (!blocked[d]) {
-            blocked[d] = true;
-            distinct++;
+    let free = last;
+    for (const listed of occupied) {
+        if (!blocked[listed]) {
+            blocked[listed] = true;
+            free--;
         }
     }
-    if (m > last - distinct) return "No schedule";
+    if (m > free) return "No schedule";
     const tokens = [];
     let booked = 0;
     for (let day = 1; day <= last; day++) {

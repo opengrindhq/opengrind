@@ -8,14 +8,14 @@ public:
     string scheduleMatches(vector<int>& occupied, int m) {
         int last = *max_element(occupied.begin(), occupied.end());
         vector<bool> blocked(last + 1, false);
-        int distinct = 0;
-        for (int d : occupied) {
-            if (!blocked[d]) {
-                blocked[d] = true;
-                distinct++;
+        int free = last;
+        for (int listed : occupied) {
+            if (!blocked[listed]) {
+                blocked[listed] = true;
+                free--;
             }
         }
-        if (m > last - distinct) return "No schedule";
+        if (m > free) return "No schedule";
         string out;
         int booked = 0;
         for (int day = 1; day <= last; day++) {
