@@ -2,10 +2,16 @@ def min_cost(nums: list[int], x: int) -> int:
     n = len(nums)
     answer = None
     for k in range(n):
-        total = k * x
+        cheapest = []
         for kind in range(n):
-            # Every chocolate that kind could have been bought from during shifts 0 to k.
-            total += min(nums[(kind - t) % n] for t in range(k + 1))
+            # Every price this kind has had during shifts 0 to k.
+            price = nums[kind]
+            for t in range(1, k + 1):
+                price = min(price, nums[(kind - t) % n])
+            cheapest.append(price)
+        buying = sum(cheapest)
+        shifting = k * x
+        total = buying + shifting
         if answer is None or total < answer:
             answer = total
     return answer
