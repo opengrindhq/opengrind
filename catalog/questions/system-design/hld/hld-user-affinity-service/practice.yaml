@@ -1,0 +1,162 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that scores how close each person is to others, from the messages they send, the profiles they
+  view and the posts they like. Feed ranking asks for up to 500 scores at a time. In the evening there are {{peak_signals}} and
+  {{peak_reads}}. New activity shows within five minutes, and old activity fades.
+plan:
+- part: 'Scope: who reads, which direction, how fresh, how old things count'
+  minutes: 5
+- part: A score that ages, and a read that stays cheap
+  minutes: 10
+- part: Many machines, and lists that don't grow for ever
+  minutes: 7
+- part: Taking signals in, and surviving a crash
+  minutes: 13
+- part: Stopped and slow machines, and new weights
+  minutes: 10
+checkpoints:
+- id: old-friend
+  case: Maya sent Leo 40 messages 120 days ago and nothing since. She sent Tom 6 today. Who comes out closer?
+  passes: Tom. Old signals count for less, so Leo's 160 points have halved four times, to 10, against Tom's 24.
+  steps: [add-up, fade]
+  hints:
+  - What does a plain sum say?
+  - A message from four months ago shouldn't count like one from today.
+  - Halve each signal's points every 30 days.
+- id: one-way
+  case: Maya opens Ben's profile. Does anything change in Ben's suggestions?
+  passes: No. Only Maya's score for Ben goes up, and it's kept on her side.
+  steps: [add-up, both-ways]
+  hints:
+  - Who acted?
+  - One score shared by both would show Ben that something happened.
+  - Keep a score from each person to each other person, and count a signal only for the one who acted.
+- id: quiet-month
+  case: Tom's score was 16 on day 150. Nothing happens for a month. What does a read on day 180 return, and what was saved in between?
+  passes: 8, and nothing was saved. The read fades the saved number from its date to now.
+  steps: [one-number]
+  hints:
+  - How much does a score lose in 30 days?
+  - If you save the time with the number, what can a read work out?
+  - Save a number and its date. Fade it when it's read.
+- id: short-and-long
+  case: Tom has 24 points on day 120, and Maya writes once more on day 150. Do you get the same score on day 180 as from all the messages?
+  passes: 'Yes, 8. The short way goes 24, 12 plus 4, 8. The long way is 6 plus 2.'
+  steps: [one-number]
+  hints:
+  - Fade each message on its own first, and add them.
+  - Now fade the total. Does the order matter?
+  - Every signal fades at the same rate, so the sum does too.
+- id: one-trip
+  case: A feed asks for Maya's scores for 500 people. How many machines answer?
+  passes: One. All of Maya's scores are on the machine picked by her id, and people with no row are zeros.
+  steps: [by-viewer]
+  hints:
+  - What do the 500 scores have in common?
+  - If they're scattered, the slowest machine decides.
+  - Choose the machine by the viewer.
+- id: famous-singer
+  case: A singer with millions of fans posts a song, and the fans all like it within an hour. Does one machine take all the saves?
+  passes: No. Each like raises that fan's own score for the singer, on the fan's machine.
+  steps: [by-viewer]
+  hints:
+  - Whose score does a like change?
+  - Where does that score live?
+  - Scores are split by the person who acted, so the fans' saves spread out.
+- id: one-look
+  case: Maya looks at a profile once and never again. When does that row leave, and what finds it?
+  passes: After the day its point has faded to the floor. The day was worked out and saved with the score, and the store deletes the row by itself.
+  steps: [expire]
+  hints:
+  - Until the next signal, can a score do anything but fall?
+  - So when do you first know the day it gets too small?
+  - Save the last day with the score, and use the store's own deletion.
+- id: store-down
+  case: The machine with Maya's scores is down for ten minutes. She sends Tom a message. What does she notice?
+  passes: Nothing. Chat saves the message and writes a signal to the log. The signal waits there, and still fades from when it happened.
+  steps: [log-first]
+  hints:
+  - What does chat wait for?
+  - The signal has to be kept somewhere that isn't the scores.
+  - Put a log in between, and let workers update the scores behind it.
+- id: four-in-a-minute
+  case: Maya sends three messages and opens one profile within a minute. How many saves is that, and how many workers see those signals?
+  passes: One save and one worker. Her signals all go to one part of the log, and the worker holds them for up to a minute.
+  steps: [gather]
+  hints:
+  - You promised five minutes. How much of it is used?
+  - Adding them up needs all four in one place.
+  - Split the log by viewer, gather a minute, and save once.
+- id: read-again
+  case: A worker saves Maya's minute and crashes before noting its place. It does that ten times. How many points does one look at Ben's profile give?
+  passes: One. The save also holds the offset of the last signal counted for her, so the repeats are skipped.
+  steps: [apply-once]
+  hints:
+  - What does the worker read after each restart?
+  - What could tell it that Maya's part was done?
+  - Save her offset in the same save as her scores.
+- id: still-held
+  case: The same worker was also holding Nora's signals, which weren't saved yet. Are they lost in the crash?
+  passes: No. The worker's noted place never moves past the oldest signal it still holds, so Nora's are read again and counted.
+  steps: [apply-once]
+  hints:
+  - Where does the worker start again?
+  - Saving Maya's scores says nothing about Nora's.
+  - Never note a place past the oldest signal still held for anyone.
+- id: woken-worker
+  case: A worker freezes for a minute, and another takes over and saves. The first one wakes up and sends its old save. What's in the store afterwards?
+  passes: The newer scores. The store takes a save only if the viewer's offset is still the one that worker read.
+  steps: [apply-once, old-worker]
+  hints:
+  - The old worker doesn't know it was replaced. Who can tell?
+  - What has changed in the store since it read?
+  - Check the offset and save, in one step.
+- id: leader-gone
+  case: The leader of Maya's shard stops. What happens to her feed's reads, and to her new signals?
+  passes: Reads go to the other two copies, and the silent one is soon no longer asked. New signals wait in the log for about {{takeover_s}}, until a copy takes over.
+  steps: [three-copies]
+  hints:
+  - What did you have to do before it stopped?
+  - Reads and saves need different things from a copy.
+  - Keep three copies. Count a save once two have it, and read from any.
+- id: late-answer
+  case: Two copies of Maya's shard are slow and the third is down. What does her feed show, and after how long?
+  passes: A feed ranked without closeness, after {{read_limit}}. The service says "no scores", which isn't a list of zeros.
+  steps: [slow-copy]
+  hints:
+  - How long can a feed wait?
+  - What would zeros tell the feed about Maya?
+  - Ask a second copy early, give up at a limit, and say clearly that there are no scores.
+- id: new-weight
+  case: A message should now be worth 6 points, not 4. New signals keep arriving while you change that. Is each one counted once, by one rule?
+  passes: Yes. A second set is built from the files up to a chosen offset, workers read on from there, and then the reads switch.
+  steps: [rebuild]
+  hints:
+  - Can you tell from Tom's 24 how many points came from messages?
+  - The files still have every signal. Where should the job stop?
+  - Build a second set up to an offset, catch up from there, compare, then switch.
+self_check:
+  mid:
+  - I gave each kind of signal a weight, and counted it only for the person who acted.
+  - I let old signals lose value, and said how fast.
+  - I kept the app from waiting for the scores.
+  - I said how many machines one read touches.
+  senior:
+  - I kept one number and a date for each pair, and showed on an example why it's enough.
+  - I gathered a minute of signals in one save, with all of one person's signals on one worker.
+  - I made a repeated minute harmless, without losing what was still held.
+  - I gave the feed a time limit, and told "no scores" apart from zeros.
+  staff:
+  - I added up the five minutes with a worker that dies at the worst moment.
+  - I stopped an outdated save from landing on top of a newer one.
+  - I changed the weights without stopping the feed, and can switch back.
+  - I said how long the raw signals are kept, and what that costs.
+variants:
+- id: video-tastes
+  title: What someone likes to watch
+  change: Score how much each person likes each kind of video, in place of each friend. There are only a few thousand kinds. What gets simpler, and what stays?
+- id: group-chats
+  title: Messages in a group
+  change: A message to a group of 200 people now counts a little for each of them. What does that do to the number of signals and saves?
+- id: within-seconds
+  title: Scores within five seconds
+  change: New activity must now show within five seconds. What happens to gathering a minute, and what would you do in its place?
