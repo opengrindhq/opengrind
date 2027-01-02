@@ -1,11 +1,13 @@
-You get a list `variables`. Each entry `[a, b, c, m]` describes one value, worked out in two steps:
+You get a list `variables` and an integer `target`. Each entry `[a, b, c, m]` has a value, worked out in two steps:
 
-1. Raise `a` to the power `b`, then take the remainder after dividing by 10.
-2. Raise that remainder to the power `c`, then take the remainder after dividing by `m`.
+1. Raise `a` to the power `b` and divide by 10. Keep the remainder, a single digit.
+2. Raise that digit to the power `c` and divide by `m`. This remainder is the value of the entry.
 
-The result of step 2 is the value of the entry. An index `i` is good when the value of entry `i` equals `target`.
+As one formula, the value is `((a^b mod 10)^c) mod m`, where `^` means "to the power".
 
-Return the indices of all good entries, in any order. If no index is good, return an empty list. Indices start at 0.
+<figure data-figure="question"></figure>
+
+An index `i` is good when the value of `variables[i]` equals `target`. Return all good indices, in any order. If there are none, return an empty list. Indices start at 0.
 
 ## Constraints
 

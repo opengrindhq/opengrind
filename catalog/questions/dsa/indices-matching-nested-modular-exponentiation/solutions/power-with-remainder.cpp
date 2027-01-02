@@ -1,15 +1,17 @@
 #include <vector>
 using namespace std;
 
-// Base to the power exp, with the remainder after dividing by mod, by repeated squaring.
+// Multiply exp copies of base by pairing them up, keeping only remainders by mod.
 static long long powMod(long long base, long long exp, long long mod) {
     long long result = 1 % mod;
     base %= mod;
     while (exp > 0) {
-        if (exp & 1) {
-            result = result * base % mod;
+        if ((exp & 1) == 1) {  // an odd count leaves one copy without a partner
+            long long product = result * base;
+            result = product % mod;
         }
-        base = base * base % mod;
+        long long square = base * base;  // one multiplication works out every pair
+        base = square % mod;
         exp >>= 1;
     }
     return result;
@@ -20,11 +22,11 @@ public:
     vector<int> goodIndices(vector<vector<int>>& variables, int target) {
         vector<int> answer;
         for (int i = 0; i < (int)variables.size(); i++) {
-            long long a = variables[i][0], b = variables[i][1];
-            long long c = variables[i][2], m = variables[i][3];
-            // The first power only matters modulo 10, so take the remainder straight away.
+            int a = variables[i][0], b = variables[i][1];
+            int c = variables[i][2], m = variables[i][3];
             long long digit = powMod(a, b, 10);
-            if (powMod(digit, c, m) == target) {
+            long long value = powMod(digit, c, m);
+            if (value == target) {
                 answer.push_back(i);
             }
         }

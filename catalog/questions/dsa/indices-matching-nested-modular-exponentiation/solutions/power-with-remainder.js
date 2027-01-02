@@ -7,24 +7,26 @@ function goodIndices(variables, target) {
     const answer = [];
     for (let i = 0; i < variables.length; i++) {
         const [a, b, c, m] = variables[i];
-        // The first power only matters modulo 10, so take the remainder straight away.
         const digit = powMod(a, b, 10);
-        if (powMod(digit, c, m) === target) {
+        const value = powMod(digit, c, m);
+        if (value === target) {
             answer.push(i);
         }
     }
     return answer;
 }
 
-// Base to the power exp, with the remainder after dividing by mod, by repeated squaring.
+// Multiply exp copies of base by pairing them up, keeping only remainders by mod.
 function powMod(base, exp, mod) {
     let result = 1 % mod;
     base %= mod;
     while (exp > 0) {
-        if (exp % 2 === 1) {
-            result = (result * base) % mod;
+        if (exp % 2 === 1) {  // an odd count leaves one copy without a partner
+            const product = result * base;
+            result = product % mod;
         }
-        base = (base * base) % mod;
+        const square = base * base;  // one multiplication works out every pair
+        base = square % mod;
         exp = Math.floor(exp / 2);
     }
     return result;

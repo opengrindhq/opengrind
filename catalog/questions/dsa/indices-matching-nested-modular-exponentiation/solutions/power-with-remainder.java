@@ -4,30 +4,32 @@ class Solution {
         for (int i = 0; i < variables.length; i++) {
             int a = variables[i][0], b = variables[i][1];
             int c = variables[i][2], m = variables[i][3];
-            // The first power only matters modulo 10, so take the remainder straight away.
-            int digit = powMod(a, b, 10);
-            if (powMod(digit, c, m) == target) {
+            long digit = powMod(a, b, 10);
+            long value = powMod(digit, c, m);
+            if (value == target) {
                 answer.add(i);
             }
         }
-        int[] result = new int[answer.size()];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = answer.get(i);
+        int[] indices = new int[answer.size()];
+        for (int i = 0; i < indices.length; i++) {
+            indices[i] = answer.get(i);
         }
-        return result;
+        return indices;
     }
 
-    // Base to the power exp, with the remainder after dividing by mod, by repeated squaring.
-    private static int powMod(long base, long exp, long mod) {
+    // Multiply exp copies of base by pairing them up, keeping only remainders by mod.
+    private static long powMod(long base, long exp, long mod) {
         long result = 1 % mod;
         base %= mod;
         while (exp > 0) {
-            if ((exp & 1) == 1) {
-                result = result * base % mod;
+            if ((exp & 1) == 1) {  // an odd count leaves one copy without a partner
+                long product = result * base;
+                result = product % mod;
             }
-            base = base * base % mod;
+            long square = base * base;  // one multiplication works out every pair
+            base = square % mod;
             exp >>= 1;
         }
-        return (int) result;
+        return result;
     }
 }
