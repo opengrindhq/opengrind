@@ -1,8 +1,12 @@
-You are given a list `prices` of length `n`. The fruits are numbered from 1 to `n`, and `prices[i]` is the cost of fruit number `i + 1`.
+A shop sells `n` fruits, numbered from 1 to `n`. The list `prices` holds their prices in coins: fruit number `i` costs `prices[i - 1]`.
 
-You want to own every fruit. You can buy any fruit at its price. Buying fruit number `f` also gives you the next `f` fruits for free: fruits `f + 1` up to `2 * f`, as far as they exist. A fruit that is already free for you can still be bought at its price, and then it gives its own reward.
+Buying fruit number `i` also gives you the next `i` fruits for free, or all the rest when fewer than `i` are left. So buying fruit 2 brings fruits 3 and 4 with it.
 
-Return the fewest coins needed to own all the fruits.
+A fruit you got for free brings nothing with it. You may still buy it at its price, and then it brings its own free fruits.
+
+<figure data-figure="question"></figure>
+
+Return the fewest coins needed to own all `n` fruits.
 
 ## Constraints
 
