@@ -5,10 +5,11 @@ class Solution {
             counts.merge(x, 1, Integer::sum);
         }
         List<Integer> lonely = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            int x = entry.getKey();
-            if (entry.getValue() == 1 && !counts.containsKey(x - 1) && !counts.containsKey(x + 1)) {
-                lonely.add(x);
+        for (int value : counts.keySet()) {
+            int below = value - 1;
+            int above = value + 1;
+            if (counts.get(value) == 1 && !counts.containsKey(below) && !counts.containsKey(above)) {
+                lonely.add(value);
             }
         }
         int[] answer = new int[lonely.size()];
