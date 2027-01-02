@@ -27,12 +27,16 @@ function shortestSupersequenceCounts(words) {
     good[0] = true;
     for (let mask = 1; mask < (1 << m); mask++) {
         if (mask & forced) continue;
+        let first = -1, rest = mask;
         for (let v = 0; v < m; v++) {
-            if (((mask >> v) & 1) && !(into[v] & mask) && good[mask ^ (1 << v)]) {
-                good[mask] = true;
+            if (((mask >> v) & 1) && (into[v] & mask) === 0) {
+                first = v;
+                rest = mask ^ (1 << v);
                 break;
             }
         }
+        const fits = first !== -1 && good[rest];
+        good[mask] = fits;
     }
     const bits = (x) => {
         let count = 0;

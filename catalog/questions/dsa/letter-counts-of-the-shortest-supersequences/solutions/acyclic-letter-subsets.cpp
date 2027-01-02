@@ -31,12 +31,16 @@ public:
         good[0] = true;
         for (int mask = 1; mask < (1 << m); mask++) {
             if (mask & forced) continue;
+            int first = -1, rest = mask;
             for (int v = 0; v < m; v++) {
-                if (((mask >> v) & 1) && (into[v] & mask) == 0 && good[mask ^ (1 << v)]) {
-                    good[mask] = true;
+                if (((mask >> v) & 1) && (into[v] & mask) == 0) {
+                    first = v;
+                    rest = mask ^ (1 << v);
                     break;
                 }
             }
+            bool fits = first != -1 && good[rest];
+            good[mask] = fits;
         }
         auto bits = [](int x) {
             int count = 0;
