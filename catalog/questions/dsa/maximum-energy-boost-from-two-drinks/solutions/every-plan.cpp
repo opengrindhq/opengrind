@@ -6,8 +6,9 @@ class Solution {
 public:
     long long maxEnergyBoost(vector<int>& energyDrinkA, vector<int>& energyDrinkB) {
         int last = (int)energyDrinkA.size() - 1;
-        return max(bestEnding(energyDrinkA, energyDrinkB, 'A', last),
-                   bestEnding(energyDrinkA, energyDrinkB, 'B', last));
+        long long endsA = bestEnding(energyDrinkA, energyDrinkB, 'A', last);
+        long long endsB = bestEnding(energyDrinkA, energyDrinkB, 'B', last);
+        return max(endsA, endsB);
     }
 
 private:
@@ -15,15 +16,17 @@ private:
     long long bestEnding(vector<int>& energyDrinkA, vector<int>& energyDrinkB, char drink, int hour) {
         long long boost = drink == 'A' ? energyDrinkA[hour] : energyDrinkB[hour];
         char other = drink == 'A' ? 'B' : 'A';
-        long long before = 0;
+        long long best = boost;
         for (int back = 1; back <= 2; back++) {
             // One hour back we drank the same drink. Two hours back it was the other one.
-            char earlier = back == 1 ? drink : other;
-            if (hour >= back) {
-                before = max(before, bestEnding(energyDrinkA, energyDrinkB, earlier, hour - back));
+            char pick = back == 1 ? drink : other;
+            int then = hour - back;
+            if (then >= 0) {
+                long long past = bestEnding(energyDrinkA, energyDrinkB, pick, then);
+                long long total = boost + past;
+                best = max(best, total);
             }
         }
-        long long total = boost + before;
-        return total;
+        return best;
     }
 };

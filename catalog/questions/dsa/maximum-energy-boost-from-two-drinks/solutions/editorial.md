@@ -9,7 +9,7 @@ Start from the last hour and say which drink it uses. Say it is A. What was the 
 
 Every boost is at least 1, so resting any longer never helps. So there are only two earlier totals to look at. Take the better one and add this hour's boost. Each of those totals asks the same question about an earlier hour.
 
-The picture below does this for the third example, once for a last hour on A and once for B. Watch each box add its own boost to the better box under it.
+The picture below does this for the third example, once for a last hour on A and once for B. Each step adds the purple box's boost to the total of the blue box under it.
 
 <figure data-figure="plans"></figure>
 

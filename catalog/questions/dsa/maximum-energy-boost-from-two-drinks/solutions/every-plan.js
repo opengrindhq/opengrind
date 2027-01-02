@@ -3,18 +3,22 @@ function maxEnergyBoost(energyDrinkA, energyDrinkB) {
   function bestEnding(drink, hour) {
     const boost = drink === "A" ? energyDrinkA[hour] : energyDrinkB[hour];
     const other = drink === "A" ? "B" : "A";
-    let before = 0;
+    let best = boost;
     for (let back = 1; back <= 2; back++) {
       // One hour back we drank the same drink. Two hours back it was the other one.
-      const earlier = back === 1 ? drink : other;
-      if (hour >= back) {
-        before = Math.max(before, bestEnding(earlier, hour - back));
+      const pick = back === 1 ? drink : other;
+      const then = hour - back;
+      if (then >= 0) {
+        const past = bestEnding(pick, then);
+        const total = boost + past;
+        best = Math.max(best, total);
       }
     }
-    const total = boost + before;
-    return total;
+    return best;
   }
 
   const last = energyDrinkA.length - 1;
-  return Math.max(bestEnding("A", last), bestEnding("B", last));
+  const endsA = bestEnding("A", last);
+  const endsB = bestEnding("B", last);
+  return Math.max(endsA, endsB);
 }
