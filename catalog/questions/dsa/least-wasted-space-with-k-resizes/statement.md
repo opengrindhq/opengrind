@@ -1,8 +1,10 @@
-A dynamic array must hold `nums[t]` elements at each time `t`, for `t` from `0` to `n - 1`. At every time, its size must be at least `nums[t]`. The waste at time `t` is its size minus `nums[t]`, and summing that waste over every time gives the total wasted space.
+You choose the size of an array at each time `t`, from `0` to `n - 1`. At time `t` it must hold `nums[t]` elements, so its size must be at least `nums[t]`. The space wasted at time `t` is the size minus `nums[t]`.
 
-The size changes only through a resize. You may resize at most `k` times, and each resize sets the size to any value you like. The starting size is free and does not count as a resize.
+The size stays the same until you resize. You may resize at most `k` times, and each resize sets any size you like, larger or smaller. The starting size is also yours to choose, and it does not count as a resize.
 
-Return the least total wasted space you can reach.
+<figure data-figure="question"></figure>
+
+Return the least total space wasted over all the times.
 
 ## Constraints
 

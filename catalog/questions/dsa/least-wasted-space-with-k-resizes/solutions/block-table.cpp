@@ -8,6 +8,7 @@ public:
         int n = nums.size();
         vector<long long> prefix(n + 1, 0);
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + nums[i];
+        // cost[s][e]: waste when the times s to e - 1 share one size, the largest need among them.
         vector<vector<long long>> cost(n + 1, vector<long long>(n + 1, 0));
         for (int s = 0; s < n; s++) {
             long long largest = 0;
@@ -17,16 +18,22 @@ public:
             }
         }
         const long long INF = 1000000000000000000LL;
+        // best[e]: least waste for the first e times, with one resize fewer than this row allows.
         vector<long long> best(n + 1, INF);
         best[0] = 0;
-        for (int round = 0; round < min(k + 1, n); round++) {
-            vector<long long> next = best;
+        for (int resizes = 0; resizes < min(k + 1, n); resizes++) {
+            vector<long long> row(n + 1, 0);
             for (int e = 1; e <= n; e++) {
+                // The last stretch runs from time s to time e - 1. Try every start, and keep the best as cut.
+                vector<long long> totals(e, INF);
+                int cut = 0;
                 for (int s = 0; s < e; s++) {
-                    next[e] = min(next[e], best[s] + cost[s][e]);
+                    if (best[s] < INF) totals[s] = best[s] + cost[s][e];
+                    if (totals[s] < totals[cut]) cut = s;
                 }
+                row[e] = totals[cut];
             }
-            best = next;
+            best = row;
         }
         return (int)best[n];
     }
