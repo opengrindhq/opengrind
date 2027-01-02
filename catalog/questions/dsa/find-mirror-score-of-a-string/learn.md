@@ -21,7 +21,7 @@ Indices join a letter's list in order, so the last one on it is the nearest to w
 ## Traps
 
 - **Taking the oldest index.** It is the farthest partner. Ask: "Two indices wait on the list. Which is closer?" Let them run `nearest-not-first`.
-- **Adding the current index even after it paired.** It is marked, so it must not wait. Let them run `example-3`, where the last `y` must find no partner.
+- **Adding the current index even after it paired.** It is marked, so it must not wait. Let them run `example-3`, where the last letter must find no partner.
 - **Marking only the current index.** The partner must go too, or it is used twice. Let them run `example-1`.
 - **One shared list for all letters.** Another letter can stand on top of the partner. Let them run `shuffled-run`.
 - **A 32-bit total in C++ or Java.** Ask how big the score gets when one half of the string pairs with the other half. Let them run `two-blocks-large`.
