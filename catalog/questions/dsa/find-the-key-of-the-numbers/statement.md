@@ -1,6 +1,8 @@
-Three positive integers, `num1`, `num2` and `num3`, are given.
+You are given three positive integers, `num1`, `num2` and `num3`. They make a four-digit key.
 
-Write each number as four characters, putting zeros in front when a number is short. Then go column by column, from the first to the fourth. In each column, pick the lowest of the three digits that sit there. The four picked digits, read left to right, form a key.
+Write each number with four digits, putting zeros in front of a shorter one. Then line the three numbers up, one under another. Each digit of the key is the lowest of the three digits in its column.
+
+<figure data-figure="question"></figure>
 
 Return the key as an integer, so any zeros at its front disappear.
 
