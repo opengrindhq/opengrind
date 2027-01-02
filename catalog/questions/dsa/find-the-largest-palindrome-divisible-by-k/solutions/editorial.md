@@ -32,7 +32,7 @@ Then choose the digits from the outside in, trying 9 first. Each try is one look
 
 <figure data-figure="fill"></figure>
 
-Two 9s were crossed out without looking at a single number that uses them. The code keeps each row as the bits of one small integer. Adding an amount to every remainder in the row is then a shift that wraps around.
+The first 9 was crossed out without looking at a single number that starts with it. The code keeps each row as the bits of one small integer. Adding an amount to every remainder in the row is then a shift that wraps around.
 
 Working backwards over what the later choices can do is dynamic programming. Taking the largest digit each time is a greedy choice.
 
