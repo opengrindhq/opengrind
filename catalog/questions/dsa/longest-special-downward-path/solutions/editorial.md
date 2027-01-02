@@ -43,7 +43,7 @@ The length is a subtraction: how far `v` is from the root, minus how far the sta
 
 A path that starts below both limits has no value three times and at most one value twice. A path that starts at a limit or above it breaks one of the rules. So each node gets its longest special path, and the best of those is the answer.
 
-Forgetting to undo is the mistake to watch for. In the first example, node 4 would still see the 30 of node 3. The walk would then return a length of 6, not 9.
+Forgetting to undo is the mistake to watch for. In the first example, node 4 would still see the 30 of node 3. The path down to node 4 would then measure 6, not 9.
 
 ### Cost
 
