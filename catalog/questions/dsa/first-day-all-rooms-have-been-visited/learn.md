@@ -23,7 +23,7 @@ When you first reach a room, every room below it has an even count, which acts l
 
 - **Counting only the room you go back to.** Ask: "On the way up again, which other rooms do you pass through?" Let them run `all-zeros-four`.
 - **Leaving out the modulo.** The days can double with every room. Let them run `back-to-zero`.
-- **A negative difference after the modulo.** Ask: "Can a later first day hold a smaller number than an earlier one?" In C++, Java and JavaScript, add the modulus before the remainder.
+- **A negative difference after the modulo.** Ask: "Can a later first day hold a smaller number than an earlier one?" In C++, Java and JavaScript, add the modulus before the remainder. Let them run `wrapped-difference`.
 - **Forgetting the day back or the day on.** Ask them to count the days in `example-1` by hand: room 0 twice, then room 1.
 - **Going one room too far.** The answer is the first day in the last room, not the day after getting past it. Let them run `example-1`.
 - **Walking every day.** It is correct but far too slow. Let them run `back-to-zero`.
