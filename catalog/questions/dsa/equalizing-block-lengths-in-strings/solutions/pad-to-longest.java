@@ -10,7 +10,10 @@ class Solution {
         }
         int longest = Collections.max(lengths);
         int total = 0;
-        for (int n : lengths) total += longest - n;
+        for (int length : lengths) {
+            int gap = longest - length;
+            total += gap;
+        }
         return total;
     }
 }

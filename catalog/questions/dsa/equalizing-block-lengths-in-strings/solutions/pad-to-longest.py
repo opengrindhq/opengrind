@@ -8,4 +8,8 @@ def min_additions(s: str) -> int:
         lengths.append(j - i)
         i = j
     longest = max(lengths)
-    return sum(longest - n for n in lengths)
+    total = 0
+    for length in lengths:
+        gap = longest - length
+        total += gap
+    return total
