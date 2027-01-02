@@ -3,7 +3,8 @@ function maxConsecutive(bottom, top, special) {
     floors.push(top + 1);
     let best = 0, prev = bottom - 1;
     for (const cur of floors) {
-        best = Math.max(best, cur - prev - 1);
+        const plain = cur - prev - 1;
+        best = Math.max(best, plain);
         prev = cur;
     }
     return best;
