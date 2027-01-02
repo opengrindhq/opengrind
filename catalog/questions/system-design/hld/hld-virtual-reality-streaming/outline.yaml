@@ -1,0 +1,709 @@
+# Virtual reality streaming: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The values the ids stand for, all stated assumptions, and the sums made from them:
+#   one frame's trip: round trip 40 ms (a slow one, 19 in 20 are quicker), draw 10,
+#     encode 5, put on a good link 6, decode 8, wait for the screen 11.
+#     frame_delay 80; next_door_delay 40 (no round trip); warp_delay 13 (2 + the screen's 11)
+#   turn_speed 100 degrees/s, reached from still in 80 ms (average 50 on the way):
+#     late_angle 8 = 100 x 0.080; start_miss 4 = 50 x 0.080; margin_deg 6
+#     far_delay 240 (round trip 200); far_miss 20 = 4 + 100 x 0.160 (at full speed after the first 80 ms)
+#   field of view 100 degrees, flat picture: margin_pixels = (tan 56 / tan 50)^2 = 1.55;
+#     sphere_pixels = six 90-degree faces against our frame with its border, 24 / (2 tan 56)^2 = 2.7;
+#     max_trip 60 (the 2 degrees of border left over are 20 ms of turning);
+#     wide_pixels = a 20-degree border against no border, (tan 70 / tan 50)^2 = 5.3
+#   frame_packets 100 of 10,000 bits; loss_share 1%; broken_frames 1 - 0.99^100 = 63%, if
+#     packets are lost on their own; repair_packets 10; full_rate (100 + 10) x 10,000 x 90 = 99 Mb/s;
+#     lost_run 4 frames: those sent in the 40 ms before the server hears of a loss
+#   weak_link 50 Mb/s; late_after_second (99 - 50) / 50 = about 1 s; middle_rate 50 packets a frame,
+#     5 of them repair = 45; half_rate 22.5 (every rate includes its repair packets)
+#   updates_per_s 30; others_delay 20 + 100 + 33 + 33 + 60 = about 250 ms;
+#     grab_far 20 + 100 + 33 + 100 + 60 = about 313 ms; free_after 10 s
+#   warn_ms 300; safe_s 1 s; scene_size 20 GB at 250 MB/s: scene_load 80 s; headset_memory 6 GB
+#   back_within 1 s silence + 1 s asking + 2 s starting + 1 s steady = 5 s; peak_people 10,000;
+#     gpus 11,000 (one in ten spare), a floor; all_sent 10,000 x 99 Mb/s = about 1 Tb/s
+outline: 1
+question: hld-virtual-reality-streaming
+
+hard: >-
+  A picture drawn on a server is always late, and the head it was drawn for has
+  already moved. In a headset, that lag makes people sick. The fix hides the lag so
+  well that it also hides a stream that has died. And two people far apart must
+  still agree on who is holding the wrench.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, one-hard-idea]
+  why: >-
+    Everything this question asks is something that can go wrong with one frame. It
+    arrives late. It ends too soon at the edge. Part of it is lost. It doesn't fit
+    the connection. It disagrees with what the other person sees. It stops coming.
+    It reaches the wrong person. So we follow one frame from Maya's head to her eyes,
+    and fix what goes wrong in the order she would meet it. First one person, then
+    two people, then the failures. The one hard idea comes early, in step 2, with a
+    small picture: the loop from head to screen must never cross the network. All
+    the later steps lean on it, and step 9 shows the trap inside it.
+
+example:
+  story: >-
+    Maya, in Madrid, puts on a headset for a private lesson on a jet engine. Ken, her
+    trainer, is in Singapore. Maya turns her head to look at Ken. They both reach for
+    the same wrench. Her Wi-Fi gets worse, then her stream stops. After the lesson,
+    the machine that drew Maya's view is given to Priya, who is visiting a car
+    showroom.
+  small: >-
+    Maya turns right at 100 degrees a second. A frame takes 80 milliseconds to reach
+    her eyes. By then her head has moved 8 degrees, so the engine is drawn 8 degrees
+    from where it should be.
+  values:
+    learner: Maya
+    trainer: Ken
+    next_person: Priya
+    scene: a jet engine
+    object: the wrench
+
+scope:
+  asks:
+    - you: Can the headset draw the scene itself?
+      them: No. Our scenes are far too big for it. It can draw a plain empty room, and it can move a finished picture around.
+    - you: How far may the picture lag behind a moving head?
+      them: '{{motion_limit}}. Beyond that, people start to feel sick.'
+    - you: Are the people in a room near each other?
+      them: No. A trainer can be on another continent. A room holds up to 20 people.
+    - you: What does "the same view" mean, if each person stands somewhere else?
+      them: The same things in the same places, and one answer to who holds what. Seeing another person about a quarter of a second late is fine.
+    - you: What connection do people have?
+      them: Good home Wi-Fi, most of the time. It should still work, looking worse, on a quarter of what the full picture needs.
+    - you: What must never happen?
+      them: A view that has stopped without telling the person. And anything from a private room shown to someone outside it.
+  must:
+    - Draw a big scene on our servers and show it in a headset that never stops moving.
+    - Let people in different places share a room, and agree on what is in it.
+    - Look worse on a weak connection, without making anyone sick.
+    - Say so when the view has stopped, and bring it back.
+    - Keep a private room's pictures and events from everyone who isn't in it.
+  well:
+    - 'The view follows the head within {{motion_limit}}.'
+    - Other people's moves show about a quarter of a second later.
+    - 'A stopped view is announced within {{warn_ms}}. If one of our servers died, the view is back in about {{back_within}}.'
+    - '{{peak_people}} at the busiest time, all over the world.'
+  not_now:
+    - Voice. It is sent on its own, like any group call.
+    - Making and uploading scenes.
+    - Recording a session.
+
+numbers_that_matter:
+  - n: motion_limit
+    decides: 'Which work has to stay on the headset, because no trip to a server fits in it.'
+  - n: frames_per_s
+    decides: 'How long a GPU has for one frame. Our scenes fill that time, so one GPU serves one person.'
+  - n: peak_people
+    decides: 'How many GPUs we run. They are the biggest cost, so spares are few and shared.'
+
+steps:
+  - id: draw-far
+    title: Draw the scene on a server
+    reason:
+      kind: number
+      n: scene_size
+      against: headset_memory
+      says: 'The jet engine''s model is {{scene_size}}. The headset has {{headset_memory}} of memory, a small chip and a battery.'
+    idea: >-
+      Let a server with a strong graphics card (a GPU) draw it. The headset sends its
+      pose: where Maya's head is, and which way it points. The GPU server draws the
+      engine as seen from there, once for each eye, and compresses the two pictures as
+      video. The headset unpacks them and shows them. This happens {{frames_per_s}}.
+      Each pair of pictures is one frame.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'Cut the scene down until the headset can draw it'
+        verdict: 'works at a cost'
+        why: 'it is the right answer for simple scenes, but a trainee has to see the real engine''s small parts'
+      - try: 'Draw on a server and send video'
+        verdict: 'our pick'
+    cost: One GPU is kept busy by one person. Two people stand in different places, so they can't share a frame.
+    leaves_open: By the time a frame reaches Maya's eyes, her head has moved on.
+    numbers: [scene_size, headset_memory, frames_per_s]
+    term: pose
+    pictures: [map:draw-far]
+    ask: The engine's model is too big for the headset. What's the simplest way to show it to Maya?
+    wrong:
+      - says: 'Simplify the engine until the headset can draw it'
+        works_at_a_cost: 'fine for a plain scene, but this lesson is about the small parts'
+      - says: 'Film the scene once and send everyone the same video'
+        breaks: 'Maya and Ken stand in different places and look different ways, so each needs their own picture'
+    exit: What does the headset send, and what does it get back?
+
+  - id: turn-late
+    title: Keep the picture still when the head turns
+    reason:
+      kind: number
+      n: frame_delay
+      against: motion_limit
+      says: 'A frame takes {{frame_delay}} from Maya''s head to her eyes. At {{turn_speed}}, the engine is drawn {{late_angle}} from where it should be. It seems to swim, and she feels sick.'
+    idea: >-
+      Let the headset make the last correction. Each frame carries the pose it was
+      drawn for. Just before the screen lights up, the headset reads its own sensors,
+      works out how far the head has turned since that pose, and shifts the finished
+      picture back by that much. The engine stays put. This is cheap: it moves a
+      picture, and doesn't draw the scene. There are now two loops. The fast one, head
+      to screen, stays inside the headset and takes {{warp_delay}}. The slow one
+      brings new frames from the server. The correction runs for every screen refresh,
+      even when no new frame has come.
+    moves: [breaking-number, cost-split-into-parts, one-hard-idea, options-with-verdicts]
+    worked: >-
+      The frame was drawn for a head pointing at 0 degrees. Maya's head now points 8
+      degrees to the right. The headset shifts the picture 8 degrees to the left, and
+      the engine is back where it really stands.
+    options:
+      - try: 'Put the GPU server next door to Maya'
+        verdict: breaks
+        why: 'with no network at all, drawing, packing, unpacking and the screen still take {{next_door_delay}}'
+      - try: 'Correct the finished picture on the headset'
+        verdict: 'our pick'
+    cost: >-
+      It fixes a turn. It can't fully fix a lean, because near things should slide more
+      than far ones. And it can't make other people's moves any fresher.
+    leaves_open: The picture has been shifted left, so there is nothing to show at the right edge, the side she is turning toward.
+    numbers: [frame_delay, motion_limit, turn_speed, late_angle, warp_delay, next_door_delay]
+    term: reprojection
+    pictures: [delay-parts, head-turn, two-loops, map:turn-late]
+    ask: 'A frame is {{frame_delay}} old when Maya sees it, and we''re allowed {{motion_limit}}. What can fix it?'
+    wrong:
+      - says: 'Move the servers closer'
+        breaks: 'even next door, the work that isn''t the network takes {{next_door_delay}}'
+      - says: 'Guess where her head will be, and draw for that'
+        breaks: 'when she starts or stops a turn the guess is wrong, and on its own nothing corrects it before she sees it'
+      - says: 'Draw more frames a second'
+        breaks: 'each one still makes the same trip, so each one is just as late'
+    exit: Why does the correction have to happen on the headset?
+
+  - id: aim-ahead
+    title: Draw for where the head will be
+    reason:
+      kind: example
+      says: 'While Maya turns right, each frame ends {{late_angle}} too soon on that side. She sees a black strip at the edge, moving with her.'
+    idea: >-
+      Ask for the frame she will need, not the one she needs now. The headset knows
+      how fast her head is turning, and how long recent frames took. So it sends the
+      pose it expects when the frame lands. In a steady turn that is {{late_angle}}
+      further on. The frame arrives drawn for almost the right view, and the
+      correction only has the small leftover to fix.
+    moves: [tiny-example]
+    cost: It is a guess. It is good while the head keeps doing what it was doing.
+    leaves_open: Maya was sitting still. Then Ken calls her name.
+    numbers: [late_angle, frame_delay]
+    term: pose-prediction
+    pictures: ['from-above:strip', 'from-above:aimed', map:aim-ahead]
+    ask: Maya is turning steadily, and every frame arrives drawn for where she was looking. What could the headset send instead?
+    wrong:
+      - says: 'Send the pose more often'
+        breaks: 'the frame still lands {{frame_delay}} after the pose it was drawn for'
+      - says: 'Fill the strip by stretching the edge of the picture'
+        works_at_a_cost: 'fine for a sliver, but a wide smear at the edge of every turn is easy to see'
+    exit: In a steady turn, why does the strip almost disappear?
+
+  - id: wider-frame
+    title: Cover a turn nobody saw coming
+    reason:
+      kind: example
+      says: 'Ken calls out. Maya goes from still to {{turn_speed}} while a frame is on its way. The guess said "still", so the frame ends {{start_miss}} too soon.'
+    idea: >-
+      Draw a little more than she can see. The GPU server draws {{margin_deg}} extra on
+      every side. When the guess is wrong, the correction slides into that border, not
+      into black. The border only has to cover the guess's mistakes, so it can be
+      small.
+    moves: [deciding-number, options-with-verdicts]
+    worked: >-
+      Her head speeds up evenly from 0 to 100 degrees a second over those 80
+      milliseconds. That is 50 on average, so it turns 4 degrees. The border is 6.
+    options:
+      - try: 'Draw the whole world around her, every frame'
+        verdict: 'works at a cost'
+        why: '{{sphere_pixels}} the pixels of our frame with its border. It suits a filmed show with a few camera spots, where many people share one video'
+      - try: 'A border the size of a likely mistake'
+        verdict: 'our pick'
+    cost: >-
+      A flat picture stretches toward its edges, so the border makes each frame
+      {{margin_pixels}} as many pixels. A violent turn still outruns it. Then the edge fades
+      to dark for a few frames, which people notice less than a hard black line.
+    leaves_open: So far every frame has arrived whole. On Wi-Fi, they don't.
+    numbers: [turn_speed, start_miss, margin_deg, margin_pixels, sphere_pixels]
+    term: overscan
+    pictures: [head-angle, 'from-above:surprised', 'from-above:wider', map:wider-frame]
+    ask: A frame is already on its way when Maya suddenly turns. How do we avoid a black edge?
+    wrong:
+      - says: 'A better guess'
+        breaks: 'nothing in a still head says it is about to move'
+      - says: 'Draw everything around her'
+        works_at_a_cost: '{{sphere_pixels}} the pixels of a frame with a small border, in every frame'
+    exit: What does the border have to be big enough for, now that we also guess?
+
+  - id: lost-pieces
+    title: Don't wait for a lost packet
+    reason:
+      kind: number
+      n: broken_frames
+      against: loss_share
+      says: 'A frame travels as about {{frame_packets}}. If Wi-Fi loses {{loss_share}} of them, each on its own, {{broken_frames}} of frames arrive with a hole.'
+    idea: >-
+      Send the repair along with the frame. For every {{frame_packets}}, the GPU server
+      adds {{repair_packets}} more, worked out from the others. From any
+      {{frame_packets}} that arrive, the headset can rebuild the rest. The packets go
+      over UDP, which never holds back new data to wait for old. If too many are lost,
+      the headset doesn't wait: it skips the frame, and corrects the last good one
+      again until a whole one comes.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'TCP, which resends what was lost'
+        verdict: breaks
+        why: 'a resend takes another round trip, and TCP holds back every newer frame until it comes'
+      - try: 'UDP, and ask again for only the missing packet'
+        verdict: 'works at a cost'
+        why: 'newer frames still get through, but the repaired one lands several frames too late to be worth showing'
+      - try: 'UDP, with repair packets sent up front'
+        verdict: 'our pick'
+    cost: >-
+      A tenth more data, all the time. And Wi-Fi often loses packets in bursts. A burst
+      bigger than the repair costs the frame, and the next few too, because each was
+      built on the one before. That is about {{lost_run}}, until the server hears of it.
+    leaves_open: Repair helps when a few packets go missing. It doesn't help when the connection is too narrow for the stream.
+    numbers: [frame_packets, loss_share, broken_frames, repair_packets, lost_run]
+    term: forward-error-correction
+    pictures: [resend-wait, repair, map:lost-pieces]
+    ask: One packet of a frame is lost on Maya's Wi-Fi. What should the headset do?
+    wrong:
+      - says: 'Use TCP, so nothing is lost'
+        breaks: 'it waits a round trip for the lost piece and holds back every newer frame behind it'
+      - says: 'Skip any frame with a hole in it'
+        breaks: 'with {{loss_share}} of packets lost, that is {{broken_frames}} of frames'
+    exit: Why is a late frame worth less than a slightly bigger one?
+
+  - id: narrow-link
+    title: Shrink the picture, never delay it
+    reason:
+      kind: number
+      n: full_rate
+      against: weak_link
+      says: 'Someone at Maya''s starts a big download. The stream needs {{full_rate}}, and her Wi-Fi now carries {{weak_link}}. Frames queue up. After one second, a new frame is {{late_after_second}} late.'
+    idea: >-
+      Always send less than the connection can carry. The headset reports when packets
+      arrive. When they start to spread out, a queue is forming, and the GPU server
+      moves down a rung before it grows. Each rung gives up what Maya notices least.
+      First, sharp only in the middle of the view: {{middle_rate}}. Then half as many
+      new frames: {{half_rate}}. Both include their repair packets. The headset still
+      corrects the picture for every refresh, so her own head stays smooth. Only other people move less smoothly. Move
+      down at once, and climb back slowly.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Keep a few seconds of video ready, like a film does'
+        verdict: breaks
+        why: 'a film''s next minute is known. Maya''s next frame depends on where she will look'
+      - try: 'Keep the quality and let frames queue'
+        verdict: breaks
+        why: 'every frame is then drawn for a pose from a second ago, far beyond what the border covers'
+      - try: 'Lower the quality in steps, before a queue forms'
+        verdict: 'our pick'
+    cost: A blurry edge, then jerky people. If even the lowest rung doesn't fit, we stop the stream, and step 9 says what she sees.
+    leaves_open: Maya can look around the engine alone. Ken is on another continent.
+    numbers: [full_rate, weak_link, late_after_second, middle_rate, half_rate]
+    term: adaptive-bitrate
+    pictures: [queue-grows, rungs, map:narrow-link]
+    ask: The stream is twice as big as Maya's Wi-Fi can now carry. What gives?
+    wrong:
+      - says: 'Buffer a few seconds ahead'
+        breaks: 'we''d have to know where she will look a few seconds from now'
+      - says: 'Halve the frames first'
+        works_at_a_cost: 'everything that moves gets jerky, when a softer edge would have been hard to notice'
+    exit: On a weak connection, what do we give up first, and what do we never give up?
+
+  - id: near-each
+    title: Draw close to each person
+    reason:
+      kind: number
+      n: far_miss
+      against: margin_deg
+      says: 'Ken joins from Singapore. Our GPU servers are near Madrid, so his frames take {{far_delay}}. When he starts a turn, the guess misses by {{far_miss}}. The border is {{margin_deg}}.'
+    idea: >-
+      Run GPU servers in several regions of the world. When Ken joins, his headset
+      times a round trip to the nearest few and tells the session service, which gives
+      him a GPU server in the quickest. Maya keeps hers near Madrid. Each GPU server
+      loads its own copy of the scene from the scene store. Now both have frames that
+      are about {{frame_delay}} old, and the same small border covers both.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One region, and a wider border for Ken'
+        verdict: breaks
+        why: 'a border of {{far_miss}} needs {{wide_pixels}} the pixels of a plain view, far more than a GPU can draw in time'
+      - try: 'A GPU server near each person'
+        verdict: 'our pick'
+    cost: GPUs are spread over many regions, and each region needs room for its own busy hour. Someone whose round trip is over {{max_trip}} everywhere is told so at the door, rather than let in to see a dark edge at every sudden turn.
+    leaves_open: There are now two copies of the room, thousands of kilometres apart.
+    numbers: [far_delay, far_miss, margin_deg, frame_delay, wide_pixels, max_trip]
+    term: region
+    pictures: [far-miss, map:near-each]
+    ask: 'Ken''s frames cross half the world and take {{far_delay}}. Where should his be drawn?'
+    wrong:
+      - says: 'In one place halfway between them'
+        breaks: 'it is then far from both, and both borders are too small'
+      - says: 'On Maya''s GPU server, as they share a room'
+        breaks: 'his frames would still cross half the world, and one GPU has no time left for a second person'
+    exit: Why does a longer trip need a much wider border?
+
+  - id: one-owner
+    title: Give each room one owner
+    reason:
+      kind: example
+      says: 'Maya and Ken both grab the wrench. Maya''s GPU server shows it in her hand. Ken''s shows it in his. Both can''t be right.'
+    idea: >-
+      One room server owns the room: where everyone is, and who holds what. GPU servers
+      send it what their person does. It takes the grabs in the order they reach it,
+      so the first one gets the wrench and the second is told no. {{updates_per_s}}, it sends
+      every GPU server in the room the same numbered update, and each draws from that,
+      for its own person's pose. Maya's own hand moves with her as usual. The wrench
+      leaves the table only when the room server says yes. A grab can be lost on the way,
+      so the headset sends it again, with the same id, until the room server's answer
+      comes back.
+      And a holder can vanish. If nothing new comes from Maya's headset for {{free_after}},
+      the room server puts the wrench back on the table.
+    moves: [wrong-answer-failing, numbered-flow, options-with-verdicts]
+    worked: >-
+      Ken grabs first by a hair, but he is half a world away. Maya's grab reaches the
+      room server, near Madrid, before his. Maya gets the wrench. On Ken's side his hand
+      closes, and the wrench goes to Maya. Everyone in the room sees the same ending.
+    options:
+      - try: 'Let the two GPU servers tell each other'
+        verdict: breaks
+        why: 'each hears of the other''s grab only after showing its own, and neither has the last word'
+      - try: 'Show the grab at once, and undo it if the room says no'
+        verdict: 'works at a cost'
+        why: 'it feels quicker, but now and then the wrench jumps out of a hand'
+      - try: 'One room server decides, and everyone draws its answer'
+        verdict: 'our pick'
+    cost: >-
+      A grab waits for a trip to the room server. We run it near Madrid, because Maya, the
+      learner, does most of the grabbing. So Ken waits {{grab_far}} to see the wrench in his
+      hand, and whoever is nearer wins a close race. And each sees the other {{others_delay}} late. That is
+      fine for other people's moves, and it would be terrible for your own head. That is why
+      the head's loop never comes this way.
+    leaves_open: Two long chains now feed Maya's eyes. Either can stop.
+    numbers: [updates_per_s, others_delay, grab_far, free_after]
+    term: authoritative-server
+    pictures: ['two-hands:two-copies', 'two-hands:one-owner', map:one-owner]
+    ask: Maya and Ken grab the same wrench at almost the same moment. Who decides?
+    wrong:
+      - says: 'The earliest time on their headsets'
+        works_at_a_cost: 'it is fairer, but the clocks have to agree, and every grab must wait in case an earlier one is still on its way'
+      - says: 'Whoever''s GPU server shows it first'
+        breaks: 'each shows its own person first, so both have the wrench'
+    exit: What is the same for everyone in a room, and what is different?
+
+  - id: say-stopped
+    title: Never freeze in silence
+    reason:
+      kind: example
+      says: 'Maya''s frames stop. The headset keeps correcting the last one, so she can still look around. Ken seems to be standing still. In truth he walked off ten seconds ago.'
+    idea: >-
+      Measure how old the view is, on the headset, and say so. It watches two ages.
+      The first is the time since a whole frame arrived. The second is the time since
+      the room last spoke. The room server sends its updates even when nothing moves,
+      so silence always means trouble. The GPU server writes on each frame how long ago
+      it heard the last one. When either age passes {{warn_ms}}, a notice appears: the
+      view is paused. When either passes {{safe_s}}, the picture fades to a plain room the
+      headset draws itself, which moves correctly with her head. An old room is as
+      wrong as a missing frame, so both ages end the same way. In the shared room, the
+      others see Maya turn grey.
+    moves: [wrong-answer-failing]
+    worked: >-
+      The link from Maya's GPU server to the room server breaks. Fresh frames still
+      come every few milliseconds, all showing an old room. Only the second age catches it.
+    cost: A bad moment on Wi-Fi now shows a notice. To stop it blinking, the view returns only after a second of steady frames.
+    leaves_open: The plain room is safe, but it isn't the lesson. If her GPU server has died, or lost the room, waiting won't bring it back.
+    numbers: [warn_ms, safe_s]
+    term: heartbeat
+    pictures: ['still-view:looks-fine', 'still-view:told', silence, map:say-stopped]
+    ask: Maya's stream has stopped, but she can still look around the last picture. How does she find out?
+    wrong:
+      - says: 'The GPU server tells her'
+        breaks: 'the GPU server, or the way to it, is the thing that stopped'
+      - says: 'Warn her when frames stop coming'
+        breaks: 'frames can keep coming and all show an old room, if the GPU server has lost the room server'
+      - says: 'Keep the last picture up with a notice on it'
+        breaks: 'when she takes a step, the whole world steps with her, and that is what makes people sick'
+    exit: Why isn't it enough to check that frames are still arriving?
+
+  - id: ready-spare
+    title: Have another GPU server ready
+    reason:
+      kind: number
+      n: scene_load
+      says: 'Maya''s GPU server dies. A new one must first load {{scene_size}} of engine, which takes {{scene_load}}. She would spend all of it in the plain room.'
+    idea: >-
+      Keep a few spare GPU servers in each region with the scene already loaded. When
+      either age has passed {{safe_s}}, the headset asks the session service for help. The
+      service asks her GPU server three things: are you drawing, do you hear the room,
+      and do you hear Maya? If the only no is about the room, it checks the room server
+      first: a dead one is replaced, and nobody moves. If any other answer is no, or none
+      comes in a second, or only her server has lost the room, it ends the old session
+      first, so that server can no longer speak for her. Then it gives Maya a spare.
+      A stream we stopped because it didn't fit her connection moves nobody. The spare asks the room server for the room as it is now, and starts
+      drawing. She is back in about {{back_within}}. The room is as she left it, because
+      it never lived on the GPU server. Lessons are booked ahead, so the right scene is
+      loaded before they start.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Move her onto a GPU that is already busy'
+        verdict: breaks
+        why: 'one person fills its time, so both would get half their frames'
+      - try: 'Two GPU servers for every person, both drawing'
+        verdict: 'works at a cost'
+        why: 'the switch is almost instant, and it doubles the biggest bill we have'
+      - try: 'A few shared spares with the scene loaded'
+        verdict: 'our pick'
+    cost: >-
+      For {{peak_people}}, one in ten spare means {{gpus}}, and that is a floor. A spare holds only a few
+      scenes, so we keep spares for booked and popular ones. Anyone else waits in the plain room with a progress bar.
+    leaves_open: A GPU server is now handed from one person to the next. What was on it?
+    numbers: [scene_size, scene_load, safe_s, back_within, peak_people, gpus]
+    term: warm-spare
+    pictures: [recovery, map:ready-spare]
+    ask: Maya's GPU server has died, and loading the engine on a new one takes {{scene_load}}. How do we bring her back in seconds?
+    wrong:
+      - says: 'Start a new GPU server when one dies'
+        breaks: 'loading the scene alone takes {{scene_load}}'
+      - says: 'Save Maya''s view on the GPU server''s disk'
+        breaks: 'the server that died holds the disk, and a view that old is useless anyway'
+    exit: What does the spare need before it can draw Maya's view, and where does each part come from?
+
+  - id: one-room-only
+    title: Tie every stream to one person and one room
+    reason:
+      kind: example
+      says: 'Maya''s private lesson ends. Her GPU server goes to Priya, who is visiting a car showroom. The last picture of the lesson is still in its memory.'
+    idea: >-
+      Make a stream that belongs to one person in one room, and destroy it at the end.
+      Maya signs in. The session service checks who she is and the room's guest list, then
+      starts a new session on the GPU server with a pass: a signed note for that room only,
+      with an end time. The room server talks to nobody
+      without that pass, and refuses the pass of a session that has ended. The headset and the GPU server each make half of a fresh key.
+      The halves go through the session service, which vouches for whose each is, so nobody
+      in between can pose as either. Every packet is locked with that key: frames coming
+      down, poses and grabs going up. The links between our own servers are locked too. When Maya leaves, the session is ended, its memory is wiped,
+      the lesson's scene included, and the key is thrown away. Only then may Priya have
+      the server.
+    moves: [wrong-answer-failing]
+    worked: >-
+      Three ways a picture could reach the wrong eyes. Someone uninvited asks to join:
+      the guest list says no. Priya gets Maya's old server: its memory was wiped. A
+      packet goes to the wrong address: that headset has no key for it, and drops it.
+    cost: >-
+      A used server is out of work while it is wiped and loads the next scene, so the
+      count in step 10 is a floor. If a wipe can't be confirmed, the server isn't used again until it restarts
+      clean. And we can't stop an invited guest from filming their own screen.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: session-key
+    pictures: ['wrong-eyes:ways', 'wrong-eyes:stops', map:one-room-only]
+    ask: Priya is about to get the GPU server that Maya just left. What has to happen first?
+    wrong:
+      - says: 'Priya''s first frame overwrites Maya''s, so nothing'
+        breaks: 'until it does, or if it fails, the old picture is the one that gets sent'
+      - says: 'Checking the guest list is enough'
+        breaks: 'Priya never asked to join the lesson. Its picture was left on a server she was properly given'
+    exit: Name the three ways a private picture could reach the wrong person, and what stops each.
+
+final:
+  picture: map:one-room-only
+  flows:
+    - id: flow-turn
+      title: One turn of Maya's head
+      lines:
+        - Maya's headset works out where her head will be when the next frame lands, and sends that pose.
+        - Her GPU server draws the engine for that pose, a little wider than she can see, from the room's latest update.
+        - It compresses the frame to fit her connection, adds repair packets, locks them with her key and sends them.
+        - The headset rebuilds any missing packets and unpacks the frame.
+        - Just before the screen lights up, it reads its sensors and shifts the picture to match her head.
+    - id: flow-grab
+      title: Ken picks up the wrench
+      lines:
+        - Ken closes his hand, and his headset tells his GPU server.
+        - His GPU server passes the grab on to the room server. The grab has an id, and is sent again until it is answered.
+        - The wrench is free, so the room server gives it to Ken and saves that.
+        - The next update carries it to every GPU server in the room.
+        - Each draws the wrench in Ken's hand, as seen by its own person.
+    - id: flow-join
+      title: Maya joins a private room
+      lines:
+        - Maya signs in. Her headset asks the session service for the room, with the round trip times it measured.
+        - The session service checks who she is, finds her on the guest list and picks a GPU server with the scene loaded, in her quickest region.
+        - It starts a new session there, with a pass for this room only.
+        - Her headset and the GPU server each send half of a fresh key through the session service, which vouches for whose each is.
+        - The session shows its pass to the room server and gets the room as it is now.
+        - Frames start to arrive, and the plain room fades into the lesson.
+  stored: stores
+
+recap:
+  picture: map:one-room-only
+  check_yourself: from-exits
+
+go_deeper:
+  - id: lean
+    title: When she leans, and her own hands
+    covers: 'why shifting a picture can''t fix a lean, sending each pixel''s distance so near things slide more, the gaps this opens up behind them, and letting the headset draw her own hands so they don''t lag'
+    pictures: [lean]
+  - id: eyes
+    title: Sharp where she looks
+    covers: 'using a headset that follows the eyes, why the sharp area must be wide (the eye arrives before the frame does), and what to do without eye tracking'
+  - id: after-loss
+    title: After a frame is lost
+    covers: 'why one lost frame spoils the few built on it before the server hears, going on from the last frame the headset confirmed, what it costs to build only on confirmed frames, why a fresh full frame is a bad idea on a weak connection, and bursts'
+    pictures: [after-loss]
+  - id: room-dies
+    title: A room server dies
+    covers: 'what it saves (who holds what, never every head movement), who notices and after how long, telling it from a GPU server cut off so that nobody is moved for nothing, how the new one learns which sessions are live, what people see meanwhile, a term number so the old owner''s updates are refused, and how long a lesson lasts if the session service is down'
+    pictures: [room-dies]
+  - id: removed
+    title: Removing someone from a room
+    covers: 'a guest removed in the middle of a lesson: the room server stops their updates first, the session is ended, a pass that ends soon by itself, and what they may still see for a moment'
+  - id: gpu-bill
+    title: The cost of a GPU each
+    covers: 'lighter scenes and two people on one GPU, keeping them apart when they do share, what happens when a region is full (the next region if it is close enough, otherwise a queue), losing a whole site, and the bandwidth of every stream together'
+  - id: watch
+    title: What to watch
+    covers: 'dark edges per minute, skipped frames, time on each rung, notices shown, people who leave within a minute of one, a test that plants a marked picture and looks for it in the next session, and why averages hide the sick person'
+  - id: other-ways
+    title: Other ways
+    covers: 'the headset drawing what is near and the server what is far, a filmed scene sent as a full sphere to people who only watch, and a PC in the same house doing the drawing'
+
+pictures:
+  - id: question
+    shows: 'Maya in Madrid and Ken in Singapore, at one jet engine, each with their own view'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [draw-far, turn-late, aim-ahead, wider-frame, lost-pieces, narrow-link, near-each, one-owner, say-stopped, ready-spare, one-room-only]
+    note: 'step 2 adds the corrector inside the headset; steps 3 to 6 and 9 change a part''s or an arrow''s words; Ken''s side, the session service and the scene store come at near-each; the last step is the final design'
+  - id: delay-parts
+    shows: 'One frame''s trip, part by part, against the limit'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: turn-late
+    stages: [whole-trip, next-door]
+  - id: head-turn
+    shows: 'The engine in Maya''s view as she turns: drawn late, then shifted back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: turn-late
+    stages: [late, shifted]
+  - id: two-loops
+    shows: 'The short loop inside the headset and the long loop through the server'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: turn-late
+  - id: from-above
+    shows: 'Maya from above: what was drawn against what she can see'
+    kind: 'two overlapping cones, four stages'
+    look: sketch
+    where: [aim-ahead, wider-frame]
+    stages: [strip, aimed, surprised, wider]
+  - id: head-angle
+    shows: 'Maya''s head over one frame''s trip: what was guessed and what happened'
+    kind: 'hand-made drawing, two paths'
+    look: sketch
+    where: wider-frame
+  - id: resend-wait
+    shows: 'A lost packet sent again, and the frames held behind it'
+    kind: 'sequence'
+    look: clean
+    where: lost-pieces
+  - id: repair
+    shows: 'A frame''s packets, one lost, and a repair packet filling the hole'
+    kind: 'row of packets, animated'
+    look: sketch
+    where: lost-pieces
+    note: 'drawn small, four packets and one repair packet; the caption says the real frame has more'
+  - id: queue-grows
+    shows: 'How late a new frame is, second by second, on a connection too narrow for it'
+    kind: 'packets waiting, second by second'
+    look: sketch
+    where: narrow-link
+  - id: rungs
+    shows: 'Maya''s view on each rung, with what it needs'
+    kind: 'three small views side by side'
+    look: sketch
+    where: narrow-link
+  - id: far-miss
+    shows: 'How far the guess misses, near and far, against the border'
+    kind: 'bar chart to scale'
+    look: clean
+    where: near-each
+  - id: two-hands
+    shows: 'One wrench in two hands, then one room server deciding'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-owner
+    stages: [two-copies, one-owner]
+  - id: still-view
+    shows: 'What Maya sees against where Ken really is'
+    kind: 'side-by-side views, two stages'
+    look: sketch
+    where: say-stopped
+    stages: [looks-fine, told]
+  - id: silence
+    shows: 'What the headset shows, by how long frames have been missing'
+    kind: 'bands on a time axis'
+    look: clean
+    where: say-stopped
+  - id: recovery
+    shows: 'A GPU server dies: what Maya sees until she is back'
+    kind: timeline
+    look: clean
+    where: ready-spare
+  - id: wrong-eyes
+    shows: 'Three ways to the wrong person, then what stops each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-room-only
+    stages: [ways, stops]
+  - id: flow-turn
+    shows: 'One turn of Maya''s head, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-grab
+    shows: 'Ken picks up the wrench, and Maya sees it'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-join
+    shows: 'Maya joins a private room'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: lean
+    shows: 'Maya leans: a near wrench and a far wall should move by different amounts'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: after-loss
+    shows: 'A lost frame, and the next one built on the last good one'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: room-dies
+    shows: 'A new room server takes over, and the old one is refused'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
