@@ -1,6 +1,9 @@
 function longestBuiltString(x, y, z) {
-    // Equal counts let every piece be used: AA and BB alternate, and the AB pieces go where they cannot clash.
-    if (x === y) return 2 * (x + y + z);
-    // Otherwise the smaller count sets the pairs, and the larger kind adds one extra piece at an end.
-    return 2 * (2 * Math.min(x, y) + z + 1);
+    // Each pair is one AA and one BB, so the smaller count sets how many there are.
+    const pairs = Math.min(x, y);
+    // The kind with more pieces can add one extra at an end. Equal counts leave nothing to add.
+    const extra = x === y ? 0 : 1;
+    // Every AB piece fits too.
+    const pieces = 2 * pairs + extra + z;
+    return 2 * pieces;
 }

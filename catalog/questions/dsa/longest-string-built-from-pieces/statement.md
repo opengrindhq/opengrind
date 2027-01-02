@@ -1,6 +1,8 @@
-You have three kinds of pieces: `x` copies of `AA`, `y` copies of `BB`, and `z` copies of `AB`. Choose any number of the pieces, including none or all of them, and join the chosen pieces in any order to make one string. The string must not contain `AAA` or `BBB` anywhere.
+You have `x` copies of the piece `AA`, `y` copies of `BB` and `z` copies of `AB`. Choose any of the pieces and join them, in any order, into one string. You don't have to use them all.
 
-Return the greatest length the string can have.
+The string must not contain `AAA` or `BBB` anywhere. Return the greatest length it can have.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
