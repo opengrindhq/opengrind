@@ -23,7 +23,7 @@ Two subsequences with the same parity, sum and product have the same future, so 
 
 - **Dropping a product over the limit.** Ask what one more number could do to it. Let them run `over-then-zero`.
 - **Taking the sign from the place in the list.** The sign comes from the place in the subsequence. Skipping the 0 in `example-3` makes the 5 the first number taken.
-- **Counting the empty subsequence.** It has sum 0, so it gives a false answer when `k` is 0. Let them run `single-no-answer`.
+- **Counting the empty subsequence.** It has sum 0, so it gives a false answer when k is 0. Let them run `single-no-answer`.
 - **Using a number twice.** If new rows go straight into the rows being read, the same number may be taken again. Ask why they are collected apart.
 
 ## Prerequisites
