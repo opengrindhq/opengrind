@@ -7,6 +7,7 @@ def count_original(s: str) -> int:
         j = i
         while j < n and s[j] == s[i]:
             j += 1
-        ans = ans * (j - i) % mod
+        size = j - i  # letters in this block, and the choices it gives
+        ans = ans * size % mod
         i = j
     return ans
