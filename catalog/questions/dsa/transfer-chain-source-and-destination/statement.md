@@ -1,10 +1,14 @@
-Each pair `[A, B]` means money moved from account `A` to account `B`. Together the pairs form one chain: some order of them makes every transfer's receiver the next transfer's sender, and that order uses each pair exactly once. The pairs are given in no particular order.
+You are given `transfers`, a list of pairs. Each pair `[A, B]` means that money moved from account `A` to account `B`.
+
+Put in the right order, the transfers form one chain: each transfer leaves the account that the one before it reached, and every transfer is used exactly once. The list may give the transfers in any order.
 
 Return `[start, end]`, where `start` is the account that sends first in the chain and `end` is the account that receives last.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= transfers.length <= 10^5`
 - `0 <= transfers[i][0]`, `transfers[i][1] <= 10^9`
 - Every account appears at most once in the chain.
-- The pairs always form exactly one chain.
+- The transfers always form exactly one chain.
