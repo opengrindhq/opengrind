@@ -1,15 +1,17 @@
 def is_k_balanced(head, k):
-    # Wrong on purpose: treats the bound as strict, so a gap exactly equal to K fails.
+    # Wrong on purpose: asks for a gap below k, so a gap of exactly k fails.
     total = 0
     node = head
     while node:
         total += node.val
         node = node.next
-    prefix = 0
+    before = 0
     node = head
     while node:
-        if abs(2 * prefix + node.val - total) >= k:
+        after = total - before - node.val
+        gap = abs(before - after)
+        if gap >= k:
             return False
-        prefix += node.val
+        before += node.val
         node = node.next
     return True
