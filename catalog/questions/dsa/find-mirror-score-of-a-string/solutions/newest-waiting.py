@@ -5,7 +5,9 @@ def calculate_score(s: str) -> int:
         letter = ord(ch) - ord("a")
         mirror = 25 - letter
         if waiting[mirror]:
-            total += i - waiting[mirror].pop()
+            j = waiting[mirror].pop()
+            distance = i - j
+            total += distance
         else:
             waiting[letter].append(i)
     return total
