@@ -1,26 +1,26 @@
 function earliestFinish(landStart, landDuration, waterStart, waterDuration) {
     let landDone = Infinity, waterDone = Infinity;  // the soonest any ride of each kind can end
     for (let i = 0; i < landStart.length; i++) {
-        const begin = landStart[i];
-        const end = begin + landDuration[i];
-        landDone = Math.min(landDone, end);
+        const landOpen = landStart[i];
+        const landEnd = landOpen + landDuration[i];
+        landDone = Math.min(landDone, landEnd);
     }
     for (let j = 0; j < waterStart.length; j++) {
-        const begin = waterStart[j];
-        const end = begin + waterDuration[j];
-        waterDone = Math.min(waterDone, end);
+        const waterOpen = waterStart[j];
+        const waterEnd = waterOpen + waterDuration[j];
+        waterDone = Math.min(waterDone, waterEnd);
     }
 
     let landFirst = Infinity, waterFirst = Infinity;  // the best finish for each order
     for (let j = 0; j < waterStart.length; j++) {
-        const begin = Math.max(landDone, waterStart[j]);
-        const end = begin + waterDuration[j];
-        landFirst = Math.min(landFirst, end);
+        const waterBegin = Math.max(landDone, waterStart[j]);
+        const waterFinish = waterBegin + waterDuration[j];
+        landFirst = Math.min(landFirst, waterFinish);
     }
     for (let i = 0; i < landStart.length; i++) {
-        const begin = Math.max(waterDone, landStart[i]);
-        const end = begin + landDuration[i];
-        waterFirst = Math.min(waterFirst, end);
+        const landBegin = Math.max(waterDone, landStart[i]);
+        const landFinish = landBegin + landDuration[i];
+        waterFirst = Math.min(waterFirst, landFinish);
     }
     return Math.min(landFirst, waterFirst);
 }
