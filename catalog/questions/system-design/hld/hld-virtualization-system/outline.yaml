@@ -1,0 +1,830 @@
+# Virtualization System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+outline: 1
+question: hld-virtualization-system
+
+hard: >-
+  A machine must never be lost, and two copies of it must never write to its
+  disk. Those two pull against each other. When a host goes silent we can't tell
+  whether it died or only lost its cable. Start the machine elsewhere too early
+  and two copies write over each other. Wait for certainty and the customer waits
+  forever. The same question comes back in the last moment of a planned move:
+  which host owns the machine now?
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, one-hard-idea]
+  why: >-
+    The question lists four topics: placing, moving, healing, and one view. Told
+    as topics they feel unrelated. Told as the life of one machine, each follows
+    from the last. Maya's shop-db is created, gets a host, loses that host, comes
+    back on another, and later moves while it runs. Every part of the design is
+    added at the moment shop-db gets stuck without it. Losing a host comes before
+    moving, because it teaches the two things a move needs: a disk that isn't on
+    the host, and an owner number that lets only one copy write. A planned move is
+    then the same handover with the memory carried along. The one hard idea,
+    copying memory while it changes, gets a step of its own, on round numbers.
+
+example:
+  story: >-
+    Maya runs a small shop. She asks for a virtual machine called shop-db, with 4
+    cores and 16 GB of memory. It starts on Host 2, next to a machine of Leo's,
+    whom she has never met. At 3:10 one night Host 2 goes silent, and shop-db
+    comes back on Host 3. Weeks later Host 3 needs a security patch, and shop-db
+    moves back to Host 2, now repaired, without stopping.
+  small: >-
+    Every host has 64 cores and 256 GB, and most of each is already in use. What
+    is still free: 16 cores and 64 GB on Host 1, 6 cores and 20 GB on Host 2, 6
+    cores and 48 GB on Host 3. shop-db needs 4 cores and 16 GB. On Host 2 it
+    leaves 2 cores and 4 GB. The next request wants 16 cores and 64 GB, and fits
+    only if Host 1 was left alone. shop-db's owner number is 1 on Host 2, 2 on
+    Host 3, and 3 when it is back on Host 2.
+  values:
+    customer: Maya
+    machine: shop-db
+    neighbour: Leo
+    racer: Priya
+    hosts: ['Host 1', 'Host 2', 'Host 3']
+    silent_at: '3:10'
+
+scope:
+  asks:
+    - you: What does a customer get?
+      them: A virtual machine of the size they pick, with its cores, memory, a disk and a network address.
+    - you: How many machines, on how many servers?
+      them: About 200,000 machines on 10,000 servers, in one region.
+    - you: Do strangers share a server?
+      them: Yes. Assume one of them may be trying to read the other's data.
+    - you: When a server dies, what does "no machine lost" mean?
+      them: The machine starts again within about two minutes, with its disk as it was. What was only in memory may be gone, as after a power cut.
+    - you: And when we move a machine on purpose?
+      them: It may pause for less than a second. Its open connections survive.
+    - you: If our own control system is down, what must keep working?
+      them: Every machine already running. Creating a new one can wait a few minutes.
+    - you: Do we build the disk storage as well?
+      them: No. Assume there is a storage service, and say what you need from it.
+  must:
+    - Create a virtual machine, and run it on a host with enough room.
+    - Keep one customer's memory and disk unreadable to every other.
+    - Start a machine again elsewhere when its host fails, with its disk as it was.
+    - Move a running machine to another host, so hosts can be repaired.
+    - Know, at any moment, which host each machine belongs to.
+  well:
+    - '{{machines}}, sharing {{hosts}}.'
+    - A machine whose host died is back within about two minutes.
+    - A planned move pauses a machine for less than a second.
+    - Running machines don't depend on the control system being up.
+  not_now:
+    - The inside of the storage service, and the customer's private networks.
+    - Billing, disk images and the web console.
+    - Keeping memory safe through a sudden host failure. Go deeper says what it would take.
+
+numbers_that_matter:
+  - n: records_bytes
+    decides: The record of every machine fits in one small database, so one group of three copies can hold the whole view.
+  - n: stop_copy_s
+    decides: Freezing a machine to copy its memory takes far longer than a second, so the copy has to happen while it runs.
+  - n: rack_machines
+    decides: How many machines need a new host at once when a rack loses power, and so how much room we hold back.
+
+steps:
+  - id: share-host
+    title: Share one server between strangers
+    reason:
+      kind: requirement
+      says: >-
+        Maya needs 4 cores. Our servers have 64, so a server each would sit
+        nearly idle. She has to share one with Leo, and neither may read the
+        other's data.
+    idea: >-
+      Start with one server, the host. A hypervisor, such as KVM, splits it into
+      virtual machines. Each gets its own share of the cores, its own memory, and
+      its own operating system, so each behaves like a real computer. Memory is
+      cut into pages of 4 KB. The hypervisor keeps a table for each machine, from
+      the page the machine asks for to the real page on the host, and the
+      processor checks that table on every access. A machine's disk works the same
+      way: it sees only its own blocks. Memory is never promised twice, and a page
+      is wiped before another machine gets it.
+    moves: [simplest-design, options-with-verdicts, tiny-example]
+    options:
+      - try: 'A server for each customer'
+        verdict: 'works at a cost'
+        why: 'safest, but most of each server sits idle, and the customer pays for it'
+      - try: 'Containers on one shared operating system'
+        verdict: 'works at a cost'
+        why: 'light and fast to start, but one bug in the shared kernel can open the data of every customer on that host'
+      - try: 'A virtual machine for each customer'
+        verdict: 'our pick'
+    worked: >-
+      shop-db asks for its page 5. Its table says real page 41. Leo's machine asks
+      for its page 5, and its table says real page 88. As long as the
+      hypervisor is correct, there's no number Maya can ask for that leads to page
+      88, because her table has no row pointing there.
+    cost: >-
+      A little speed on every machine, and some memory for the hypervisor itself.
+      Each machine also runs a whole operating system of its own. And a hypervisor
+      can have a bug too, which would open that host. It's a far smaller program than
+      an operating system, so that is rarer, and we patch it fast.
+    leaves_open: This is one server, set up by hand. We have thousands, and Maya wants a button.
+    numbers: []
+    term: hypervisor
+    pictures: [map:share-host, page-tables]
+    ask: Maya and Leo share one server, and Leo may be hostile. What stops him reading her memory?
+    wrong:
+      - says: 'Run each customer in a container'
+        works_at_a_cost: 'containers share one kernel, so one kernel bug opens the data of every customer on that host. Fine between teams that trust each other, risky between strangers'
+      - says: 'Encrypt her memory, and let them share one operating system'
+        breaks: 'the shared operating system works on her memory unencrypted, so a bug in it still shows Leo her data. Encryption is a second lock on top of separate machines'
+    exit: Why can't Leo's machine even name a page that belongs to shop-db?
+  - id: save-first
+    title: Create a machine with one click
+    reason:
+      kind: example
+      says: >-
+        Maya clicks Create. Our server tells Host 2 to start shop-db, then
+        crashes before it writes anything down. shop-db is running, and we don't
+        know it exists.
+    idea: >-
+      Save first, then act. The API server writes a record of what we want: shop-db,
+      its size, its host, "should be running". Then it answers Maya: "starting". On
+      every host runs a small program of ours, the agent. Every {{report_s}} it tells
+      us what is running there, and gets back the list of what should be. It starts
+      what is missing. It stops a machine only when the record says to stop it, or
+      says it belongs to another host. A machine it finds with no record it leaves
+      running, and reports. If anything crashes in between, the next round finishes
+      the job. A machine that crashes alone is started again the same way. For now,
+      any host with room will do.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Start the machine, then write it down'
+        verdict: breaks
+        why: 'a crash in between leaves a machine nobody knows about'
+      - try: 'Write it down, then send the host one command'
+        verdict: breaks
+        why: 'a lost command leaves a record of a machine that never starts'
+      - try: 'Write it down, and let the host keep comparing'
+        verdict: 'our pick'
+    cost: >-
+      Maya hears "starting", not "running", and our view of what is really running
+      is a few seconds old. A Create sent twice must make one machine, so each
+      request carries an id.
+    leaves_open: '"Any host with room" wastes space in a way that''s easy to miss.'
+    numbers: [report_s]
+    term: desired-state
+    pictures: [map:save-first, crash-after-save]
+    ask: Maya clicks Create. A server of ours has to start shop-db and remember it. It can crash at any point. What does it do first?
+    wrong:
+      - says: 'Start it on the host, then save the record'
+        breaks: 'a crash in between leaves a running machine nobody knows about'
+      - says: 'Save the record, then send the host a start command'
+        breaks: 'if the command is lost, the record says running and nothing runs'
+      - says: 'Ask every host what it is running, and keep no record'
+        breaks: 'a host that is down takes the knowledge of its machines with it'
+    exit: The API server saves shop-db's record and crashes. How does shop-db still get started?
+  - id: pick-host
+    title: Pick a host with enough room
+    reason:
+      kind: example
+      says: >-
+        shop-db goes on Host 1, the emptiest. The next customer wants 16 cores and
+        64 GB. The three hosts still have 24 cores and 116 GB free between them,
+        and not one can take it.
+    idea: >-
+      A scheduler picks the host, in two passes. First it drops every host that
+      can't take the machine: too few cores, too little memory, or not healthy.
+      Then it scores the rest by how much would be left over, and takes the host
+      left with the least. This is best fit, a simple rule for bin packing. Cores
+      and memory both count, each as a share of a whole host, because memory with
+      no cores beside it is no use to anyone. A whole host has 64 cores and 256 GB.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'The emptiest host'
+        verdict: 'works at a cost'
+        why: 'neighbours are quieter, but every host ends up a little full and large machines fit nowhere'
+      - try: 'The first host with room'
+        verdict: 'works at a cost'
+        why: 'quick, but blind: here it picks Host 1 and spoils the one large gap'
+      - try: 'The host left with the least'
+        verdict: 'our pick'
+    worked: >-
+      On Host 1, shop-db leaves 12 cores and 48 GB, and the large gap is gone. On
+      Host 3 it leaves 2 cores and 32 GB, and most of that memory has no cores to
+      go with it. On Host 2 it leaves 2 cores and 4 GB. Host 2 wins. The next
+      customer's 16 cores and 64 GB go on Host 1 and fill its gap exactly.
+    cost: >-
+      Full hosts. Neighbours compete more, and a host that fails takes more
+      machines with it. The rule is also a guess: it can't see the next request.
+    leaves_open: The scheduler looks at a host's free room, then takes it. Two requests can look at the same moment.
+    numbers: []
+    term: bin-packing
+    pictures: ['free-room:tightest', map:pick-host]
+    ask: shop-db needs 4 cores and 16 GB, and fits on all three hosts. Which one should it get?
+    wrong:
+      - says: 'The emptiest host, to spread the load'
+        breaks: 'the next customer wants 16 cores and 64 GB, and the only gap that large is gone'
+      - says: 'Look at free memory only'
+        breaks: 'a host can have plenty of memory and no cores left, so the machine can''t run there'
+      - says: 'Try every arrangement and find the perfect packing'
+        works_at_a_cost: 'the best packing for today''s machines means moving machines around, and tomorrow''s requests spoil it'
+    exit: Why does shop-db go to the host with the least room, and not the most?
+
+  - id: take-room
+    title: Two requests, one gap
+    reason:
+      kind: example
+      says: >-
+        Priya asks for 2 cores and 8 GB at the same moment as Maya. Two copies of
+        the scheduler both read that Host 2 has 20 GB free. Both choose it.
+        Together they need 24 GB.
+    idea: >-
+      Make checking and taking one step. In one transaction, the database lowers
+      Host 2's free room only if there is still enough, and saves the machine's
+      record. Maya's goes first. Priya's then finds 4 GB, changes nothing, and her
+      scheduler picks again: Host 3. So the scheduler's read may be out of date.
+      It is only a guess at a good host, and the database has the last word. Room comes
+      back only when the agent reports the machine gone, never when the customer
+      clicks Delete. A dead host can't report, so its room stays taken until its
+      first report after it returns, and until then it gets no new machines. If no
+      host has room, nothing is saved, and Maya is told so at once: "no room for
+      that size right now".
+    moves: [real-sql, options-with-verdicts]
+    options:
+      - try: 'Lock all hosts while choosing'
+        verdict: 'works at a cost'
+        why: 'correct, but every Create waits for the one before it'
+      - try: 'Run only one scheduler'
+        verdict: 'works at a cost'
+        why: 'simple, and it holds until it is replaced: for a moment the old one and the new one both run'
+      - try: 'Take the room only if it is still there'
+        verdict: 'our pick'
+    cost: >-
+      The one that loses has to choose again. When the fleet is nearly full, many
+      requests chase the same few gaps and retry more.
+    leaves_open: Everything now rests on that one database, on one server.
+    numbers: []
+    term: conditional-write
+    pictures: [same-gap]
+    ask: Two schedulers both see 20 GB free on Host 2, and together they want 24 GB. How do we stop both taking it?
+    wrong:
+      - says: 'Have each scheduler check again just before it writes'
+        breaks: 'both can check, then both can write. The gap is shorter, not gone'
+      - says: 'Let the host refuse the second one'
+        works_at_a_cost: 'a good last check, and we keep it. But by then Priya has been told she has a machine'
+    exit: Both schedulers read the same 20 GB. What makes only one of them succeed?
+
+  - id: agree
+    title: Keep the record when a server dies
+    reason:
+      kind: example
+      says: >-
+        The database's server dies a moment after it saved shop-db. Its standby
+        was a second behind, so it takes over without shop-db. It sees free room
+        on Host 2 and sells it again.
+    idea: >-
+      Keep three copies of the database, on servers in three separate buildings, and
+      make them agree before we believe a write. One copy leads and takes all writes.
+      A write is done only once two of the three have it on disk. If the leader dies,
+      the other two elect a new one, and only a copy that holds every finished write
+      can win. This is consensus, as in Raft. All the records come to about
+      {{records_bytes}}, and only changes are written, so one group of three holds the
+      whole view. The agents' {{list_reads}} are answered from a copy in the API
+      servers' memory. Each list carries a version, and an agent ignores one older
+      than the last it acted on. If two copies are lost, every write stops: no Create,
+      no delete, no move, and no machine from a dead host can start again until two
+      copies are back. Machines that are running keep running, because an agent that
+      hears nothing from us changes nothing.
+    moves: [know-first, tiny-example, options-with-verdicts]
+    options:
+      - try: 'A standby that copies a moment later'
+        verdict: breaks
+        why: 'the last writes vanish when it takes over, and a forgotten machine is a lost machine'
+      - try: 'Wait for all three copies'
+        verdict: 'works at a cost'
+        why: 'nothing is forgotten, but one slow or dead copy stops every write'
+      - try: 'Wait for two of the three'
+        verdict: 'our pick'
+    worked: >-
+      shop-db's record is on copies 1 and 2 when Maya gets her answer. Copy 1
+      dies. Copies 2 and 3 vote. Copy 2's log is longer than copy 3's, so copy 3
+      can't win. Copy 2 leads, and shop-db is there.
+    cost: >-
+      Every write waits for a second building, a few milliseconds. After a leader
+      dies, writes stop for a few seconds while a new one is elected. A
+      status page may read any copy, a moment old. A decision asks the leader,
+      which first checks with another copy that it still leads.
+    leaves_open: We'll always know shop-db should exist. But its disk is inside Host 2.
+    numbers: [records_bytes, creates_s, list_reads]
+    term: consensus
+    pictures: ['three-copies:agree', map:agree]
+    ask: The database's server dies just after saving shop-db's record. How do we make sure the next one knows about shop-db?
+    wrong:
+      - says: 'Keep a standby copy, updated all the time'
+        breaks: 'it is always a little behind, and shop-db was in that little'
+      - says: 'Rebuild the records by asking every agent'
+        works_at_a_cost: 'a good check, but a host that is down can''t answer, and a machine not started yet is on no host'
+      - says: 'Two copies that must both have every write'
+        breaks: 'either one failing stops every write, so it fails more often than one server alone'
+    exit: Why can a copy that missed shop-db's record never become the leader?
+  - id: disk-away
+    title: Take the disk off the host
+    reason:
+      kind: requirement
+      says: >-
+        No machine may be lost when its host fails. shop-db's disk sits on a drive
+        inside Host 2. If Host 2 burns, Maya's orders burn with it.
+    idea: >-
+      Keep the disk somewhere else. shop-db's disk becomes a volume in a block
+      storage service: to the machine it looks like a local drive, but each write
+      goes over the network to storage servers. The service keeps three copies of
+      every block, in different racks, and says "saved" once two have it. Host 2
+      now holds only the running machine. Any host can open the volume. Each
+      volume is encrypted with its own key, and only the host a machine runs on is
+      given it. Destroy the key, and a deleted disk can't be read by whoever gets
+      those drives next.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Back up each disk every night'
+        verdict: breaks
+        why: 'a failure at noon loses the morning''s orders'
+      - try: 'Mirror each disk to one partner host'
+        verdict: 'works at a cost'
+        why: 'the machine can then only move to its partner, which must have room that day'
+      - try: 'A storage service that any host can reach'
+        verdict: 'our pick'
+    cost: >-
+      Each disk write crosses the network, so it is slower than a drive in the
+      host. Customers who need the speed can also have a local drive, and we tell
+      them plainly that it dies with the host.
+    leaves_open: The disk is safe. But when Host 2 dies, nobody notices, and nothing starts shop-db again.
+    numbers: []
+    term: block-storage
+    pictures: ['disk-place:away', map:disk-away]
+    ask: If Host 2 dies, Maya's orders must survive. Where should shop-db's disk live?
+    wrong:
+      - says: 'On Host 2, with a backup every night'
+        breaks: 'everything written since last night is gone'
+      - says: 'On two drives inside Host 2'
+        breaks: 'one drive can fail safely, but when the host goes, both go'
+    exit: After this step, what does Host 2 hold that would be lost if it died?
+
+  - id: notice
+    title: Notice a dead host, and start again
+    reason:
+      kind: example
+      says: 'At 3:10 Host 2 loses power. Its disks are safe, and shop-db is off. Maya is asleep, and so are we.'
+    idea: >-
+      The agent already reports every {{report_s}}. It now sends a second message,
+      its heartbeat, to a health checker, which keeps the time of each host's last
+      one in memory. After {{dead_after_s}} of silence it marks the host down. The scheduler
+      keeps looking for machines whose host is down, and places each one again, as for
+      Create, only if the record still names the dead host. So another scheduler can
+      carry on if it dies halfway. shop-db goes to Host 3, whose agent finds it in its
+      next list, opens the same volume and boots it.
+      It keeps its name, and we point its address at Host 3. One checker is active at
+      a time: it holds a lease in the database, a claim it must keep renewing. All
+      heartbeats go to it. If it dies, a standby takes the lease, and waits the full
+      {{dead_after_s}} before it calls anyone dead.
+    moves: [deciding-number, numbered-flow]
+    why_enough: >-
+      {{dead_after_s}} is six missed heartbeats. A dropped message or a brief network
+      fault is shorter than that, so it restarts nobody. Noticing,
+      placing, the wait for the new host's next list, the few seconds step 8 adds and a
+      slow boot together take about {{recover_s}}. After a lost rack we start
+      {{start_rate}}, and the last is back after {{rack_recover_s}}, just inside the
+      two minutes we promised.
+    cost: >-
+      What was only in memory is gone. To shop-db this is a power cut, and its
+      database has to recover from its own disk. A shorter wait would bring it back
+      sooner, and would also restart healthy machines after every network hiccup. A
+      host that dies just as the checker does is noticed later.
+    leaves_open: We assumed a silent host is a dead one.
+    numbers: [dead_after_s, recover_s, start_rate, rack_recover_s]
+    term: heartbeat
+    pictures: [silence, map:notice]
+    ask: Host 2 loses power at 3:10. How do we find out, and what happens to shop-db?
+    wrong:
+      - says: 'Restart its machines after one missed heartbeat'
+        breaks: 'one lost message would restart every machine on a healthy host'
+      - says: 'Have the customer report it'
+        breaks: 'two minutes is the promise, and Maya is asleep'
+      - says: 'Run two checkers, and let either one mark a host down'
+        breaks: 'each keeps what it heard in memory. One that the heartbeats stopped reaching would call every healthy host dead'
+      - says: 'Save every heartbeat in the database'
+        works_at_a_cost: 'thousands of writes a second that each wait for two copies, nearly all saying "still fine"'
+    exit: What did shop-db lose when Host 2 died, and what did it keep?
+  - id: one-owner
+    title: Never let two copies write
+    reason:
+      kind: example
+      says: >-
+        Take the same silence at 3:10, with another cause. Only Host 2's cable to us
+        broke. Its link to storage still works, so shop-db is still running there and
+        still writing to its volume. Now Host 3 starts it too. Two machines write over
+        each other, and Maya's disk is ruined.
+    idea: >-
+      We can't know that Host 2 is dead. So make it harmless. Each machine's record
+      has an owner number, which goes up each time the machine gets a new host. Every
+      read and write to the volume carries it. Placing shop-db on Host 3 raises the
+      number from 1 to 2 in the same write. Host 3 then opens the volume with 2, and
+      from then on storage accepts nothing lower. Storage says "open" only once two of
+      the three copies have saved that, and once it has settled any write
+      that only one copy took. Then Host 3 may start. Host 2's writes still say 1, so
+      they are refused. This is a fencing token. If storage can't confirm, we don't
+      start the machine.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Wait longer before starting it elsewhere'
+        verdict: breaks
+        why: 'a cut cable can last all day, and no wait proves the host is dead'
+      - try: 'Have a cut-off host stop its own machines'
+        verdict: 'works at a cost'
+        why: 'works if the host''s clock and agent do, but an outage of our control system would then stop every customer''s machine'
+      - try: 'Turn off Host 2''s power from outside'
+        verdict: 'works at a cost'
+        why: 'certain when it answers, but its power controller is often cut off by the same fault'
+      - try: 'Refuse the old owner at the storage'
+        verdict: 'our pick'
+    why_enough: >-
+      A write counts only when two of the three copies take it. Once two copies
+      refuse number 1, at most one could still take it, so no write from Host 2
+      can finish.
+    cost: >-
+      The storage must check a number on every read and write. And the old copy is
+      only harmless to the disk. Until we reach Host 2 it goes on running, and can
+      still act over the network: send an email, or call a payment service, from what
+      it has in memory. A customer may also reach it for a
+      few seconds, until the new address has spread. Its agent stops it once it hears from us again.
+    leaves_open: >-
+      Failures are handled. But most hosts are emptied on purpose, for a patch or a
+      repair, and a restart is a poor way to do that.
+    numbers: []
+    term: fencing-token
+    pictures: ['two-owners:numbered', map:one-owner]
+    ask: Host 2 is silent, but it may still be running shop-db. What must we do before Host 3 starts it?
+    wrong:
+      - says: 'Check Host 2 a few more times'
+        breaks: 'every check goes over the same broken cable, so it tells us nothing new'
+      - says: 'Host 2 will stop itself when it can''t reach us'
+        works_at_a_cost: 'then an outage of our control system stops every machine we host'
+      - says: 'The record says Host 3, so Host 3 owns it'
+        breaks: 'Host 2 can''t read the record. It keeps writing until something refuses it'
+    exit: Host 2's cable is mended, and shop-db there tries one more write. What happens?
+  - id: copy-running
+    title: Move a machine while it runs
+    reason:
+      kind: number
+      n: stop_copy_s
+      says: >-
+        Host 3 needs a security patch and a restart. shop-db has to leave first,
+        and keep its memory. Freezing it to copy that memory would stop Maya's
+        shop for {{stop_copy_s}}. We promised less than a second.
+    idea: >-
+      Copy while it runs. The disk stays where it is, so only the memory moves.
+      Round 1 sends all of it to Host 2, now repaired, while shop-db keeps working.
+      Meanwhile it changes some pages, and the hypervisor marks each one. Round 2
+      sends only the marked pages. That takes less time, so fewer change. Each
+      round is smaller than the last. When what's left takes a few milliseconds,
+      freeze the machine and send the last of it. This is pre-copy live migration.
+      A move worker runs it. First it takes room on Host 2, as in step 4,
+      and saves in shop-db's record that it is moving there, so Host 2's agent
+      expects the copy and doesn't start it.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Freeze it, copy, and start it there'
+        verdict: breaks
+        why: 'the pause is as long as the whole copy'
+      - try: 'Start it there at once, and fetch pages as it asks for them'
+        verdict: 'works at a cost'
+        why: 'a short pause, but its memory is then split over two hosts, and losing either one crashes it'
+      - try: 'Copy in rounds while it runs'
+        verdict: 'our pick'
+    worked: >-
+      shop-db has 16 GB. The link copies 1 GB a second, and shop-db changes a tenth
+      of that, 0.1 GB a second. Round 1 takes {{stop_copy_s}}, and {{left_one}} has
+      changed. Round 2 takes {{round_two_s}}, and {{left_two}} has changed. Round 3
+      takes {{round_three_s}}, and {{left_three}} has changed. Freeze it. The last
+      piece takes {{last_copy_ms}}.
+    cost: >-
+      Some memory is sent more than once, and shop-db has room on both hosts until
+      the move ends. It only works while the machine changes memory more slowly than
+      we copy it.
+    leaves_open: shop-db is frozen on Host 3, and a full copy sits on Host 2. Which one may run?
+    numbers: [stop_copy_s, last_copy_ms]
+    term: live-migration
+    pictures: [copy-rounds, map:copy-running]
+    ask: shop-db has 16 GB of memory, and it's being changed all the time. How do we get it to Host 2 with almost no pause?
+    wrong:
+      - says: 'Shut it down and start it on Host 2'
+        breaks: 'about a minute down, and everything in memory is gone. That was fine for a dead host, but this one is healthy'
+      - says: 'Freeze it and copy the memory'
+        breaks: 'the shop stops for {{stop_copy_s}}'
+      - says: 'Copy the memory once while it runs, then switch'
+        breaks: 'the pages that changed during the copy are old on Host 2, so the machine crashes or corrupts its data'
+    exit: Why does each round of copying take less time than the one before?
+
+  - id: hand-over
+    title: Switch hosts in one moment
+    reason:
+      kind: example
+      says: >-
+        Host 2 says "I have everything", and the message is lost. If Host 3 gives
+        up and wakes shop-db while Host 2 starts it too, it runs twice. If both
+        wait for the other, it doesn't run at all.
+    idea: >-
+      Let one write decide. Host 3 freezes shop-db, and waits until every disk write
+      it has sent is confirmed. Then the last pages go to Host 2, and Host 2 says it
+      has everything. The move worker now saves one change to the record: host is
+      Host 2, owner number 3, but only if the number is still 2 and the move is still
+      on. That write is the move. Before it, shop-db belongs to Host 3. After it, to
+      Host 2, which opens the volume with 3, wakes the machine, and gets its address.
+      Giving up is a write to the same record: "move cancelled", only if the move
+      hasn't happened. Host 3 asks for it after {{give_up_ms}} of silence, and wakes
+      shop-db only if that write succeeds, never because it got tired of waiting.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Host 2 dies before it says it has everything: Host 3 waits {{give_up_ms}},
+      cancels, and wakes shop-db after about {{cancel_ms}} in all. Host 2 dies after
+      saying so: the write still goes through, shop-db belongs to a dead host, and it
+      comes back from its disk as in steps 7 and 8, with number 4. The name alone
+      wouldn't do: shop-db was on Host 2 before, with number 1. Anything left from
+      then is still refused, because it says 1 and not 3. If the worker dies just after the
+      write, Host 3's cancel is refused, so it tells Host 2, and the pause is about
+      {{refused_ms}}. If Host 3 is marked down in the middle, the number has gone up, so the move's own write finds the wrong
+      number and fails.
+    cost: >-
+      The frozen machine waits for its disk writes, the last pages, the record and the
+      storage. Together the pause is about {{pause_ms}}. The worker checks that the
+      database is healthy before it freezes anything. But a leader can still die in
+      the middle, and then neither write can be saved until a new one is elected. So
+      once in a while shop-db stays frozen for a few seconds, and the promise is
+      missed. If two copies are lost at that moment it stays frozen until writes work
+      again, the one case where our outage stops a running machine. So no move starts
+      while the database is unhealthy.
+    leaves_open: 'We can empty one host safely. There are {{hosts}}, and all of them need patches.'
+    numbers: [give_up_ms, cancel_ms, refused_ms, pause_ms, hosts]
+    term: commit-point
+    pictures: [switch, whose-machine, map:hand-over]
+    ask: shop-db is frozen on Host 3, and Host 2 has a full copy. Messages can be lost. Who decides which one runs?
+    wrong:
+      - says: 'Host 2 starts as soon as it has the last page'
+        breaks: 'Host 3 may not have heard, given up, and woken its own copy'
+      - says: 'Host 3 wakes its copy if it hears nothing for a second'
+        breaks: 'Host 2 may already be running it, and only the reply was lost'
+      - says: 'The owner number at the storage is enough'
+        breaks: 'it stops two copies writing. It doesn''t say which host should have the new number'
+    exit: The reply is lost just after the record is changed. Why must Host 3 stay frozen?
+
+  - id: drain
+    title: Patch every host, a batch at a time
+    reason:
+      kind: number
+      n: patch_serial_days
+      says: >-
+        Emptying, patching and testing one host takes about {{host_patch_min}}. One
+        at a time, all {{hosts}} would take {{patch_serial_days}}, and a security
+        hole can't wait that long.
+    idea: >-
+      A repair worker does {{patch_batch}} at a time. It drains a host: no new
+      machines go there, and the ones it has move off, as in steps 9 and 10. Then
+      it marks the empty host as patching, so the health checker ignores its silence,
+      patches it, tests it, and returns it empty, ready to take the next one's
+      machines. Hosts that show faults go first. A host can send heartbeats and still be
+      failing, so its agent also reports memory errors, drive errors, lost packets
+      and slow storage. The first host is patched alone, then ten, then full
+      batches, and the worker stops if patched hosts do worse.
+    moves: [deciding-number]
+    why_enough: >-
+      With {{patch_batch}} at a time the fleet takes about {{patch_days}}. A larger
+      batch is quicker, but needs more empty hosts to move machines to.
+    cost: >-
+      Every machine we host pauses once for each round of patches. And moving fills
+      the network between hosts, so each host moves one machine at a time.
+    leaves_open: Each batch needs {{patch_batch}} empty hosts to move to, and our packing rule leaves none.
+    numbers: [host_patch_min, patch_serial_days, patch_batch, patch_days]
+    term: drain
+    pictures: [next-in-line, map:drain]
+    ask: One host takes about {{host_patch_min}} to empty, patch and test, and there are {{hosts}}. How do we patch them all, and who goes first?
+    wrong:
+      - says: 'Patch them one after another'
+        breaks: 'that takes {{patch_serial_days}}, and the next patch is out long before'
+      - says: 'Restart every host tonight'
+        breaks: 'every customer goes down at once, and a bad patch breaks every host'
+      - says: 'Wait for a host to fail, then repair it'
+        breaks: 'its machines go down with it. Moving them while it still works costs each a short pause'
+    exit: A host sends every heartbeat on time, but its memory errors are rising. What do we do with it?
+
+  - id: spare-room
+    title: Keep empty hosts for a lost rack
+    reason:
+      kind: number
+      n: rack_machines
+      says: >-
+        A rack of {{rack_hosts}} loses power, and {{rack_machines}} need a new host
+        now. Best fit has packed the rest of the fleet tight.
+    idea: >-
+      Hold back whole empty hosts that Create can't use: {{spare_hosts}}. That's
+      enough for one rack, plus the hosts being patched. Spread them, at most one
+      to a rack, so a lost rack takes at most one spare with it. A rack is a
+      failure domain: things that fail together. When a rack fails, no new drain
+      starts until the spare room is back. Patching can wait a day, and a stopped
+      machine can't.
+    moves: [deciding-number]
+    why_enough: >-
+      Every host is the same size, so one empty host can always take a lost host's
+      machines: they fitted together before. So when a rack is lost, each
+      host's machines move together, onto one empty host.
+    cost: >-
+      {{spare_hosts}} that earn nothing while they wait, {{spare_share}} of the
+      fleet. And losing two racks at once may be more than they can hold: the
+      machines that don't fit stay down, disk safe, until room is found. Past two racks,
+      a person checks first that the fault isn't our own network.
+    leaves_open: Nothing. This is the final design.
+    numbers: [rack_hosts, rack_machines, spare_hosts, spare_share]
+    term: failure-domain
+    pictures: [spares, map:spare-room]
+    ask: A whole rack loses power, and {{rack_machines}} need a host. Our packing rule filled the others. What should we have done?
+    wrong:
+      - says: 'Buy more hosts when it happens'
+        breaks: 'that takes weeks, and {{rack_machines}} are down now'
+      - says: 'Leave a little room on every host'
+        works_at_a_cost: 'small machines fit, but large ones don''t, and a patched host still needs its machines to go somewhere'
+      - says: 'Promise more memory than the hosts have'
+        breaks: 'when the machines use what they were sold, the host runs out and healthy ones crash'
+      - says: 'Keep one rack empty'
+        breaks: 'if that rack is the one that loses power, or its switch fails, every spare is gone at once'
+    exit: Why do patching and failures share the same spare hosts, and which one gives way?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-create
+      title: Maya creates shop-db
+      lines:
+        - Maya's request reaches an API server, with an id that makes a repeat harmless.
+        - The scheduler drops hosts without room, and picks the one left with the least.
+        - In one transaction it takes the room on Host 2 and saves shop-db's record, with owner number 1. Two of three copies have it.
+        - The API server answers "starting".
+        - Host 2's agent reports what it runs, and the reply lists shop-db.
+        - The agent opens shop-db's volume with number 1, and the hypervisor boots the machine.
+        - The agent's next report says shop-db is running, and Maya sees it.
+    - id: flow-patch
+      title: Host 3 gets its patch
+      lines:
+        - The repair worker marks Host 3 as draining, so no new machine goes there.
+        - For each machine on it, the move worker takes room on another host.
+        - Memory goes across in rounds while the machine runs.
+        - The machine freezes, the last pages go, and one write to its record hands it over.
+        - The new host opens the volume with the new number, and wakes the machine.
+        - When Host 3 is empty it is patched, restarted and tested.
+        - It comes back as a spare, and the next host starts to drain.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: fast-writer
+    title: A machine that changes too fast to copy
+    covers: 'when memory changes as fast as the link copies, the rounds stop shrinking; slowing the machine''s cores a little at a time, starting it on the new host and fetching the rest, a limit on rounds, and asking the customer for a time'
+    pictures: [fast-writer]
+  - id: disagree
+    title: When the record and the host disagree
+    covers: 'a machine running with no record, a record with nothing running, a machine on two hosts; why the agent leaves a machine it has no record of; what an old list could do, and the check before every start'
+  - id: address
+    title: How the address follows the machine
+    covers: 'each host''s map from address to host, how a change is pushed out, the old host passing packets on for a while, and why an open connection survives a short pause'
+    pictures: [address-moves]
+  - id: all-silent
+    title: Hundreds of hosts go silent at once
+    covers: 'more than {{silent_limit}} silent at once is probably our own network, so nothing restarts and a person is called; the count comes before any restart, and leaves out hosts being patched; a second view of each host from the storage side'
+    pictures: [all-silent]
+  - id: neighbours
+    title: What a neighbour can still do
+    covers: 'two customers never share one core at the same time, because its caches leak hints; limits on disk and network so a busy neighbour can''t starve the rest; whether cores are sold twice, and why memory never is'
+  - id: apart
+    title: Keep one customer's machines apart
+    covers: 'Maya''s two web machines on different racks as a rule in the first pass; what it costs the packing'
+  - id: more-regions
+    title: More than one control plane
+    covers: 'splitting a large fleet into cells, each with its own database, scheduler and hosts, so a bad release or a lost database touches one cell; what has to know which cell a machine is in'
+  - id: other-ways
+    title: Other ways
+    covers: 'a second copy of a machine kept in step so even memory survives; local disks copied along during a move'
+
+pictures:
+  - id: question
+    shows: 'Customers'' machines sharing hosts: one host is lost, and its machines are elsewhere'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [share-host, save-first, pick-host, agree, disk-away, notice, one-owner, copy-running, hand-over, drain, spare-room]
+    note: 'take-room adds no part and shows the stage before. The database becomes three copies at agree. At one-owner and hand-over an arrow changes its words.'
+  - id: page-tables
+    shows: 'Page 5 of shop-db and page 5 of Leo''s machine, each in its own real page'
+    kind: 'hand-made drawing, two tables with arrows'
+    look: sketch
+    where: share-host
+  - id: crash-after-save
+    shows: 'The API server saves shop-db''s record and crashes; the agent''s next round starts it'
+    kind: 'sequence'
+    look: sketch
+    where: save-first
+  - id: free-room
+    shows: 'Free cores and memory on three hosts: before, after the emptiest, after the tightest'
+    kind: 'hand-made drawing of three hosts, three stages'
+    look: sketch
+    where: pick-host
+    stages: [before, emptiest, tightest]
+  - id: same-gap
+    shows: 'Maya''s and Priya''s requests both read Host 2, and the database lets one through'
+    kind: 'sequence'
+    look: sketch
+    where: take-room
+  - id: three-copies
+    shows: 'shop-db''s record on two of three copies, before and after the leader dies'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: agree
+    stages: [standby, agree]
+  - id: disk-place
+    shows: 'shop-db''s disk inside Host 2, then on three storage servers'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: disk-away
+    stages: [inside, away]
+  - id: silence
+    shows: 'Host 2''s last heartbeat, marked down, and shop-db back on Host 3'
+    kind: 'bands on a time axis'
+    look: clean
+    where: notice
+  - id: two-owners
+    shows: 'Host 2 silent, then Host 2 and Host 3 both writing to shop-db''s volume, without and with an owner number'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: [question, one-owner]
+    stages: [silent, both-write, numbered]
+  - id: copy-rounds
+    shows: 'What is left to copy after each round'
+    kind: 'hand-made drawing, a shrinking stack of pages, step-through'
+    look: sketch
+    where: copy-running
+    note: 'each round is a tenth of the last, so bars to scale vanish after two; write the sizes and times beside them'
+  - id: switch
+    shows: 'The handover of shop-db from Host 3 to Host 2, message by message'
+    kind: 'sequence, its steps listed in the text'
+    look: sketch
+    where: hand-over
+  - id: whose-machine
+    shows: 'Which host owns shop-db, before and after the write to its record'
+    kind: 'bands on a time axis'
+    look: clean
+    where: hand-over
+  - id: next-in-line
+    shows: 'A host is emptied onto a spare, patched, and becomes the next one''s spare'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: drain
+    stages: [full, emptied, next]
+  - id: spares
+    shows: 'Racks with one empty host each; one rack is lost and its machines go to the others'' spares'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: spare-room
+  - id: flow-create
+    shows: 'Maya creates shop-db, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-patch
+    shows: 'Host 3 is emptied, patched and returned'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where, in how many copies, and what a failure loses'
+    kind: 'table'
+    look: clean
+    where: final
+  - id: fast-writer
+    shows: 'Memory left after each round, for shop-db and for a machine that changes it as fast as we copy'
+    kind: 'hand-made drawing, two rows of shrinking stacks'
+    look: sketch
+    where: fast-writer
+  - id: address-moves
+    shows: 'Packets for shop-db before, during and after the address map changes'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: address
+  - id: all-silent
+    shows: 'One silent host, one silent rack and a silent fleet, and what we do for each'
+    kind: 'hand-made drawing, side by side'
+    look: sketch
+    where: all-silent

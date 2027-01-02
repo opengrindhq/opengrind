@@ -1,0 +1,158 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  Design the system behind a hosting provider. It places customers' virtual machines on shared servers, keeps them
+  apart, moves one to another server while it runs, and brings it back when its server dies. There are {{machines}}
+  on {{hosts}}, the provider's word for its servers. A machine is back within about two minutes of a failure, and a planned move pauses it for less than a second.
+plan:
+  - part: 'Scope: what may be lost, how long a pause, what survives our own outage'
+    minutes: 5
+  - part: Create a machine, and pick its server
+    minutes: 9
+  - part: Keep the records, and the disks, through a failure
+    minutes: 7
+  - part: A server goes silent
+    minutes: 9
+  - part: Move a running machine
+    minutes: 9
+  - part: Patch the fleet, and lose a rack
+    minutes: 6
+checkpoints:
+  - id: hostile-neighbour
+    case: Leo runs his own operating system next to Maya's machine, and tries every memory address he can. What does he reach?
+    passes: Only his own memory. His machine's table has no entry that leads to hers, and freed memory is wiped first.
+    steps: [share-host, neighbours]
+    hints:
+      - How does a machine name a piece of memory?
+      - Who turns that name into a real place on the server?
+      - Keep a table for each machine, checked on every access, with only its own pages in it.
+  - id: crash-in-create
+    case: Your server saves the record for shop-db and crashes. Nothing has told Host 2. Does shop-db start?
+    passes: Yes. Host 2 asks for its list every few seconds, finds shop-db missing, and starts it.
+    steps: [save-first]
+    hints:
+      - Who else could read the record?
+      - What if the host asked, and didn't wait to be told?
+      - Let a program on each host compare what runs with what should run, over and over.
+  - id: create-twice
+    case: Maya's browser loses the reply and sends Create again. How many machines does she get?
+    passes: One. Both requests carry the same id, and the second finds the first one's record.
+    steps: [save-first]
+    hints:
+      - How would you tell a repeat from a second order?
+      - The browser can pick something before it sends.
+      - Put an id on each request, and save it with the machine's record.
+  - id: large-gap
+    case: shop-db goes to the emptiest host. Then someone asks for 16 cores and 64 GB. What does your design say?
+    passes: It had put shop-db on the tightest host that fits, so the large gap is still whole.
+    steps: [pick-host]
+    hints:
+      - Add up what is free. Is it in one place?
+      - Which choice for shop-db keeps the largest gap whole?
+      - Take the host left with the least, counting both cores and memory.
+  - id: same-moment
+    case: Two requests both see 20 GB free on Host 2. They want 16 GB and 8 GB. What happens?
+    passes: One gets it. The other's write finds too little left, changes nothing, and picks another host.
+    steps: [take-room]
+    hints:
+      - Is there any time between looking and taking?
+      - Could the check be part of the write?
+      - Lower the free room only if there is still enough, in the same transaction that saves the machine.
+  - id: leader-dies
+    case: Maya was told "starting", and the database's main server died a moment later. Is shop-db still known?
+    passes: Yes. Two of three copies had the record before she was told, and only an up-to-date copy can take over.
+    steps: [agree]
+    hints:
+      - When exactly did you tell her?
+      - How many copies had the record by then?
+      - Wait for two of three copies, and let no copy lead that is behind one that votes.
+  - id: we-are-down
+    case: Two of your three database copies are lost for an hour. What can customers still do, and what can't they?
+    passes: Running machines keep running, except one caught frozen in a move. Nothing can be created or moved, and machines on a server that dies now must wait.
+    steps: [agree]
+    hints:
+      - What does a host do when it hears nothing from you?
+      - Which actions need a write?
+      - A host changes nothing without news. Every create, move and restart elsewhere waits for two copies.
+  - id: silent-but-alive
+    case: Host 2's cable to you is cut, but it still reaches storage. You start shop-db on Host 3. Who can write to the disk?
+    passes: Only Host 3. Storage had refused Host 2's owner number before Host 3 started.
+    steps: [one-owner]
+    hints:
+      - Can you ask Host 2 to stop?
+      - What do both hosts have to go through?
+      - Raise a number for each new owner, and have storage refuse anything lower before the new host starts.
+  - id: one-lost-message
+    case: A healthy host's message is lost once. Do its machines restart?
+    passes: No. It takes {{dead_after_s}} of silence before a host is marked down.
+    steps: [notice]
+    hints:
+      - How often does a message get lost on a good day?
+      - How long can you wait and still keep the two minutes?
+      - Wait for several missed in a row, and check that the whole path still fits the promise.
+  - id: pause
+    case: shop-db has {{vm_mem_gb}} of memory, and its server must restart. How long is it frozen?
+    passes: A fraction of a second. Memory is copied in rounds while it runs, and only the last small piece is sent frozen.
+    steps: [copy-running]
+    hints:
+      - How long does one full copy take?
+      - Could most of it be copied before the freeze?
+      - Copy everything, then only what changed, again and again, and freeze for the last piece.
+  - id: lost-reply
+    case: The move is saved, and the message that says so is lost. The old host hears nothing. Does it wake shop-db?
+    passes: No. It asks to cancel the move, and that write is refused. So it stays frozen, and passes the news to the new host.
+    steps: [hand-over]
+    hints:
+      - What does silence tell the old host?
+      - Where could it find out for certain?
+      - Make giving up a write to the same record, which succeeds only if the move hasn't happened.
+  - id: sick-host
+    case: A host answers every message, but its memory errors climb each day. What does your design do?
+    passes: It sends it nothing new, moves its machines off while they run, then repairs and tests it.
+    steps: [drain]
+    hints:
+      - Does "still answering" mean healthy?
+      - What else could the program on the host report?
+      - Report memory, drive, network and storage faults, and empty the worst hosts first.
+  - id: rack-gone
+    case: A rack loses power, and {{rack_machines}} need a place. Where do they go, and is there room?
+    passes: Onto empty hosts that Create can't use, at most one to a rack, and patching stops until they're free again.
+    steps: [spare-room]
+    hints:
+      - How full does your packing leave the other hosts?
+      - How many empty hosts would one rack fill?
+      - Hold back a rack's worth of empty hosts, plus the batch being patched, spread over all racks.
+  - id: everyone-silent
+    case: Within a minute, half of all your hosts go silent. Do you start their machines elsewhere?
+    passes: No. That many at once is more likely your own network. The silent hosts are counted before any restart, and past a limit a person is called.
+    steps: [all-silent]
+    hints:
+      - Which is more likely, thousands of dead servers or one broken network?
+      - Who else can see whether those hosts are working?
+      - Set a limit on how many hosts may be marked down at once, and ask storage who is still writing.
+self_check:
+  mid:
+    - I asked what may be lost in a failure, and how long a move may pause.
+    - I saved the record before starting the machine.
+    - I picked a host by cores and memory, and said why.
+    - I kept disks away from the host.
+    - I noticed a dead host and started its machines elsewhere.
+  senior:
+    - I took a host's room in one step, so two requests can't both have it.
+    - I kept three copies of the records, and said what stops when two are lost.
+    - I said that a silent host may still be running, and made it harmless at the storage.
+    - I copied memory in rounds, and worked out the pause.
+  staff:
+    - I let one write decide who owns the machine, and made giving up a write to the same record.
+    - I broke each moment of a move, and said what the customer sees.
+    - I patched the fleet in batches, sick hosts first, and sized the empty hosts for a lost rack.
+    - I said what happens when most hosts go silent at once.
+variants:
+  - id: local-disks
+    title: The disk stays on the host
+    change: Customers want the speed of a drive inside the host. What can you still promise when a host dies, and what must a move now copy?
+  - id: short-lived
+    title: Machines that live for a minute
+    change: Each machine runs one small job and is gone within a minute, and thousands start each second. Which parts are now too slow?
+  - id: keep-memory
+    title: Nothing in memory may be lost
+    change: A bank wants a machine that carries on when its host dies, with its memory as it was. What do you add, and what does it cost?

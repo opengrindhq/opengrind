@@ -1,0 +1,235 @@
+# The interviewer's notes for Virtualization System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design the system behind a hosting provider. It runs virtual machines for thousands of customers, on physical
+  servers that they share. It decides where each machine runs, moves machines between servers, and brings them back
+  when a server fails. Where would you start?
+clarifications:
+  - ask: What does a customer get?
+    answer: A virtual machine of the size they pick, with cores, memory, a disk and a network address.
+  - ask: How many machines, and how many servers?
+    answer: About {{machines}}, sharing {{hosts}}, in one region.
+    shows: question@ask
+  - ask: How big is one server?
+    answer: 64 cores and 256 GB of memory. They're all the same size.
+  - ask: Do strangers share a server?
+    answer: Yes. Assume one of them may be trying to read another's data.
+  - ask: What does "no machine lost" mean when a server dies?
+    answer: It starts again within about two minutes, with its disk as it was. What was only in memory may be gone.
+  - ask: How long may a planned move pause a machine?
+    answer: Less than a second, and its open connections survive.
+  - ask: What must keep working when our own servers are down?
+    answer: Every machine already running. Creating a new one can wait a few minutes.
+  - ask: How big is the machine we should think about?
+    answer: Take one with 4 cores and {{vm_mem_gb}} of memory.
+  - ask: How fast is the network between two servers?
+    answer: It copies about {{copy_gb_s}}. Our example machine changes a tenth of that.
+  - ask: How many servers fail together?
+    answer: A rack of {{rack_hosts}} shares power and a switch. Plan for losing one.
+  - ask: Do we build the disk storage too?
+    answer: Not its insides. Tell me what you need from it.
+  - ask: How many new machines are asked for at the busiest?
+    answer: About {{creates_s}}.
+path:
+  - phase: Scope, and what a failure may cost
+    minutes: 5
+    steps: []
+  - phase: 'Create a machine: kept apart, saved, placed'
+    minutes: 11
+    steps: [share-host, save-first, pick-host, take-room]
+  - phase: 'Failures: the records, the disk, a silent server'
+    minutes: 15
+    steps: [agree, disk-away, notice, one-owner]
+  - phase: 'A planned move: the memory, and the last moment'
+    minutes: 9
+    steps: [copy-running, hand-over]
+  - phase: 'The whole fleet: patches and a lost rack'
+    minutes: 5
+    steps: [drain, spare-room]
+probes:
+  - step: share-host
+    first: Two customers share a server, and one is hostile. What keeps the other's memory safe?
+    push:
+      - What does a machine's memory address actually lead to?
+    good: >-
+      Virtual machines with their own operating system, and a table per machine, checked by the processor, that holds only
+      its own pages. Says why a shared operating system is weaker. Wipes memory before reuse, and never promises it twice.
+  - step: save-first
+    first: A customer clicks Create, and your server crashes halfway. What state are we in?
+    push:
+      - What if the host never hears about it?
+      - The host finds a machine that you have no record of. What does it do?
+    good: >-
+      Saves the record first, and lets each host compare what runs with what should run every few seconds. Repeats carry an
+      id. An unknown machine is reported, not stopped.
+  - step: pick-host
+    first: Several hosts have room for this machine. Which one gets it?
+    push:
+      - The next request is for a quarter of a server. Does it still fit?
+    good: >-
+      Filters out hosts that can't take it, then picks the one left with the least, counting cores and memory. Says the cost,
+      which is fuller hosts and more lost with each one.
+  - step: take-room
+    first: Two requests arrive at once, and both choose the same host. What happens?
+    push:
+      - What exactly is in that one step?
+      - When does a deleted machine's room come back?
+    good: >-
+      The database lowers the free room only if enough is left, in the transaction that saves the machine. The loser picks
+      again. Room comes back when the host reports the machine gone.
+  - step: agree
+    first: The server that holds your records dies just after saving one. What does the next one know?
+    push:
+      - And if you lose two of them?
+      - Every host asks for its list every few seconds. What answers them?
+    good: >-
+      Three copies, and a write counts once two have it. Only an up-to-date copy can lead. With two lost, nothing can be created,
+      moved or restarted elsewhere, and running machines carry on, except one caught frozen in a move. Hosts' {{list_reads}} are served from memory, with versions.
+  - step: disk-away
+    first: A server burns down. What about the customer's data?
+    push:
+      - What do you need from whatever holds the disk?
+    good: >-
+      Disks live away from the host, in three copies in different racks, and any host can open one. Says the cost in
+      speed. Encrypts each disk with its own key, so a deleted one can't be read.
+  - step: notice
+    first: How do you find out that a server died, and how soon is the machine back?
+    push:
+      - Why that long, and not one missed message?
+      - What if the thing that watches the servers dies?
+    good: >-
+      Several missed messages in a row, {{dead_after_s}} here, then placing and a slow boot, {{recover_s}} in all. One active
+      watcher at a time, and a new one listens for the full wait before it calls anyone dead.
+  - step: one-owner
+    first: A server has been silent for a minute. You want to start its machines elsewhere. Are you sure that's safe?
+    push:
+      - It turns out the server was fine, and only its cable to us was cut. What happened to the disk?
+      - How do you stop a server that you can't reach?
+    good: >-
+      Sees that the old copy may still be writing. Gives each new owner a higher number, and has storage refuse lower ones on
+      two of three copies before the new host starts. Says the old copy can still act over the network until it's reached.
+  - step: copy-running
+    first: Now the server is healthy, but needs a restart. How does the machine leave without stopping?
+    push:
+      - Its memory keeps changing while you copy. What then?
+      - How long is it frozen in the end?
+    good: >-
+      Copies memory in rounds while it runs, each round only what changed. Works out that a full copy takes {{stop_copy_s}} and
+      the last piece about {{last_copy_ms}}. Knows it needs the machine to change memory more slowly than it's copied.
+  - step: hand-over
+    first: Both servers now hold the machine, and one message between them is lost. Which one runs it?
+    push:
+      - How long does the old server wait, and then what?
+      - The new server dies at the worst moment. Walk me through it.
+    good: >-
+      One conditional write to the record moves it, and cancelling is a write to the same record. The old host wakes its copy only
+      after the cancel is saved, {{give_up_ms}} of silence and then the write. Waits for disk writes in flight. The pause is about {{pause_ms}}.
+  - step: drain
+    first: There's an urgent patch for every server. How do you roll it out?
+    push:
+      - Which servers go first?
+      - What if the patch itself is bad?
+    good: >-
+      In batches, with machines moved off each host first. Works out that one at a time takes {{patch_serial_days}}, and {{patch_batch}}
+      at a time takes {{patch_days}}. Failing hosts first, one host alone before full batches, and a stop if they do worse.
+  - step: spare-room
+    first: A rack loses power. Where do its machines go?
+    push:
+      - Where do you keep the room for that?
+    good: >-
+      {{rack_machines}} need a host at once. Holds back empty hosts for one rack plus the patching batch, {{spare_hosts}}, at most one
+      to a rack, and patching gives way. Names the cost, and what happens if two racks fail.
+  - step: fast-writer
+    first: A busy database changes its memory as fast as you can copy it. Does your move ever finish?
+    good: Limits the rounds. Slows the machine down a little, or starts it on the new host and fetches the rest, or cancels and asks the customer for a time. Says what each costs.
+  - step: all-silent
+    first: Half of your servers go silent in the same minute. What does your system do?
+    good: Nothing by itself. That many at once is more likely our own network. Counts the silent hosts before restarting any, and above a limit restarts none and calls a person. Hosts being patched don't count. Storage can say who is still writing.
+  - step: neighbours
+    first: Can one customer still slow another down, or learn something about them?
+    good: Two customers never share a core at the same time. Limits on disk and network for each machine. May sell cores twice if customers are told, but never memory.
+wrong_roads:
+  - says: Start the machine on a host, then save a record of it
+    exposes: A crash in between leaves a running machine that nobody knows about.
+  - says: Always pick the emptiest host
+    exposes: Large machines soon fit nowhere, though plenty is free in total.
+    shows: free-room@before
+  - says: A standby database that copies a moment later
+    exposes: The last machines created are forgotten when it takes over.
+  - says: Restart a silent host's machines after a timeout, and nothing else
+    exposes: The host may be alive and still writing, so two copies write to one disk.
+    shows: two-owners@silent
+  - says: Let a host that can't reach us stop its own machines
+    exposes: An outage of our own servers would then stop every customer.
+  - says: Freeze the machine, copy its memory, and start it on the other host
+    exposes: The freeze lasts as long as the whole copy, {{stop_copy_s}} for our example.
+  - says: The old host wakes its copy if it hears nothing
+    exposes: The new host may already be running it, and only a message was lost.
+  - says: Turn off the silent server's power, and count on that
+    exposes: The same fault often cuts off its power controller too, and then nobody knows.
+levels:
+  mid: >-
+    Saves a record before starting a machine, and has hosts report. Picks a host by cores and memory. Keeps disks away from
+    the host, notices a dead one by missed messages, and starts its machines elsewhere. Copies memory while the machine runs,
+    once nudged.
+  senior: >-
+    Takes a host's room in one step. Keeps records in three copies and says why two are enough. Sees without help that a
+    silent server may still be running, and has storage refuse the old copy. Works out the pause of a move, and lets one
+    write decide who owns the machine once pushed.
+  staff: >-
+    Breaks each moment of a move and shows that one copy always wins. Says what an outage of the control plane stops. Patches the
+    fleet in batches, sizes the empty hosts for a lost rack, and refuses to restart everything when most servers go silent.
+    Names what each choice costs.
+rubric:
+  - dimension: requirements
+    strong: Asks what a failure may lose, how long a move may pause, whether customers trust each other, and what must survive our own outage.
+    weak: Starts drawing, and never asks what "no machine lost" means.
+    level:
+      mid: Asks about sizes and the pause of a move.
+      senior: Separates what is lost in a sudden failure from what a planned move must keep.
+      staff: Also asks what must keep running when the provider's own servers are down.
+  - dimension: estimation
+    strong: 'Does each sum where it decides something: the full copy against a second, the time to notice and restart, the hosts a rack would fill.'
+    weak: Opens with arithmetic that decides nothing, or never adds up the promise of two minutes.
+    level:
+      mid: Sees that copying all of the memory takes far more than a second.
+      senior: Adds up noticing, placing and booting against the promise, and the rounds of a copy.
+      staff: Sizes the empty hosts and the patching batch, and says what each costs.
+  - dimension: architecture
+    strong: Saved records in three agreeing copies, an agent on every host, a scheduler, disks away from the host, a health checker and a worker that moves machines.
+    weak: One server that sends commands to hosts and hopes they arrive.
+    level:
+      mid: Reaches records, a scheduler, reports from hosts and separate disks.
+      senior: Has hosts compare and repair by themselves, and keeps the records in agreeing copies.
+      staff: Keeps running machines independent of the control system, and says what stops without it.
+  - dimension: deepDive
+    strong: Shows why a silent server can't ruin the disk, and why a move and its cancel can't both happen.
+    weak: Says "then it fails over" without asking whether the old copy is still alive.
+    level:
+      mid: Sees the danger of two copies once shown the cut cable.
+      senior: Finds it alone, and has storage refuse the old owner.
+      staff: Walks through a crash at each moment of the move, with what the customer sees.
+  - dimension: tradeoffs
+    strong: 'Says what each choice costs: fuller hosts, slower disks, a longer wait before a restart, empty hosts that earn nothing.'
+    weak: Presents every choice as free.
+    level:
+      mid: Names the cost of disks over the network once asked.
+      senior: Weighs a short wait against restarting healthy machines.
+      staff: Names a cost for every choice unasked, and says when they'd choose differently.
+  - dimension: communication
+    strong: Follows one machine through its life, and names what breaks before each fix.
+    weak: Lists parts, and can't say which failure each one answers.
+    level:
+      mid: Explains each part when asked why it's there.
+      senior: Leads the design, and says what is still open after each part.
+      staff: Keeps time across phases, and steers to the silent server and the last moment of a move.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what both servers have
+  to go through to do harm. The good answers above are for judging, not for saying. Listen for the silent server. Most
+  candidates restart its machines after a timeout and move on. Ask whether they're sure it's dead, and let them find the two
+  copies. Waiting longer and asking the server again both fail, so don't say that either could work. Turning off its power
+  is a fair first answer: accept it, then say that the power controller doesn't answer. Having a cut-off server stop its own
+  machines is used in practice. Ask what happens when our own servers are down. In the move, a candidate may have the storage
+  check settle everything. It stops two writers, but it doesn't say which server owns the machine, so ask who picks.
+  A candidate who keeps disks on the hosts should say what "no machine lost" then means. Judge by what the candidate reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that every phase gets asked.
