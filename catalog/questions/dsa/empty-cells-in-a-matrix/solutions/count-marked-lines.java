@@ -6,7 +6,9 @@ class Solution {
         for (int t = 0; t < rows.length; t++) {
             markedRows.add(rows[t]);
             markedCols.add(cols[t]);
-            out[t] = (long) (n - markedRows.size()) * (n - markedCols.size());
+            long freeRows = n - markedRows.size();
+            long freeCols = n - markedCols.size();
+            out[t] = freeRows * freeCols;
         }
         return out;
     }

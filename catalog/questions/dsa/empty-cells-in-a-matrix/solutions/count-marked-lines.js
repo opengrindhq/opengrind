@@ -5,7 +5,9 @@ function emptyCellsAfterTasks(n, rows, cols) {
     for (let t = 0; t < rows.length; t++) {
         markedRows.add(rows[t]);
         markedCols.add(cols[t]);
-        out.push((n - markedRows.size) * (n - markedCols.size));
+        const freeRows = n - markedRows.size;
+        const freeCols = n - markedCols.size;
+        out.push(freeRows * freeCols);
     }
     return out;
 }
