@@ -5,7 +5,7 @@ def min_changes(nums, k):
     # Every window has XOR zero exactly when each group of positions k apart holds one value, and those values XOR to zero.
     # V is the smallest power of two above every value, 1024 at most: no XOR of the values reaches it.
     V = min(1024, 1 << max(nums).bit_length())
-    INF = 10**9
+    INF = float("inf")
     dp = [INF] * V
     dp[0] = 0
     for j in range(k):

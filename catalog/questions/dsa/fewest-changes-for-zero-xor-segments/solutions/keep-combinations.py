@@ -5,7 +5,7 @@ from collections import Counter
 def min_changes(nums, k):
     # One call for each group: raise the limit if needed, never lower it.
     sys.setrecursionlimit(max(sys.getrecursionlimit(), k + 100))
-    INF = 10**9
+    INF = float("inf")
     groups = [Counter(nums[j::k]) for j in range(k)]
     sizes = [len(nums[j::k]) for j in range(k)]
     # later[j] is what groups j, j + 1, ... cost when each simply keeps its most common value.

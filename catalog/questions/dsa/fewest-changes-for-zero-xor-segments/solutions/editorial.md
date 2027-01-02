@@ -45,4 +45,4 @@ Two near-misses are common. Keeping each column's most common value ignores the 
 
 ### Cost
 
-Each column takes one pass over the boxes for its new value, and one for each different value it holds. All columns together hold at most `n` different values. So the time is O((k + n) × 1024), at most about 4 million steps. Two rows of 1,024 boxes are O(1024) space, plus the counts of one column.
+Each column takes one pass over the boxes for its new value, and one for each different value it holds. All columns together hold at most `n` different values. So the time is O((k + n) × 1024), at most about 4 million steps. Two rows of boxes and one column of numbers are in memory at once, so the space is O(1024 + n / k).
