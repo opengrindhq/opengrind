@@ -21,11 +21,11 @@ Along an edge of the diamond, a step down and a step sideways cancel out. So `dy
 
 ## Traps
 
-- **Swapping the two counts.** Ask: "Which number says how many lines there are?" Show `swapped`, and let them run `tall-strip`. `example-1` doesn't catch it, because its counts are equal.
-- **One middle row in place of two.** The size is even, so rows `s - 1` and `s` both have `dy = 0`. Using `abs(i - s)` for every row pushes the diamond down. Let them run `example-1`.
+- **Swapping the two counts.** Ask: "Which number says how many lines there are?" Show the swapped picture, and let them run `tall-strip`. `example-1` doesn't catch it, because its counts are equal.
+- **One middle row in place of two.** The size is even, so there are two middle rows, both with `dy = 0`. Using `abs(i - s)` for every row pushes the diamond down. Let them run `example-1`.
 - **The same slashes in both halves.** The lower half has `\` on the left. Let them run `min-cell`.
 - **Taking the larger distance, not the sum.** That makes squares. It passes at size 1, so let them run `example-4`.
-- **A cell `s` wide.** A cell is `2 * s` wide and tall. Let them run `min-cell`.
+- **A cell only s wide.** A cell is `2 * s` wide and tall. Let them run `min-cell`.
 
 ## Prerequisites
 
