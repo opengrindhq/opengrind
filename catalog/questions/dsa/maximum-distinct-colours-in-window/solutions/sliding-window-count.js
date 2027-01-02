@@ -1,15 +1,20 @@
 function maxDistinctColours(colours, k) {
-    const counts = new Map();
+    const counts = new Map();  // each colour in the run -> how many balls have it
     let best = 0;
     for (let i = 0; i < colours.length; i++) {
-        counts.set(colours[i], (counts.get(colours[i]) || 0) + 1);
+        const colour = colours[i];
+        counts.set(colour, (counts.get(colour) || 0) + 1);
         if (i >= k) {
-            const old = colours[i - k];
-            const left = counts.get(old) - 1;
-            if (left === 0) counts.delete(old);
-            else counts.set(old, left);
+            const gone = i - k;  // the ball that leaves the run
+            const old = colours[gone];
+            counts.set(old, counts.get(old) - 1);
+            if (counts.get(old) === 0) counts.delete(old);  // the last ball of this colour left
         }
-        if (i >= k - 1) best = Math.max(best, Math.min(k, counts.size + 1));
+        if (i >= k - 1) {
+            const distinct = counts.size;
+            const reach = Math.min(k, distinct + 1);
+            best = Math.max(best, reach);
+        }
     }
     return best;
 }
