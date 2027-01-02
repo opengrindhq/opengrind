@@ -1,17 +1,19 @@
 class Solution {
     public boolean canChoose(List<List<Integer>> groups, int[] nums) {
-        int pos = 0;
+        int pos = 0;  // the first index no piece has used or passed
         for (List<Integer> group : groups) {
+            int size = group.size();
             int start = -1;
-            for (int s = pos; s + group.size() <= nums.length && start < 0; s++) {
-                boolean match = true;
-                for (int t = 0; t < group.size() && match; t++) {
-                    if (nums[s + t] != group.get(t)) match = false;
+            for (int s = pos; s + size <= nums.length; s++) {
+                int matched = 0;
+                while (matched < size && nums[s + matched] == group.get(matched)) matched++;
+                if (matched == size) {
+                    start = s;
+                    break;
                 }
-                if (match) start = s;
             }
             if (start < 0) return false;
-            pos = start + group.size();
+            pos = start + size;  // the next group begins after this piece
         }
         return true;
     }

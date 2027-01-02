@@ -1,21 +1,24 @@
-#include <algorithm>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     bool canChoose(vector<vector<int>>& groups, vector<int>& nums) {
-        size_t pos = 0;
+        int n = nums.size();
+        int pos = 0;  // the first index no piece has used or passed
         for (const vector<int>& group : groups) {
-            bool placed = false;
-            for (size_t s = pos; s + group.size() <= nums.size(); s++) {
-                if (equal(group.begin(), group.end(), nums.begin() + s)) {
-                    pos = s + group.size();
-                    placed = true;
+            int size = group.size();
+            int start = -1;
+            for (int s = pos; s + size <= n; s++) {
+                int matched = 0;
+                while (matched < size && nums[s + matched] == group[matched]) matched++;
+                if (matched == size) {
+                    start = s;
                     break;
                 }
             }
-            if (!placed) return false;
+            if (start < 0) return false;
+            pos = start + size;  // the next group begins after this piece
         }
         return true;
     }
