@@ -2,7 +2,8 @@ def strict_run_alerts(temps: list[int]) -> list[int]:
     alerts = []
     run = 1
     for i in range(1, len(temps)):
-        if temps[i] > temps[i - 1]:
+        before = temps[i - 1]
+        if temps[i] > before:
             run += 1
         else:
             run = 1
