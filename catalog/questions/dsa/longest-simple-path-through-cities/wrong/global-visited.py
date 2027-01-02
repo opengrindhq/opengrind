@@ -12,9 +12,9 @@ def longest_route(cities: int, routes: list[list[int]], start: int, goal: int) -
             best = max(best, count)
             return
         visited.add(city)
-        for nxt in graph[city]:
-            if nxt not in visited:
-                walk(nxt, count + 1)
+        for next_city in graph[city]:
+            if next_city not in visited:
+                walk(next_city, count + 1)
 
     walk(start, 1)
     return best
