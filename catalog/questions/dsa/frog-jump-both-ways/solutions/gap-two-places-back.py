@@ -1,6 +1,7 @@
 def max_jump(stones: list[int]) -> int:
-    # With two stones the only gap is the first one; otherwise the largest gap between stones two places apart wins.
-    best = stones[1] - stones[0]
+    longest = stones[1] - stones[0]  # with two stones, this is the only jump
     for i in range(2, len(stones)):
-        best = max(best, stones[i] - stones[i - 2])
-    return best
+        # Only one trip can land on stones[i - 1]; the other has to jump over it.
+        jump = stones[i] - stones[i - 2]
+        longest = max(longest, jump)
+    return longest
