@@ -1,18 +1,20 @@
-Take a row of `n` cells, `nums`, where each cell holds `0` or `1`. Two more inputs follow: `k`, a whole number of at least 1, and `max_changes`, a count of at least 0.
+You are given a row of `n` cells, `nums`, where each cell holds `0` or `1`. You are also given two integers, `k` and `max_changes`.
 
-Alice picks a starting index `alice` between `0` and `n - 1` and stands there. If `nums[alice]` is `1`, she takes that one at once, and the cell becomes `0`. Taking it is free: no move is charged.
+Alice chooses one cell, `alice`, and stands there for good. If her cell holds a `1`, she takes it at once for free, and the cell becomes `0`.
 
-After that, Alice makes moves. Each move is one of these two kinds:
+Then she makes moves. Each move is one of these:
 
-- Create: choose an index `j` other than `alice` where `nums[j]` is `0`, and set `nums[j]` to `1`. Creating is allowed at most `max_changes` times in total.
-- Slide: choose two neighbouring indices `x` and `y` where `nums[x]` is `1` and `nums[y]` is `0`. Move the one from `x` to `y`, so `nums[x]` becomes `0` and `nums[y]` becomes `1`. If `y` is `alice`, she takes that one at once, and `nums[alice]` goes back to `0`.
+- **Create:** choose a cell other than `alice` that holds `0`, and set it to `1`. She may do this at most `max_changes` times.
+- **Slide:** choose two neighbouring cells, the first holding `1` and the second holding `0`, and swap their values. If the `1` lands on `alice`, she takes it at once, and her cell goes back to `0`.
 
-Return the fewest moves Alice needs to take exactly `k` ones.
+<figure data-figure="question"></figure>
+
+Return the fewest moves Alice needs to take exactly `k` ones. The input always makes this possible.
 
 ## Constraints
 
 - `2 <= n <= 10^5`
-- `0 <= nums[i] <= 1`
+- `nums[i]` is `0` or `1`.
 - `1 <= k <= 10^5`
 - `0 <= max_changes <= 10^5`
 - `max_changes + sum(nums) >= k`

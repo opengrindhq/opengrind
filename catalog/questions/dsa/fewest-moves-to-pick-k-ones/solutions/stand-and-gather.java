@@ -16,25 +16,25 @@ class Solution {
         for (int i = 0; i < q; i++) prefix[i + 1] = prefix[i] + ones[i];
         long best = INF;
         for (int a = 0; a < n; a++) {
-            int s = lowerBound(ones, a);
-            boolean isOne = s < q && ones[s] == a;
+            int b = lowerBound(ones, a);
+            boolean isOne = b < q && ones[b] == a;
             int r = upperBound(ones, a);
             long dn = INF;
-            if (s > 0) dn = a - ones[s - 1];
+            if (b > 0) dn = a - ones[b - 1];
             if (r < q) dn = Math.min(dn, ones[r] - a);
             int z = lowerBound(zeros, a);
             long dz = INF;
             if (z > 0) dz = a - zeros[z - 1];
             int z2 = upperBound(zeros, a);
             if (z2 < zeros.length) dz = Math.min(dz, zeros[z2] - a);
-            if (q >= k) best = Math.min(best, nearestSum(ones, prefix, a, s, k));
+            if (q >= k) best = Math.min(best, nearestSum(ones, prefix, a, b, k));
             if (dz < INF) {
-                best = Math.min(best, solve(ones, prefix, a, s, k, 1 + dz,
+                best = Math.min(best, solve(ones, prefix, a, b, k, 1 + dz,
                         Math.max(0, k - maxChanges), Math.min(k, q)));
             }
             if (dn < dz) {
                 int thr = isOne ? 2 : 1;
-                best = Math.min(best, solve(ones, prefix, a, s, k, 1 + dn,
+                best = Math.min(best, solve(ones, prefix, a, b, k, 1 + dn,
                         Math.max(thr, k - maxChanges), Math.min(k, q)));
             }
         }
@@ -50,14 +50,23 @@ class Solution {
             else lo = mid + 1;
         }
         int left = lo, right = t - left;
-        return (long) a * left - (prefix[s] - prefix[s - left]) + (prefix[s + right] - prefix[s]) - (long) a * right;
+        long leftSum = prefix[s] - prefix[s - left];
+        long rightSum = prefix[s + right] - prefix[s];
+        long leftMoves = (long) a * left - leftSum;
+        long rightMoves = rightSum - (long) a * right;
+        return leftMoves + rightMoves;
     }
 
-    private static long solve(int[] ones, long[] prefix, int a, int s, int k, long c, int jlo, int jhi) {
+    private static long solve(int[] ones, long[] prefix, int a, int b, int k, long c, int jlo, int jhi) {
         if (jlo > jhi) return INF;
-        int cnt = upperBound(ones, a + c) - lowerBound(ones, a - c);
+        // Take t existing ones, nearest first, and created = k - t creations that cost c each.
+        int first = lowerBound(ones, a - c), end = upperBound(ones, a + c);
+        int cnt = end - first;
         int t = Math.min(Math.max(cnt, jlo), jhi);
-        return nearestSum(ones, prefix, a, s, t) + (long) (k - t) * c;
+        int created = k - t;
+        long slides = nearestSum(ones, prefix, a, b, t);
+        long total = slides + created * c;
+        return total;
     }
 
     private static int lowerBound(int[] arr, long x) {
