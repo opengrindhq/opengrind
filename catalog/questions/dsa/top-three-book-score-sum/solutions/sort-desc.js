@@ -1,4 +1,8 @@
 function topThreeSum(names, scores) {
     const ordered = [...scores].sort((a, b) => b - a);
-    return ordered.slice(0, 3).reduce((sum, x) => sum + x, 0);
+    let total = 0;
+    for (let i = 0; i < 3; i++) {
+        total += ordered[i];
+    }
+    return total;
 }
