@@ -9,6 +9,9 @@ function minAdditions(s) {
     }
     const longest = lengths.reduce((a, b) => Math.max(a, b), 0);
     let total = 0;
-    for (const n of lengths) total += longest - n;
+    for (const length of lengths) {
+        const gap = longest - length;
+        total += gap;
+    }
     return total;
 }
