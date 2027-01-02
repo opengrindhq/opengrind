@@ -25,7 +25,7 @@ What may follow a chain depends only on its last value and its last gap. So for 
 - **Comparing the gaps the wrong way round.** The gaps then grow instead of shrink. `typical-mix` catches it.
 - **Counting a chain only under its exact last gap.** A chain with a last gap of 4 can take a next gap of 3 too. Let them run `example-1`: only 2 numbers are kept, not 4.
 - **Taking every number that fits.** Keeping 5 and 2 at once shuts out the better chain. `example-1` catches this too.
-- **Filling the row while still reading.** When a value repeats, its own row is one of those read. Ask what could go wrong if it changes halfway.
+- **Filling the row while still reading.** When a value repeats, its own row is one of those read. Ask what could go wrong if it changes halfway. Let them run `wide-zigzag`: 5, not 4.
 
 ## Prerequisites
 
