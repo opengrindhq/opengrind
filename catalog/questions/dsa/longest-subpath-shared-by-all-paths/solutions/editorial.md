@@ -32,7 +32,7 @@ Ordinary digits show how. In 1234, the last three digits are 1234 − 1 × 1000 
 
 A route works the same way, with 131 in place of 10. Walk each route once and save the number of every front, meaning its first 1, 2, 3 cities and so on. A run's number is then the front that ends with it, minus the front before it times 131 once for each city of the run. This is a rolling hash.
 
-In the picture below, the run 1, 2 is on both routes. Other cities come before it on the second route, but both give 265.
+In the picture below, the run 1, 2 is on both routes. On the second route another city comes before it, but both give 265.
 
 <figure data-figure="run-number"></figure>
 
