@@ -9,5 +9,7 @@ function maxDifferingPositions(s) {
     }
     const top = Math.max(...counts);
     const n = s.length;
-    return n - Math.max(0, 2 * top - n);
+    const others = n - top;
+    const forced = Math.max(0, top - others);
+    return n - forced;
 }

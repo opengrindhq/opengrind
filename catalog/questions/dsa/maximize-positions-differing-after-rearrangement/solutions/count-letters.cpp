@@ -11,6 +11,8 @@ public:
         }
         int top = *max_element(counts, counts + 26);
         int n = (int)s.size();
-        return n - max(0, 2 * top - n);
+        int others = n - top;
+        int forced = max(0, top - others);
+        return n - forced;
     }
 };
