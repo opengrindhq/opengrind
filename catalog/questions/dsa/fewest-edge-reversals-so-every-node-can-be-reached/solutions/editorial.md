@@ -52,9 +52,9 @@ The roads that point back toward a start must all turn, and turning them is enou
 
 ### Near misses
 
-Adjusting only node 0's neighbours is not enough. On `trap-chain-three`, the roads go from 0 to 1 and from 1 to 2. Node 2 is two steps away, so it needs 2. Copying node 1's count gives 1.
+Adjusting only node 0's neighbours is not enough. Say the roads go from 0 to 1 and from 1 to 2. Node 2 is two steps away, so it needs 2. Copying node 1's count gives 1.
 
-The parent's answer must also be ready. Going through the nodes as 0, 1, 2 and so on breaks this. On `zero-in-the-middle`, node 1 hangs from node 2, whose answer is still 0. Node 1 then gets -1, but its answer is 1.
+The parent's answer must also be ready. Going through the nodes as 0, 1, 2 and so on breaks this. With roads 2 to 0, 0 to 4, 1 to 2 and 3 to 0, node 1 hangs from node 2, whose answer is still 0. Node 1 then gets -1, but its answer is 1.
 
 ### Cost
 
