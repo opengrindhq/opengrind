@@ -1,23 +1,23 @@
 class Solution {
     public int longestSortedSubstring(String s) {
-        int x = 0, y = 0, best = 0;
+        int zeros = 0;  // longest run that ends here in a 0, so all of it is 0s
+        int ones = 0;   // longest run that ends here in a 1
+        int best = 0;
         for (int i = 0; i < s.length(); i += 2) {
             char a = s.charAt(i), b = s.charAt(i + 1);
-            if (a == b) {
-                if (a == '0') {
-                    x += 2;
-                    y = 0;
-                } else {
-                    y = Math.max(x, y) + 2;
-                    x = 0;
-                }
+            if (a != b) {
+                int inside = Math.max(zeros, ones) + 1;  // use it as 10 and stop after the 1
+                best = Math.max(best, inside);
+                ones = zeros + 2;
+                zeros = 1;
+            } else if (a == '0') {
+                zeros += 2;
+                ones = 0;
             } else {
-                best = Math.max(best, Math.max(x, y) + 1);
-                int nx = 1, ny = x + 2;
-                x = nx;
-                y = ny;
+                ones = Math.max(zeros, ones) + 2;
+                zeros = 0;
             }
-            best = Math.max(best, Math.max(x, y));
+            best = Math.max(best, Math.max(zeros, ones));
         }
         return best;
     }

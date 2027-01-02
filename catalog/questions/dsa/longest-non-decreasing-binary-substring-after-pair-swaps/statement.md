@@ -1,8 +1,12 @@
-You are given a binary string `s`, made only of the characters `0` and `1`. Number its characters from 0. Positions 0 and 1 form one pair, positions 2 and 3 form the next pair, and so on, so every pair starts at an even position.
+You are given a binary string `s`, made only of the characters `0` and `1`. Positions are numbered from 0. Positions 0 and 1 form one pair, positions 2 and 3 form the next, and so on.
 
-You may swap the two characters inside any pair, as many times as you like. Each pair is swapped on its own, and a swap in one pair does not change any other pair.
+<figure data-figure="question"></figure>
 
-After you choose the swaps, look at the resulting string. Find a contiguous part of it in which every character is at least as large as the one before it. Choose the swaps so that this part is as long as possible, and return its length.
+In each pair, you may swap the two characters or leave them as they are. Every pair is decided on its own. Characters never move from one pair to another.
+
+After the swaps, look for a run: a contiguous part of the string in which no character is smaller than the one before it. So a run is some `0`s, then some `1`s, and either part may be missing. It may start or end in the middle of a pair.
+
+Choose the swaps that make the longest run as long as possible, and return its length.
 
 ## Constraints
 

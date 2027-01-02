@@ -5,23 +5,24 @@ using namespace std;
 class Solution {
 public:
     int longestSortedSubstring(string s) {
-        int x = 0, y = 0, best = 0;
+        int zeros = 0;  // longest run that ends here in a 0, so all of it is 0s
+        int ones = 0;   // longest run that ends here in a 1
+        int best = 0;
         for (size_t i = 0; i < s.size(); i += 2) {
-            if (s[i] == s[i + 1]) {
-                if (s[i] == '0') {
-                    x += 2;
-                    y = 0;
-                } else {
-                    y = max(x, y) + 2;
-                    x = 0;
-                }
+            char a = s[i], b = s[i + 1];
+            if (a != b) {
+                int inside = max(zeros, ones) + 1;  // use it as 10 and stop after the 1
+                best = max(best, inside);
+                ones = zeros + 2;
+                zeros = 1;
+            } else if (a == '0') {
+                zeros += 2;
+                ones = 0;
             } else {
-                best = max(best, max(x, y) + 1);
-                int nx = 1, ny = x + 2;
-                x = nx;
-                y = ny;
+                ones = max(zeros, ones) + 2;
+                zeros = 0;
             }
-            best = max(best, max(x, y));
+            best = max(best, max(zeros, ones));
         }
         return best;
     }
