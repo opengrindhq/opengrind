@@ -6,14 +6,16 @@ using namespace std;
 class Solution {
 public:
     vector<int> resultsArray(vector<vector<int>>& queries, int k) {
-        priority_queue<int> kept;  // largest distance on top
+        priority_queue<int> kept;  // a max-heap: the farthest on top
         vector<int> out;
         for (auto& q : queries) {
-            kept.push(abs(q[0]) + abs(q[1]));
+            int distance = abs(q[0]) + abs(q[1]);
+            kept.push(distance);
             if ((int)kept.size() > k) {
-                kept.pop();  // drop the farthest of the k nearest
+                kept.pop();  // one too many, so the farthest leaves
             }
-            out.push_back((int)kept.size() == k ? kept.top() : -1);
+            int answer = (int)kept.size() == k ? kept.top() : -1;
+            out.push_back(answer);
         }
         return out;
     }

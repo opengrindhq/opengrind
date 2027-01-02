@@ -1,10 +1,14 @@
-Picture an endless flat plane with no obstacles at first. You are given a list `queries` and an integer `k`.
+A flat plane starts with no obstacles. You are given a list `queries` and an integer `k`.
 
-Each query `queries[i] = [x, y]` places an obstacle at the point with coordinates `x` and `y`. No obstacle is already at that point when the query is made.
+Each query `queries[i] = [x, y]` places one obstacle at the point `(x, y)`. Obstacles are never removed, and no two are placed at the same point.
 
-The distance of an obstacle from the origin `(0, 0)` is `|x| + |y|`. After each query, report how far the k-th closest obstacle lies, counting the closest one as first. Two obstacles at the same distance count as two separate obstacles.
+The distance of an obstacle from the origin `(0, 0)` is `|x| + |y|`. After each query, report the distance of the k-th nearest obstacle placed so far, where the nearest counts as the first. Obstacles at the same distance take one place each.
 
-Return an array `results`, where `results[i]` is that distance after query `i`. If there are fewer than `k` obstacles at that moment, `results[i]` is `-1`.
+Return an array `results`, where `results[i]` is that distance after query `i`. While there are fewer than `k` obstacles, `results[i]` is `-1`.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -4,31 +4,31 @@
  * @return {number[]}
  */
 function resultsArray(queries, k) {
-    // A max-heap of the k smallest distances seen so far; its top is the k-th nearest once full.
-    const heap = [];
+    // A max-heap of the k nearest distances so far: the farthest on top.
+    const kept = [];
     const push = (value) => {
-        heap.push(value);
-        let i = heap.length - 1;
+        kept.push(value);
+        let i = kept.length - 1;
         while (i > 0) {
             const parent = (i - 1) >> 1;
-            if (heap[parent] >= heap[i]) break;
-            [heap[parent], heap[i]] = [heap[i], heap[parent]];
+            if (kept[parent] >= kept[i]) break;
+            [kept[parent], kept[i]] = [kept[i], kept[parent]];
             i = parent;
         }
     };
     const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length > 0) {
-            heap[0] = last;
+        const top = kept[0];
+        const last = kept.pop();
+        if (kept.length > 0) {
+            kept[0] = last;
             let i = 0;
             for (;;) {
                 const left = 2 * i + 1, right = left + 1;
                 let largest = i;
-                if (left < heap.length && heap[left] > heap[largest]) largest = left;
-                if (right < heap.length && heap[right] > heap[largest]) largest = right;
+                if (left < kept.length && kept[left] > kept[largest]) largest = left;
+                if (right < kept.length && kept[right] > kept[largest]) largest = right;
                 if (largest === i) break;
-                [heap[largest], heap[i]] = [heap[i], heap[largest]];
+                [kept[largest], kept[i]] = [kept[i], kept[largest]];
                 i = largest;
             }
         }
@@ -36,9 +36,11 @@ function resultsArray(queries, k) {
     };
     const out = [];
     for (const [x, y] of queries) {
-        push(Math.abs(x) + Math.abs(y));
-        if (heap.length > k) pop();
-        out.push(heap.length === k ? heap[0] : -1);
+        const distance = Math.abs(x) + Math.abs(y);
+        push(distance);
+        if (kept.length > k) pop();  // one too many, so the farthest leaves
+        const answer = kept.length === k ? kept[0] : -1;
+        out.push(answer);
     }
     return out;
 }
