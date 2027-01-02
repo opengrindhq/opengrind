@@ -1,0 +1,755 @@
+# Web Analytics: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The sums these ids stand for, all from stated assumptions (numbers.yaml works them out):
+#   2 billion visits a day, peak 3 times the average       -> peak_visits about 69,000 a second
+#   busiest site 50 million visits a day, a 30-day month   -> month_visits 1.5 billion; busy_site_rate about 1,700 a second at peak
+#   a plain database reads 2 million rows a second         -> month_scan 12.5 minutes
+#   busiest site: 20,000 pages, 2 million combinations a day -> month_rows 600,000; combo_month 60 million, once merged
+#   a column store reads 200 million rows a second         -> combo_scan 0.3 seconds, counts only
+#   store_inserts 100 writes a second a machine            -> store_machines about 700 at one write a visit
+#   row_rate 500 a second (each add holds the row for a 2 ms disk write)
+#   a collector takes 5,000 visits a second, run at half   -> collectors 28; collector_batch about 74,000 visits in 30 s
+#   the store stops for 10 minutes at peak                 -> outage_visits about 42 million
+#   an aggregator takes 20,000 visits a second, at half    -> aggregators 7; 64 partitions, a batch each every 30 s -> batch_writes about 2 a second
+#   the 42 million waiting visits at what 7 aggregators have beyond the peak -> catch_up_min about 10 minutes
+#   a visit makes at most one combination, 24 bytes, for 13 months -> store_bytes at most 19 TB, store_disks 4
+#   slow-case waits: send 1 s, batch 30 s, write 5 s, refresh 30 s -> normal_age 66 s
+#   a crash adds 15 s to notice, 10 s to read again, 5 s to write again -> crash_age 96 s, inside promise_s 120 s
+#   2^32 IPv4 addresses, 1 billion hashes a second         -> try_all about 4 s
+#   busiest site 20 million visitors a day, 16-byte tokens -> token_list_bytes 320 MB
+#   16,384 cells of 6 bits                                 -> sketch_bytes 12 KB, sketch_error 1.04 / sqrt(cells), about 0.8%
+#   combinations with a full grid each, against 4 bytes a visit in short lists -> full_grids_day 25 GB, lists_day 200 MB at most
+#   a month of short lists, 1 GB read and joined a second  -> grid_filter_s 6 s at most
+#   log_days 3, long enough to fix a bug found after a weekend; combinations kept 13 months, totals for as long as the site stays
+outline: 1
+question: hld-web-analytics
+
+hard: >-
+  Two things pull against each other. Owners ask about people: how many came,
+  from where, and from which campaign. We may keep only counts, never anything
+  that leads back to a person. And a count answers only the question it was
+  grouped for: it can't be filtered later by something we didn't keep with it,
+  and counts of visitors can't be added up.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure, one-hard-idea]
+  why: >-
+    The owner's dashboard is something everyone can picture, and each thing on it
+    asks for one new part. It starts as one number, visits to a page. Then it
+    needs a month at once, then sources and countries, then a filter on two of
+    them together. Five visits to a baker's blog are enough to show each step
+    failing and then working. Load comes in only when the counts are right, in
+    steps 6 to 9. The hardest panel, visitors, comes last, because it needs all
+    the rest: how do we count Leo once without remembering Leo? The question is
+    asked on the first page, and paid off in steps 10 and 11.
+
+example:
+  story: >-
+    Mira bakes, and writes a blog called Crumb. She adds our script to it. Her
+    spring newsletter links to two recipes, and both links carry
+    "campaign=spring". Leo, in Portugal, opens the first at 10:05, /sourdough, then goes
+    back to the newsletter and opens the second, /rye. We follow his visits from his browser to
+    Mira's dashboard. Later the machine adding them up crashes. At the end we
+    have to say how many different people came, with nothing kept that leads to
+    Leo.
+  small: >-
+    Crumb's five visits. Leo opens /sourdough and /rye, from Portugal, both on spring
+    links. Ana opens /sourdough, from France, on a spring link. Kim opens /rye,
+    from Portugal, no campaign. Sam opens /sourdough, from France, no campaign.
+    A visit has a campaign only when its own page's address carries one.
+    So: /sourdough 3, /rye 2. Portugal 3, France 2. Spring 3, no campaign 2.
+    Portugal and spring together: 2 visits, 1 visitor. Visitors: 3 on /sourdough, 2 on /rye, and 4
+    on the whole site, not 5.
+  values:
+    owner: Mira
+    site: Crumb
+    visitor: Leo
+    pages: [/sourdough, /rye]
+    country: Portugal
+    campaign: spring
+    time: '10:05'
+
+scope:
+  asks:
+    - you: Is a visit one page opened, or one person's whole stay?
+      them: One page opened. Two pages opened by Leo are two visits.
+    - you: Do owners want to know how many different people came, too?
+      them: Yes, visitors per day. An estimate within about 1% is fine on a big site.
+    - you: How can we tell people apart, if we may store nothing that identifies them?
+      them: For one day, on one site, is fine. Nothing we store may lead back to a person, or follow them to another day or another site.
+    - you: How current must the dashboard be?
+      them: Within two minutes. It should say how old its numbers are.
+    - you: Which filters can owners combine?
+      them: Any of page, source, country, campaign and device, over the last {{combo_months}}.
+    - you: Must every single visit be counted?
+      them: No. Some browsers block the script, and that's fine. But one visit must not count twice.
+  must:
+    - Show an owner's visits and visitors per day, with the top pages, sources, countries, campaigns and devices.
+    - Filter all of it by any mix of those, such as visits from Portugal on the spring campaign.
+    - Store nothing that identifies a person.
+  well:
+    - 'Dashboards within {{promise_s}} of a visit.'
+    - '{{peak_visits}} at peak, over all sites.'
+    - The owner's page never waits for us, and still works when we're down.
+  not_now:
+    - Following one person across days, devices or sites. The privacy rule forbids it.
+    - Funnels, and events other than a page opened.
+    - Bounce rate and time on a page. Go deeper says how they'd fit.
+
+numbers_that_matter:
+  - n: month_visits
+    decides: 'One month of the busiest site. Too many rows to add up each time a dashboard opens, so we add them up beforehand (step 3).'
+  - n: peak_visits
+    decides: 'Too many to write one at a time, so they are added up in memory first (step 6).'
+  - n: promise_s
+    decides: 'How long counts may wait on the way, added over every stop (step 9).'
+
+steps:
+  - id: one-signal
+    title: Count a page being opened
+    reason:
+      kind: requirement
+      says: 'Mira wants to know how often each page of her blog was opened today. Right now she knows nothing.'
+    idea: >-
+      Mira pastes one line into her pages. It loads our script, a small file,
+      after the page has loaded. The script sends one small request, a beacon,
+      with the page's address and the address it was reached from. It doesn't
+      wait for a reply and never tries again. Our server adds a row to a visits
+      table. The dashboard counts today's rows for each page. If we are down, her
+      page still opens, and we miss the visit.
+    moves: [simplest-design, real-sql]
+    options:
+      - try: 'Read the visits from what the blog''s own server writes down'
+        verdict: 'works at a cost'
+        why: 'most owners can''t reach those records, and a page served from a copy near the visitor never shows up in them'
+      - try: 'A script on the page sends a beacon'
+        verdict: 'our pick'
+    cost: A browser that blocks our script isn't counted. And nobody retries, so a lost beacon is a lost visit. That was agreed.
+    leaves_open: The row holds whatever the browser sent. That includes Leo's network address, his browser and the page's full address, and it says a lot about Leo.
+    numbers: []
+    term: beacon
+    pictures: [map:one-signal, visit-row]
+    ask: Mira can change her blog's pages, but not her hosting. What's the least that tells us a page was opened?
+    wrong:
+      - says: 'Have the page wait until we have saved the visit'
+        breaks: 'when our server is slow, her blog is slow'
+      - says: 'Read what her blog''s server writes down'
+        works_at_a_cost: 'most owners can''t reach it, and pages served from a copy near the visitor are missing'
+    exit: What does Mira's page do when our server is down, and what do we lose?
+
+  - id: trim
+    title: Keep only what the dashboard needs
+    reason:
+      kind: example
+      says: >-
+        Leo's request carries his network address (his IP address), his exact
+        browser version, and the page's full address. This one ends in
+        "?campaign=spring&email=leo@mail.example". We may store nothing that
+        identifies him.
+    idea: >-
+      Trim the request in memory, before anything is written. The IP address
+      becomes a country, looked up in a file on the server itself, so it's never
+      sent to anyone. The browser's description becomes "phone" or "computer". From the
+      page's address we keep the path and the campaign, and drop every other
+      parameter. From the address he came from, we keep only the site's name. The
+      list says what we keep, so anything new a browser sends is dropped by
+      default. A part of the path that looks like an email address or a long id is hidden. The web server's own record of requests must not hold the IP address either.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Save the whole request, and remove private fields each night'
+        verdict: breaks
+        why: 'it is stored for a day, and it is in the backups after that'
+      - try: 'List the private fields, and drop those'
+        verdict: breaks
+        why: 'the next site puts a phone number in a parameter that isn''t on the list'
+      - try: 'List the fields we keep, and drop the rest before saving'
+        verdict: 'our pick'
+    cost: >-
+      What we drop is gone. If Mira asks for cities next year, last year has
+      none. And a path can still hold a plain name, such as /team/leo. Go deeper comes back to that.
+    leaves_open: The table still gets one row for every visit, for ever.
+    numbers: []
+    term: data-minimization
+    pictures: [map:trim, trimmed]
+    ask: The server must see Leo's IP address to answer him. Which parts of his request do we write down?
+    wrong:
+      - says: 'Save everything and clean it up at night'
+        breaks: 'a day of IP addresses is on disk, and in every backup'
+      - says: 'Scramble the IP address and keep it'
+        breaks: 'there are so few addresses that someone can scramble them all and look his up. Step 10 comes back to this'
+    exit: Why do we list what to keep, rather than what to drop?
+
+  - id: day-rows
+    title: Open a month of visits at once
+    reason:
+      kind: number
+      n: month_visits
+      against: row_scan_rate
+      says: 'That''s the busiest site''s month. Adding it up row by row takes {{month_scan}}, each time its dashboard opens.'
+    idea: >-
+      Add up as visits come in. Keep one row per site, page and day, with a
+      count. Leo opening /sourdough adds one to the row for Crumb, /sourdough and
+      today. This is a rollup. A month is then one row per page per day:
+      {{month_rows}} for the busiest site, however many visits it had. The day is
+      the day in the site's own time zone, which Mira sets once. We stop keeping the
+      visits themselves.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add an index, or copies of the database'
+        verdict: breaks
+        why: 'every dashboard still adds up the whole month'
+      - try: 'Keep every visit, in a database built for adding up'
+        verdict: 'works at a cost'
+        why: 'seconds instead of minutes, but it repeats the work on every open, and keeps a row for every step each visitor took'
+      - try: 'One count per page per day, added to as visits come'
+        verdict: 'our pick'
+    cost: >-
+      We can only answer what we counted. The visits are gone, so a question we
+      didn't think of can't be asked about the past.
+    leaves_open: The rows know pages and days. Mira's next question is where people came from.
+    numbers: [month_visits, month_scan, month_rows]
+    term: rollup
+    pictures: [map:day-rows, month-work]
+    ask: The busiest site has {{month_visits}}. Its owner opens the dashboard many times a day. What should we add up, and when?
+    wrong:
+      - says: 'Add an index on the site and the day'
+        breaks: 'it finds the month''s rows fast, and still has to add up every one'
+      - says: 'Save the finished dashboard once a night'
+        breaks: 'today''s visits would show up tomorrow'
+    exit: How many rows does a month take now, and what can we no longer ask?
+
+  - id: panels
+    title: Show sources, countries and campaigns
+    reason:
+      kind: requirement
+      says: 'Mira wants the top sources, countries, campaigns and devices next to the top pages.'
+    idea: >-
+      Each of these is a dimension: one way to split the same visits. Keep the same kind
+      of row for each. The row now says which dimension it counts, and which value:
+      (Crumb, today, country, Portugal). Leo's visit adds one to five rows, one
+      per dimension, and one to the site's total. Mira's first screen reads one
+      site's rows for the days she picked, and every panel is there.
+    moves: [tiny-example, real-sql]
+    cost: One visit is now six adds, in place of one.
+    leaves_open: Each panel is right on its own. But they don't know about each other.
+    numbers: []
+    term: dimension
+    pictures: [map:panels, five-visits:totals]
+    ask: We have a count per page per day. What do we add so Mira sees the top countries and campaigns too?
+    wrong:
+      - says: 'One row per visit, with all its fields, added up on opening'
+        breaks: 'that''s the month of visits we just stopped reading'
+    exit: How many rows does one visit add to, and why?
+
+  - id: filters
+    title: Filter by country and campaign together
+    reason:
+      kind: example
+      says: 'Mira asks: how many visits from Portugal came from the spring campaign? Crumb''s panels say Portugal 3 and spring 3, of 5 visits. The answer could be 1, 2 or 3.'
+    idea: >-
+      Two totals can't say how much they overlap. So keep the dimensions
+      together: one row for each combination that happened, (Crumb, today,
+      /sourdough, direct, Portugal, spring, phone), with its count. (Direct means no page sent him.) A filter adds up the
+      rows that match, and can use any mix. The busiest site has {{combo_month}}
+      in a month, and we only ever add them up. So both kinds of row go in a
+      column store, a database that keeps each column together on disk and reads
+      only the columns it needs. The first screen still reads the small totals. Only a
+      filter reads the combinations.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Multiply the shares: 3 of 5, times 3 of 5'
+        verdict: breaks
+        why: 'it guesses 1.8, as if country and campaign had nothing to do with each other'
+      - try: 'A total for every pair of dimensions'
+        verdict: 'works at a cost'
+        why: 'ten pairs to add to for each visit, and a filter on three still fails'
+      - try: 'One row per combination that happened'
+        verdict: 'our pick'
+    worked: >-
+      Cut to two columns, country and campaign, Crumb's five visits make four combinations. Portugal and spring 2
+      (both Leo's), France and spring 1, Portugal and none 1, France and none 1.
+      Portugal and spring reads 2. Portugal alone is 2 + 1 = 3, which matches its
+      total.
+    cost: >-
+      Combinations are far more rows than totals: {{combo_month}} against
+      {{month_rows}} for pages alone. On a small site, nearly every visit is its own combination, which is
+      fine because the site is small. Adding up the visits of a filter takes {{combo_scan}} on the busiest
+      site's month, and the first screen doesn't pay it. We keep combinations for {{combo_months}}, and totals for as long as the site stays.
+    leaves_open: Everything Mira asked about visits is answered. But a column store likes large writes, and we give it one visit at a time.
+    numbers: [combo_month, month_rows, combo_scan, combo_months]
+    term: column-store
+    pictures: ['five-visits:combinations', map:filters]
+    ask: The panels say Portugal 3 and spring 3, out of 5 visits. How many came from Portugal on the spring campaign?
+    wrong:
+      - says: 'Work it out from the two totals'
+        breaks: 'any of 1, 2 or 3 fits them'
+      - says: 'Keep a total for each pair, too'
+        works_at_a_cost: 'it answers two filters and not three, and each visit adds to ten more rows'
+    exit: Why can't two totals answer a filter on both, and what row can?
+
+  - id: batches
+    title: Take the busiest hour
+    reason:
+      kind: number
+      n: peak_visits
+      against: store_inserts
+      says: 'A column store takes only {{store_inserts}} on one machine, though each can hold many thousands of rows.'
+    idea: >-
+      Add up first, then write. Our server becomes collectors: {{collectors}} copies
+      behind a load balancer, which shares the visits out. Each collector counts what it
+      gets in memory for {{batch_s}}. Then it writes one batch: a row per total and per
+      combination, with its count. A thousand visits to one page become one row
+      saying 1,000. The store adds the batch's rows to its table as they are, merges rows of the same
+      combination in the background, and adds up whatever is left when it is read.
+      Dashboards move to servers of their own.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Write each visit on its own, over enough machines'
+        verdict: 'works at a cost'
+        why: '{{store_machines}}, to write one visit at a time'
+      - try: 'Go back to rows updated in place, split over many databases'
+        verdict: breaks
+        why: 'the busiest site''s total is still one row. It gets {{busy_site_rate}}, and one row takes about {{row_rate}}, one after another'
+      - try: 'Split that row into 16 and add them when read'
+        verdict: 'works at a cost'
+        why: 'every busy row of every site needs splitting, and we still write once per visit for a number read once a minute'
+      - try: 'Add up in memory, and write a batch'
+        verdict: 'our pick'
+    cost: A visit waits up to {{batch_s}} before it counts.
+    leaves_open: For {{batch_s}}, the counts are only in a collector's memory.
+    numbers: [peak_visits, store_inserts, store_machines, collectors, batch_s, busy_site_rate, row_rate]
+    term: batching
+    pictures: [map:batches, many-to-one]
+    ask: We get {{peak_visits}}. The store takes {{store_inserts}} on a machine, but each can be huge. What now?
+    wrong:
+      - says: 'Add machines until it fits'
+        works_at_a_cost: '{{store_machines}}, to write one visit at a time'
+      - says: 'Go back to the database that adds one to a row'
+        breaks: 'the busiest site''s total is one row, and it gets {{busy_site_rate}}'
+    exit: What does the store receive from each collector, and why doesn't a busy page make it larger?
+
+  - id: log
+    title: Keep visits safe while they wait
+    reason:
+      kind: example
+      says: >-
+        The store stops for {{outage_min}} at the busiest hour. Every collector's memory fills up, and {{outage_visits}},
+        from every site, are gone. A collector that crashes loses its own half minute, up to {{collector_batch}}.
+    idea: >-
+      Save first, count second. A collector trims a visit and puts it on a log, such
+      as Kafka: a saved line of records that other programs read in order.
+      Aggregators read the log, count, and write the batches. When the store stops, they stop reading, and
+      the visits wait on the log, which has room for {{log_days}}. The log answers only once two machines have a visit. The log is cut into {{partitions}} partitions, and the
+      site decides which one a visit goes to. Each partition is read by one
+      aggregator, so one site's visits always meet in one place, and come out as
+      one row and not one from each collector. All the aggregators together make {{batch_writes}}.
+    moves: [example-failing, options-with-verdicts]
+    options:
+      - try: 'Keep counting in the collectors, and write a batch from each'
+        verdict: 'works at a cost'
+        why: 'no log to run, but a crash or a stopped store loses visits with nothing to read again, and each site''s rows come in pieces from every collector'
+      - try: 'Save each collector''s visits to its own disk'
+        verdict: 'works at a cost'
+        why: 'a restart finds them, but a lost machine doesn''t, and a site''s visits are still spread over all of them'
+      - try: 'Put each visit on a log, and count what we read from it'
+        verdict: 'our pick'
+    why_enough: >-
+      One aggregator takes {{aggregator_rate}}, and the busiest site sends {{busy_site_rate}}, so a site fits on one. At half load the
+      peak needs {{aggregators}}. There are many more partitions than that, so when an aggregator is added or
+      dies, work moves in small pieces. The spare half clears a stop of {{outage_min}} in about {{catch_up_min}}.
+    cost: >-
+      A log to run, on several machines. If the log itself can't be reached, a collector holds
+      a few seconds of visits in memory and then drops them: the dashboard reads low for that
+      time, and owners' pages don't notice. A collector that hears no answer sends the record again. The log
+      numbers each collector's records and drops a repeat, so the visit isn't on it twice.
+    leaves_open: The log is safe. But an aggregator can die between writing its counts and noting how far it had read.
+    numbers: [outage_min, outage_visits, collector_batch, log_days, partitions, aggregator_rate, aggregators, catch_up_min]
+    term: log
+    pictures: [map:log, store-stops]
+    ask: The store stops for {{outage_min}}, and the collectors' memory fills. How do we lose nothing?
+    wrong:
+      - says: 'Give the collectors more memory'
+        breaks: 'a crash or a restart still empties it'
+      - says: 'Let any aggregator read any visit'
+        works_at_a_cost: 'the counts still add up, but each site''s rows come in pieces from every aggregator'
+    exit: The store is down for {{outage_min}}. Where are the visits, and what happens when it comes back?
+
+  - id: same-batch
+    title: Count each visit once after a crash
+    reason:
+      kind: example
+      says: >-
+        An aggregator writes a batch that holds 40 visits to /sourdough, and dies
+        before it notes how far it had read. The one that replaces it reads the
+        same 40 and writes them again. The dashboard says 80.
+    idea: >-
+      Save the counts and the place in the log together. Each batch says which records it
+      covers, from 1,200 up to 1,700. The store adds the batch and moves that
+      partition's saved place to 1,700 in one step: both happen, or neither
+      does. A new aggregator asks the store where to start. The step also checks that the
+      saved place is still 1,200. So an old aggregator that was only stuck, and
+      wakes up with the same batch, is refused.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Note the place first, then write the counts'
+        verdict: breaks
+        why: 'a crash in between loses the 40'
+      - try: 'Write the counts first, then note the place'
+        verdict: breaks
+        why: 'a crash in between counts the 40 twice'
+      - try: 'Save both in one step, in the store'
+        verdict: 'our pick'
+    cost: >-
+      The store has to save two things in one step. Some do. With others, each batch goes in as a part of its own, and a small table in an
+      ordinary database lists the finished ones and holds the saved place. Reads skip an unlisted part, and it isn't merged. All of one partition goes to the same machine of the store. A crash also makes the counts late,
+      while the new aggregator reads again.
+    leaves_open: Right, but late. How late may it get, and does Mira know?
+    numbers: []
+    term: checkpoint
+    pictures: [crash-twice, crash-once, stuck-batch, map:same-batch]
+    ask: An aggregator wrote its counts, then died before noting its place in the log. What does the next one do?
+    wrong:
+      - says: 'Note the place first, then write the counts'
+        breaks: 'a crash between the two loses the batch'
+      - says: 'Give every visit an id and check each one'
+        works_at_a_cost: 'it remembers an id for every visit of the day, to fix a problem that comes one batch at a time'
+    exit: An old aggregator wakes up and sends its batch again. What stops it counting twice?
+
+  - id: as-of
+    title: Say how old the numbers are
+    reason:
+      kind: example
+      says: >-
+        Counting falls ten minutes behind. Mira sends a second newsletter at 10:16. At 10:25
+        her dashboard hasn't moved, and it looks as if nobody came.
+    idea: >-
+      Show the time the counts reach. Each batch also saves the time up to which its
+      partition has been read, even when it holds no visits, and the dashboard prints
+      "as of 10:15". When counting falls behind, that time stops moving. Mira sees old numbers
+      marked as old, not a newsletter that failed. We watch the same gap, the consumer
+      lag, and are called when it passes {{lag_alert_s}}.
+    moves: [example-failing, deciding-number]
+    options:
+      - try: 'Show the numbers, and say nothing'
+        verdict: breaks
+        why: 'late counts look the same as no visitors'
+      - try: 'Show an error when counting is behind'
+        verdict: 'works at a cost'
+        why: 'Mira loses numbers that are right, only old'
+      - try: 'Show the numbers with the time they reach'
+        verdict: 'our pick'
+    why_enough: >-
+      Add up every wait at its slowest. The dashboard asks again every {{refresh_s}}.
+      Sending, the batch, the write and that wait come to {{normal_age}}. With a crash in the
+      middle it's {{crash_age}}. Both are inside the promise of {{promise_s}}.
+    cost: >-
+      The numbers are never live to the second. And when counting stops, the
+      dashboard is honest but old.
+    leaves_open: Visits are done. One number on the dashboard is still missing, how many different people came.
+    numbers: [promise_s, refresh_s, normal_age, crash_age, lag_alert_s]
+    term: consumer-lag
+    pictures: [stopped-clock, wait-sum, map:as-of]
+    ask: Counting falls ten minutes behind. What does Mira see, and what should she see?
+    wrong:
+      - says: 'Show an error until we catch up'
+        works_at_a_cost: 'the old numbers are right, and she loses them'
+      - says: 'Push every visit straight to her dashboard'
+        works_at_a_cost: 'a second count to keep right, and it disagrees with the first after a crash'
+    exit: What does Mira see while counting is ten minutes behind?
+
+  - id: daily-token
+    title: Tell visitors apart for one day
+    reason:
+      kind: example
+      says: 'Leo opened two pages. That''s two visits and one visitor. But we dropped everything that could tell us both were Leo.'
+    idea: >-
+      The collector sees Leo's IP address and browser while it answers him. It
+      runs them through a hash, a function that turns any text into a fixed
+      code, and mixes in the site and a salt: a long random secret, new every
+      day. Leo gets the same code, his token, on both pages. Only the token goes
+      on. Each total and each combination now keeps the set of tokens it has seen, next to its count. The size of that set is its number of visitors. When the day is over the salt is deleted, and then nobody can work back from
+      the token, not even us. Tomorrow's salt gives Leo a new token, and so does
+      any other site. All collectors need the same salt, so a small salt keeper hands it
+      out. It holds it in memory on three machines, and never writes it to disk.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Put an id in the browser, in a cookie'
+        verdict: breaks
+        why: 'the same id comes back for months, which follows Leo from day to day'
+      - try: 'Hash the IP address, with no secret'
+        verdict: breaks
+        why: 'there are only {{ipv4_addresses}} of the older kind. One machine hashes them all in {{try_all}} and looks up Leo''s'
+      - try: 'Hash with a salt that is new each day and then deleted'
+        verdict: 'our pick'
+    cost: >-
+      It's an estimate. Two people in one office with the same browser count as
+      one. Leo on his phone and his laptop counts as two. And until the salt is
+      deleted, someone holding both the salt and the tokens could check a guess, which is why the two
+      are never kept together.
+    leaves_open: Those sets are long, and together they show each visitor's whole day.
+    numbers: [ipv4_addresses, try_all]
+    term: salt
+    pictures: [one-leo, map:daily-token]
+    ask: Leo opens two pages today and comes back tomorrow. How do we count him once today, and know nothing about him tomorrow?
+    wrong:
+      - says: 'Hash his IP address'
+        breaks: 'someone can hash every address there is in {{try_all}} and find his'
+      - says: 'Keep an id in his browser'
+        breaks: 'it follows him from day to day, which we were told not to do'
+      - says: 'Change the salt every day, and keep the old ones safe'
+        breaks: 'whoever gets the old salts can trace every old token'
+    exit: Why is the salt deleted, and not just changed?
+
+  - id: visitor-sketch
+    title: Count a filter's visitors
+    reason:
+      kind: example
+      says: >-
+        Mira filters by Portugal and spring. Two rows match, one for /sourdough and one for /rye, and each
+        has 1 visitor. But both are Leo. So a filter must join the rows' sets, and the
+        set for the busiest site's whole day is {{token_list_bytes}}.
+    idea: >-
+      Keep a HyperLogLog in place of each set: a small grid of cells that
+      estimates how many different tokens it has seen. A token picks one cell, and
+      offers it a number that is rarely large. The cell keeps the largest number
+      offered. Many different tokens push the cells up. The same token again changes nothing. To join two
+      rows, take the larger number in each cell, which gives the grid we'd have had if
+      every visitor had gone into one. So each row, total or combination, gets a
+      grid next to its count, and a filter joins the grids of the rows that match. A row with few visitors
+      keeps only the cells it has touched, as a short list. Then the tokens
+      go: they're only on the log, which keeps {{log_days}}.
+    moves: [one-hard-idea, tiny-example]
+    options:
+      - try: 'Add the visitors of the rows that match'
+        verdict: breaks
+        why: 'Leo is counted once per page he read'
+      - try: 'Keep the sets of tokens, and join them'
+        verdict: 'works at a cost'
+        why: 'exact, but {{token_list_bytes}} for the busiest site''s day alone, and a trail of what each visitor read'
+      - try: 'A HyperLogLog next to each count'
+        verdict: 'our pick'
+    worked: >-
+      Four cells, numbered 0 to 3. Leo's token picks cell 1 and offers 3. So both matching rows read 0, 3, 0, 0, and
+      the larger of each is 0, 3, 0, 0: one visitor. Take the campaign off the filter, and Kim's row for /rye matches too. Kim's token picks
+      cell 0 and offers 2. The three joined read 2, 3, 0, 0: two visitors, Leo and Kim. Four cells are too few to
+      estimate from. A real grid has {{sketch_cells}}.
+    why_enough: >-
+      A full grid is {{sketch_bytes}}. One for each of the busiest site's combinations would take {{full_grids_day}} a day. But a visit
+      touches one cell of its combination, so the short lists take at most {{lists_day}}.
+    cost: >-
+      The count is an estimate, within {{sketch_error}} about two times in three. A filter's visitors come later than its visits: joining a
+      month of the busiest site's grids takes up to {{grid_filter_s}}, so the dashboard shows the visits first. For
+      {{log_days}}, the log still shows what one unnamed token read. Grids
+      of different days must not be joined: Leo has a new token each day. So a month shows daily visitors
+      added up, and the dashboard says so. How many different people came in a month we can't tell, and that's the promise we made.
+    leaves_open: Nothing. This is the final design.
+    numbers: [token_list_bytes, sketch_cells, sketch_error, sketch_bytes, full_grids_day, lists_day, grid_filter_s, log_days]
+    term: hyperloglog
+    pictures: [visitor-cells, grid-size, map:visitor-sketch]
+    ask: Mira filters by Portugal and spring. Two rows match, with 1 visitor each. How many people came, and what must each row keep to know?
+    wrong:
+      - says: 'Add them: 2'
+        breaks: 'both are Leo, so 1 came'
+      - says: 'Keep each row''s set of tokens'
+        works_at_a_cost: 'it''s exact, but {{token_list_bytes}} for the busiest site''s day alone, and it shows what each visitor read'
+      - says: 'Join the days too, for a month''s visitors'
+        breaks: 'Leo has a new token each day, so he is still counted once a day'
+    exit: Why can two rows' grids of one day be joined, and two days' can't?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-visit
+      title: One visit, end to end
+      lines:
+        - Leo opens /sourdough, and the script sends a beacon to a collector.
+        - The collector turns his address into a country and a token, and trims the rest.
+        - It stamps the visit with its own clock and the site's day, and puts it on Crumb's partition of the log.
+        - Crumb's aggregator adds it to the open batch, to each row's count and grid.
+        - After {{batch_s}}, the store adds the batch and moves the saved place, in one step.
+    - id: flow-dashboard
+      title: Mira opens her dashboard, then filters
+      lines:
+        - Her browser asks the dashboard server for Crumb's last 30 days.
+        - The server reads the small totals for those days, and the time the counts reach.
+        - It shows every panel, with the time the numbers are from.
+        - She picks Portugal and spring, and the server asks for the matching combinations.
+        - The store adds their counts, and the visits appear.
+        - It joins their grids one day at a time, and the visitors appear.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: small-groups
+    title: 'When a count of one points at a person'
+    covers: >-
+      One visitor from Malta read /team/leo: a count of one can still tell an owner
+      who it was. Results under a small size are shown as "fewer than 5", small numbers are rounded, names in
+      paths (beyond the emails and long ids hidden by default) are masked by a rule the owner sets, a campaign is kept only when it's short and plain, and what the grids of a tiny page still give away
+    pictures: [small-group]
+  - id: whose-day
+    title: 'Whose midnight ends a day'
+    covers: >-
+      Each site has its own time zone, so its day, its rows and its salt end at its own midnight.
+      One salt for each time zone, deleted there and then. What a lost salt costs, and an owner who changes the zone
+    pictures: [salt-days]
+  - id: fake-visits
+    title: 'Bots, fake visits and made-up pages'
+    covers: >-
+      The site's id is public, so anyone can send beacons. Dropping known bots, a limit per
+      address kept only in memory, and a cap on a site's different pages in a day, with the rest counted as "other"
+  - id: big-site
+    title: 'A site too big for one aggregator'
+    covers: >-
+      The busiest site at ten times its usual peak against what one aggregator takes: it fits, but can't catch up after a crash.
+      So split one site by page before that, since counts add and grids join, and what happens to the "as of" time
+    pictures: [big-site]
+  - id: store-lost
+    title: 'Losing a store machine, or a wrong count'
+    covers: >-
+      A replica that is a batch behind also has the older saved place, so reading the log again
+      fills the gap. Fixing a counting bug by counting only the skipped visits again from the log, when a whole day can be swapped, and why nothing older than the log can be fixed
+    pictures: [replica-behind]
+  - id: grid-inside
+    title: 'Inside a HyperLogLog'
+    covers: 'why a rare number means many visitors, why there are thousands of cells, and where the error comes from'
+  - id: stays
+    title: 'Bounce rate and time on a page'
+    covers: 'grouping one token''s visits into a stay in the aggregator''s memory, ending it after 30 quiet minutes, saving only the totals, what a restart or midnight does to an open stay, where its tokens are kept, and a site split over partitions'
+    pictures: [one-stay]
+
+pictures:
+  - id: question
+    shows: 'Visits to Crumb on one side, Mira''s dashboard on the other'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-signal, trim, day-rows, panels, filters, batches, log, same-batch, as-of, daily-token, visitor-sketch]
+    note: >-
+      One store the whole way: the visits table becomes day counts at day-rows, and a column store at
+      filters. The site settings (time zone) come at day-rows. At batches the server becomes the collectors, and the
+      dashboard server splits off. The log and the aggregators come at log, a lag alarm at as-of, the salt keeper at daily-token.
+  - id: visit-row
+    shows: 'The visits table with Crumb''s five visits, as the browsers sent them'
+    kind: 'table'
+    look: clean
+    where: one-signal
+    note: 'Columns are the page, the rest of its address, the IP address and the browser: everything trim then drops or cuts down.'
+  - id: trimmed
+    shows: 'Leo''s request, field by field: what comes in and what is written'
+    kind: 'hand-made drawing, two columns with arrows and crossed-out fields'
+    look: sketch
+    where: trim
+  - id: month-work
+    shows: 'Rows read for the busiest site''s month: every visit, then a row per page per day'
+    kind: 'bar chart to scale'
+    look: clean
+    where: day-rows
+  - id: five-visits
+    shows: 'Crumb''s five visits split by country, by campaign, then by both'
+    kind: 'hand-made drawing, two stages: two strips of totals, then a two by two grid'
+    look: sketch
+    where: [question, panels, filters]
+    stages: [visits, totals, combinations]
+  - id: many-to-one
+    shows: 'Half a minute of visits on one collector becomes one batch'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: batches
+  - id: store-stops
+    shows: 'The store stops, and visits wait on the log until it is back'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: log
+  - id: crash-twice
+    shows: 'An aggregator dies between its counts and its place in the log'
+    kind: 'sequence'
+    look: sketch
+    where: same-batch
+  - id: crash-once
+    shows: 'The same crash, with the counts and the place saved in one step'
+    kind: 'sequence'
+    look: sketch
+    where: same-batch
+  - id: stuck-batch
+    shows: 'An aggregator that was only stuck wakes up, and its batch is refused'
+    kind: 'sequence'
+    look: sketch
+    where: same-batch
+  - id: stopped-clock
+    shows: 'Mira''s dashboard while counting is behind, without and with a time'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: as-of
+  - id: wait-sum
+    shows: 'Each wait from Leo''s visit to Mira''s screen, with and without a crash'
+    kind: 'bands on a time axis, with the promise marked'
+    look: clean
+    where: as-of
+  - id: one-leo
+    shows: 'Leo''s token on two pages, on another site, and the next day'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: daily-token
+  - id: visitor-cells
+    shows: 'The cells of the rows that match Portugal and spring, and of Portugal alone, joined'
+    kind: 'grids, step-through'
+    look: sketch
+    where: visitor-sketch
+  - id: grid-size
+    shows: 'A full grid for each of a day''s combinations, against short lists'
+    kind: 'bar chart to scale'
+    look: clean
+    where: visitor-sketch
+  - id: flow-visit
+    shows: 'One visit, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-dashboard
+    shows: 'Mira opens her dashboard, then filters'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: small-group
+    shows: 'A filter that ends at one visitor, and what the dashboard shows'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: salt-days
+    shows: 'One date in three time zones, and when each salt is deleted'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: big-site
+    shows: 'The busiest site at ten times its peak against one aggregator''s limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: replica-behind
+    shows: 'A replica one batch behind takes over, and the log fills the gap'
+    kind: 'step-through'
+    look: sketch
+    where: 'go deeper'
+  - id: one-stay
+    shows: 'Leo''s two visits, and when his stay ends'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
