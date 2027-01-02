@@ -20,7 +20,7 @@ When a new value arrives, it serves some part of a group, and the earlier values
 
 ## Traps
 
-- **Reading the row being filled.** The same copies are handed out twice. Ask: "Who already took those 6s?" Let them run `example-3`.
+- **Reading the row being filled.** The same copies are handed out twice. Ask: "Who already took those 4s?" Let them run `example-3`.
 - **Adding only one customer for each value.** A value can serve two together. Ask who shares the 6s in `example-4`, then let them run `greedy-trap`.
 - **Not putting copies back when backing up.** Ask what the counts should be after the red box. Let them run `example-4`.
 - **Taking the tightest value for the biggest order.** It can use up the value that two other customers needed together. Let them run `greedy-trap`.

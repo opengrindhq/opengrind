@@ -32,7 +32,7 @@ In code, a group is a number with one bit for each customer, called a bitmask. C
 
 In any way of serving a group, the newest value serves some part of it, perhaps nobody. We try every part, so we can't miss it. The rest is served by earlier values alone, which is what its box says.
 
-The rest must come from the row without this value. Reading the row being filled hands out the same copies twice. On the third example that mistake returns `true`, because the two 6s serve two customers who want 2 each. The picture below shows that example done right.
+The rest must come from the row without this value. Reading the row being filled hands out the same copies twice. On the third example that mistake returns `true`: the same three 4s are handed to all three customers, one after another. The picture below shows that example done right.
 
 <figure data-figure="short"></figure>
 
