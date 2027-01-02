@@ -8,7 +8,7 @@ function sizeGapAfterEdges(n, edges) {
         }
         return x;
     };
-    let even = 0, odd = 0;
+    let even = 0, odd = 0, gap = 0;
     const result = [];
     for (const [u, v] of edges) {
         let a = rootOf(u), b = rootOf(v);
@@ -25,7 +25,7 @@ function sizeGapAfterEdges(n, edges) {
             size[a] = merged;
             if (merged % 2 === 0) even++; else odd++;
         }
-        const gap = Math.abs(even - odd);
+        gap = Math.abs(even - odd);
         result.push(gap);
     }
     return result;

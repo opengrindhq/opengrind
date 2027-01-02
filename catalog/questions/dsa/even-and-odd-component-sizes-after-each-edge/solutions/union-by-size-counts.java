@@ -6,7 +6,7 @@ class Solution {
             parent[i] = i;
             size[i] = 1;
         }
-        int even = 0, odd = 0;
+        int even = 0, odd = 0, gap = 0;
         int[] result = new int[edges.length];
         for (int i = 0; i < edges.length; i++) {
             int a = rootOf(parent, edges[i][0]);
@@ -25,7 +25,7 @@ class Solution {
                 size[a] = merged;
                 if (merged % 2 == 0) even++; else odd++;
             }
-            int gap = Math.abs(even - odd);
+            gap = Math.abs(even - odd);
             result[i] = gap;
         }
         return result;

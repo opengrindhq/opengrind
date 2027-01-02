@@ -8,6 +8,7 @@ def size_gap_after_edges(n: int, edges: list[list[int]]) -> list[int]:
         return x
     even = 0
     odd = 0
+    gap = 0
     result = []
     for u, v in edges:
         a, b = root_of(u), root_of(v)
