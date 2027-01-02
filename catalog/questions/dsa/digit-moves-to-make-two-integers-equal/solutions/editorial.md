@@ -6,7 +6,7 @@ Think of every value as a point, with a line to each value one move away. Leave 
 
 Listing every route would work, but there are far too many. Instead, keep one number for each value: the least total found so far to reach it.
 
-Start from `n` and take values from a queue, in the order they joined. Each one offers its neighbours a total: its own total plus the neighbour's value. If that is lower than what the neighbour has, we correct the neighbour and put it in the queue.
+Start from `n` and take values from a queue, in the order they joined. Each one offers its neighbours a total: its own total plus the neighbour's value. If that is lower than what the neighbour has, we correct the neighbour and put it in the queue. The target is never queued.
 
 The picture below turns 24 into 15. Watch the total of 15 change.
 
