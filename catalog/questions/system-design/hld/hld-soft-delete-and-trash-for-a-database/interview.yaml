@@ -1,0 +1,239 @@
+# The interviewer's notes for Trash and Restore, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a trash for a work app. Thousands of teams keep their projects and tasks in one shared
+  database. When someone deletes an item, they can find it in the trash and restore it for a while. After
+  that it goes for good. How would you build it?
+clarifications:
+- ask: What can people delete?
+  answer: Tasks, and projects with all their tasks. Comments and files belong to a task and go with it.
+  shows: question
+- ask: How long does an item stay in the trash?
+  answer: '{{window}}, the same for every team. Then it goes for real.'
+- ask: Who can see an item in the trash and restore it?
+  answer: The person who deleted it, and the team's admins. Never anyone in another team.
+- ask: Must names be unique?
+  answer: Project names are, within a team. Someone may reuse a deleted project's name right away.
+- ask: How exact is the end of the window?
+  answer: Restoring stops when it ends. The row may take up to a day more to leave the database.
+- ask: How big can one delete be?
+  answer: Most take a few rows. A few projects hold hundreds of thousands of tasks.
+- ask: How much data is there, and how busy is it?
+  answer: About {{live_rows}}, with {{reads_per_s}} and {{trashed_per_s}} trashed.
+- ask: Is there search?
+  answer: Yes. It runs on its own index, a copy of the tasks that is a little behind.
+- ask: How strict is "never show a trashed item"?
+  answer: Strict. Not in a list, a search or an export, not even for a second.
+- ask: How long are backups kept?
+  answer: '{{backup_days}}.'
+- ask: Do we need undo for edits?
+  answer: No. Only deletes.
+path:
+- phase: Scope
+  minutes: 5
+  steps: []
+- phase: One task in the trash, and queries that forget
+  minutes: 6
+  steps:
+  - one-mark
+  - forgotten-filter
+- phase: Whole projects, small and very large
+  minutes: 12
+  steps:
+  - whole-project
+  - big-project
+- phase: Fast lists, reused names and a clash
+  minutes: 10
+  steps:
+  - long-list
+  - same-name
+  - restore-clash
+- phase: The end of the window
+  minutes: 7
+  steps:
+  - purge
+  - last-second
+- phase: Search and files
+  minutes: 5
+  steps:
+  - search
+  - files
+probes:
+- step: one-mark
+  first: Someone deletes a task and wants it back an hour later. What did the delete do?
+  push:
+  - What does a restore change?
+  - What does this cost every other query?
+  good: Marks the row and leaves it in place, so a restore clears the mark and every link still works. Says that
+    every list must now skip marked rows. Moving rows to a trash table is also fine if they say what each move costs.
+- step: forgotten-filter
+  first: A new report forgets to skip deleted tasks. What happens in your design?
+  push:
+  - How would you stop that without trusting every developer?
+  - Then who is allowed to delete?
+  good: Lets the database do the filtering. The app reads only live rows and has no rights on the table, and one
+    small service marks, restores and lists the trash, checking the team and the person each time.
+- step: whole-project
+  first: I delete one task on Monday and its whole project on Wednesday. On Friday I restore the project. What
+    do I get back?
+  push:
+  - How does your data tell those two deletes apart?
+  - Two of us delete the project at the same moment. What ends up in the trash?
+  - What if I restore only the task, while the project is still deleted?
+  good: Brings back the project and the tasks that went with it, and leaves Monday's task in the trash. Keeps a record
+    for each delete, with its number on the rows it took. Asks for the project to be restored first. With two deletes at once,
+    the second finds the project marked, undoes its transaction and leaves no record.
+- step: big-project
+  first: A project has {{import_tasks}}. I click Delete. What do I see, and what runs?
+  push:
+  - The database marks about {{mark_rate}}, and the app gives up after {{request_timeout}}. Does that change anything?
+  - What does a teammate see halfway through?
+  - I change my mind halfway through. What happens?
+  good: The full delete takes {{one_go}}, so it can't be one request. One mark on the project hides everything at once,
+    and a worker marks the tasks in batches of {{batch_rows}}. A restore clears the tasks first and the project last.
+    A saved state per delete lets another worker carry on, and lets a restore stop the marking.
+- step: long-list
+  first: Just after that delete, the team's home page shows its newest {{page_size}}. How does the database find them?
+  push:
+  - The deleted tasks are the newest ones. What does it read first?
+  - Why isn't the average size of the trash a comfort here?
+  good: Sees that an index with every row steps over the whole deleted project, about {{walk_time}} a page at {{walk_rate}}.
+    Keeps deleted rows out of the index, or puts the mark ahead of the date. Says the index needs a mark on each task.
+- step: same-name
+  first: I delete a project called Website and create a new one called Website. Does it work?
+  push:
+  - Two people create it at the same moment. What stops the second?
+  good: Keeps names unique among live projects only, in the database and not by a check in the app. Knows that two
+    empty values usually don't count as equal, so name plus delete time doesn't work.
+- step: restore-clash
+  first: Now I restore the old Website. What do I see?
+  push:
+  - The name was free when you looked, and taken when you restored. What then?
+  good: Tries the restore and lets the database refuse, which leaves the old one safe in the trash. Offers a new name,
+    and sets the name and clears the marks in one transaction. Never replaces live work.
+- step: purge
+  first: Walk me through the day an item's time runs out.
+  push:
+  - The huge project comes due with a thousand small items. Who waits?
+  - What if the job stops for a few hours?
+  good: Deletes in small batches all day, rows inside first and the record of the delete last. Due items take turns, and
+    the next turn goes to the one whose last batch was longest ago. The trash page hides an item at its exact end, rows may leave up to {{purge_within}} later, and an alarm watches the oldest.
+- step: last-second
+  first: I click Restore one second before the end. The cleanup starts one second after. What do I get?
+  push:
+  - Both of them look at the record at the same moment. What do they see?
+  - The cleanup worker dies halfway. Who finishes?
+  good: Both claim the delete's record with a single update that checks its state and the database's clock. The loser
+    changes nothing and stops. A worker also picks up records already being purged, and locks the record for each batch.
+- step: search
+  first: I delete a task, then search for its name right away. What comes back?
+  push:
+  - How does the search copy learn about the delete?
+  - That process has been down for an hour. What does a search show?
+  good: Takes ids from search and loads the rows from live data, so a deleted one never shows. The copy follows the
+    database's own log of changes. Accepts short pages, and restored tasks that are missing for a while. The log is kept for the
+    copy for up to {{log_wait}}, and after that the copy is built again from live rows.
+- step: files
+  first: The task had a picture attached. When does that go, and in what order?
+  push:
+  - The job crashes between the two deletes. What's left?
+  - When can you tell the customer that every copy is gone?
+  good: Deletes the file first and the row last, because the row says where the file is. Repeating it is harmless.
+    Adds the window, the purge's {{purge_within}} and the backups' {{backup_days}}, which makes {{gone_after}}.
+    The database's log and old file versions are kept no longer than the backups.
+- step: late-task
+  first: Someone adds a task to a project at the very moment it's deleted. Where does the task end up?
+  good: The new task may have no mark, but the project's mark hides it. It comes back with the project, and the purge finds
+    tasks by their project, so it goes too.
+- step: replicas
+  first: You add copies of the database to share the reads. Does anything you promised break?
+  good: A copy is a little behind, so the whole team can still see the item there. The delete waits until every copy
+    has applied the change. A copy that is {{copy_wait}} behind, or cut off, refuses reads by itself. Deletes are rare, so waiting is affordable.
+- step: backup-restore
+  first: The database is lost, and you load a backup from ten days ago. What's in the trash now?
+  push:
+  - Someone restored a project last week. What happens to it now?
+  good: Purged rows are back with their records, and later deletes are undone. Worst, an item restored since then is back in
+    the trash, perhaps past its end, so a running purge would remove live work. Keeps the purge stopped until the log of
+    changes is replayed. If the log is lost, gives every record not yet being purged a full new window. Permanent deletes
+    that people asked for are kept in a small list elsewhere and applied first.
+wrong_roads:
+- says: Ask every developer to add the filter to each query
+  exposes: One forgotten filter shows a deleted task to a client.
+  shows: export-leak@table
+- says: Restore every deleted task in the project
+  exposes: A task deleted on its own two days earlier comes back too.
+  shows: two-deletes@wednesday
+- says: Mark the tasks in batches, and the project last
+  exposes: For a while, lists show half the project.
+- says: Make the name and the delete time unique together
+  exposes: Empty values don't count as equal in most databases, so two live projects can share a name.
+- says: Check the state, then start the restore
+  exposes: The restore and the cleanup can both check before either one writes.
+  shows: holes@both-run
+- says: Delete the row, then the file
+  exposes: A crash in between leaves a file that nothing points to.
+  shows: file-first@row-first
+levels:
+  mid: Marks rows instead of removing them, and skips them in lists. Deletes a project with its tasks, and runs a
+    job that removes old items. Finds the clash over names once asked, and keeps names unique among live projects.
+  senior: Stops queries from forgetting without being asked. Keeps a record for each delete, so a restore brings back
+    exactly what went. Handles the huge project with one mark first and batches after, and keeps deleted rows out of
+    the indexes. Settles a restore against the purge with one claim.
+  staff: Covers every copy outside the tables, which means search, files, read copies and backups, and says when the
+    last one is gone. Shows that each worker can die at any point and be picked up. Names what to watch, and adds the
+    trash to a running app in a safe order.
+rubric:
+- dimension: requirements
+  strong: Asks what goes with a project, how long items stay, who may restore, whether names can be reused, and how big
+    a delete gets.
+  weak: Assumes one kind of row, and never asks about projects, names or the end of the window.
+  level:
+    mid: Asks how long items stay and who can restore them.
+    senior: Asks what a project takes with it, and whether its name can be reused.
+    staff: Also asks how exact the end is, and where else copies of the data live.
+- dimension: estimation
+  strong: Works out the few sums that decide something. The time to mark the huge project, the rows a list steps over,
+    and how long until the last copy is gone.
+  weak: Sizes the storage of the whole database, and decides nothing with it.
+  level:
+    mid: Sees that deletes are far rarer than reads, and puts the work on the delete.
+    senior: Works out that one huge delete can't finish in one request.
+    staff: Adds up the window, the purge and the backups before promising anything.
+- dimension: architecture
+  strong: Live rows only for the app, one service and two workers for the trash, a record for each delete, and indexes over
+    live rows.
+  weak: A flag on each table, and a nightly job that deletes everything at once.
+  level:
+    mid: Reaches a mark, a trash page and a cleanup job.
+    senior: Adds the record for each delete and the worker for huge ones, each tied to a case.
+    staff: Also places search, files and backups, with one owner for each.
+- dimension: deepDive
+  strong: Walks a restore against the purge step by step, and shows which write decides. Says what each crash leaves behind.
+  weak: Says "use a lock" or "use a transaction" without saying what it covers or for how long.
+  level:
+    mid: Sees the clash once shown the two times.
+    senior: Finds one update that settles it, and says what the loser does.
+    staff: Covers a worker that dies or hangs, a task added during the delete, and a failover.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a lookup on each read, slower lists for a while, a late purge, and short search pages.
+  weak: Presents the mark as free.
+  level:
+    mid: Says that every query must now skip marked rows.
+    senior: Compares marking with moving rows, and says when moving wins.
+    staff: Names a cost for every choice unasked, and who notices it.
+- dimension: communication
+  strong: Follows one item through its life, and uses a small example to show what goes wrong.
+  weak: Lists parts without saying which problem each one solves.
+  level:
+    mid: Explains the mark and the cleanup clearly.
+    senior: Uses a small case to show why a restore needs more than a flag.
+    staff: Keeps time, and steers to the cases that lose data.
+notes: 'Let the candidate find the faults. Give the case (Monday''s task and Wednesday''s project, the huge project, the last
+  second) and wait. Don''t name a fix, and don''t say which part would hold it. Two roads are both fine: marking rows, and moving
+  them to a trash table. If they move rows, ask how comments and files follow, how a changed column reaches the other table,
+  and what a huge project costs each way. Row rules in the database are as good as what we chose for hiding rows, if the
+  app can''t turn them off. Partitions by day are a good answer for the purge, if they say what a restore costs. A nightly
+  delete isn''t wrong at {{trashed_per_day}} a day; ask what a failure near the end does. Reading the state and then acting fails
+  however fast it is, so don''t accept a shorter gap. "Never show" is strict, so a second of delay in search doesn''t pass. Judge by
+  what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that
+  the end of the window gets asked.'

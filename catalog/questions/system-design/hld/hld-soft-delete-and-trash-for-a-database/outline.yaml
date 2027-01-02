@@ -1,0 +1,749 @@
+# Trash and restore: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+outline: 1
+question: hld-soft-delete-and-trash-for-a-database
+
+hard: >-
+  Hiding a row takes one column. Everything around that row is the hard part. One
+  forgotten filter shows it again. Its name still blocks a new one. Its project,
+  tasks, files and search entry must go and come back together, without bringing
+  back things deleted earlier. And on the last day, a restore and the final
+  removal can reach the same item at once.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, grow-by-pressure]
+  why: >-
+    A deleted item has a life: live, in the trash, then back or gone. So we follow
+    what one team throws away in one week, and stop wherever it gets stuck. First a
+    single task, which needs one column. Then a project with that task already in
+    the trash, which shows why each delete needs a record of its own. Then a
+    mistaken import, so big that the delete and the lists both struggle. Then the
+    same items reach the end of their window. Each stop is something a person sees
+    go wrong on the screen, so a newcomer needs no database background to feel it,
+    and each part is there because one of these items needed it. Few numbers are
+    needed: most of the faults here are about being right, and only the import is
+    about size.
+
+example:
+  story: >-
+    Maya and Ben are on a team called Juno. On Monday 1 June, Maya trashes one task,
+    Old logo. On Wednesday she trashes its whole project, Website. On Thursday Ben
+    trashes Import, a project he loaded from the wrong file, with {{import_tasks}}
+    in it. On Friday Maya wants Website back, but there is a new Website by then.
+    In July, Old logo's time runs out, and Ben asks for Import in its last second.
+  small: >-
+    Website has four tasks: Home page, Pricing page, Contact form and Old logo. Old
+    logo went to the trash on Monday, on its own. The other three went on Wednesday,
+    with the project. Restoring Website must bring back three tasks, not four.
+  values:
+    team: Juno
+    people: [Maya, Ben]
+    task: Old logo
+    project: Website
+    tasks: [Home page, Pricing page, Contact form, Old logo]
+    big_project: Import
+    file: logo.png
+
+scope:
+  asks:
+    - you: What can people delete?
+      them: Tasks, and projects with all their tasks. Comments and files belong to a task and go with it.
+    - you: How long does an item stay in the trash?
+      them: '{{window}}, the same for every team. After that it goes for real.'
+    - you: Who can see the trash and restore from it?
+      them: The person who deleted the item, and the team's admins. Nobody in another team, ever.
+    - you: Must a name be unique?
+      them: Project names are, within a team. Someone may reuse a deleted project's name right away.
+    - you: How exact is the end of the window?
+      them: Restore stops when the window ends. The row may take up to a day more to leave the database.
+    - you: How big can one delete be?
+      them: Most take a few rows. A few projects hold hundreds of thousands of tasks.
+    - you: Is there search already?
+      them: Yes. It runs on its own search index, a copy of the tasks beside the database.
+  must:
+    - Move a task, or a project with its tasks, to the trash.
+    - Show people their trash, and restore an item exactly as it was.
+    - Remove an item for good once its window ends, with its files.
+    - Never show a trashed item in a list, a search or an export.
+  well:
+    - 'About {{live_rows}} and {{reads_per_s}}, shared by thousands of teams.'
+    - Lists open as fast as they would with an empty trash.
+    - A delete answers at once, however big the project.
+  not_now:
+    - Undoing an edit. Keeping old versions of a task is a different design.
+    - A window each team chooses, and legal holds. Both come back in Go deeper.
+
+numbers_that_matter:
+  - n: reads_per_trashed
+    decides: 'Work done once on a delete is cheap. The same work on every read is not.'
+  - n: trash_rows
+    decides: 'The trash is a small part of the table on average, so the average list isn''t what slows down.'
+  - n: import_tasks
+    decides: 'One delete can be far too big for one click, and can bury one team''s lists.'
+
+steps:
+  - id: one-mark
+    title: Put a task in the trash and bring it back
+    reason:
+      kind: requirement
+      says: 'Maya deletes Old logo on Monday. With a plain DELETE, the row is gone, and she has nothing to restore.'
+    idea: >-
+      Don't delete the row. Mark it. Each task gets a deleted_at column, empty while
+      the task is live. Trashing Old logo writes the time there, and who did it. A
+      normal list asks for rows where deleted_at is empty. The trash page asks for
+      the rest. Restoring empties the column again, and the task is exactly as it
+      was, with the same id, comments and links.
+    moves: [simplest-design, real-sql, options-with-verdicts]
+    options:
+      - try: 'Delete the row, and get it back from a backup'
+        verdict: breaks
+        why: 'a backup holds every team at one moment, so getting one row back means loading the whole database somewhere, and the owner can''t do it'
+      - try: 'Move the row to a trash table'
+        verdict: 'works at a cost'
+        why: 'every table needs a twin that changes with it, and a restore must put rows back in the right order'
+      - try: 'Mark the row and leave it where it is'
+        verdict: 'our pick'
+    cost: Every query that lists tasks must now remember to skip the marked ones.
+    leaves_open: What happens the first time a query forgets?
+    numbers: []
+    term: soft-delete
+    pictures: [map:one-mark, one-row]
+    ask: Maya deletes a task and may want it back. What's the least we can do instead of removing the row?
+    wrong:
+      - says: 'Delete it, and restore it from last night''s backup'
+        breaks: 'the backup is the whole shared database, hours old, for one task'
+      - says: 'Move the row to a trash table'
+        works_at_a_cost: 'every table needs a twin that changes with it, and restoring means inserting the rows again'
+    exit: What does a restore have to change, when the row never left?
+
+  - id: forgotten-filter
+    title: Hide trashed tasks when a query forgets
+    reason:
+      kind: example
+      says: 'Someone writes a weekly export and forgets the filter. Old logo turns up in a file Juno sends to its client.'
+    idea: >-
+      Take the choice away. In the database, make a view called live_tasks: a saved
+      query, read like a table, that holds only unmarked rows. The app's database
+      login may read, insert and update through the view, never delete, and it has no
+      rights on the table under it. The view also refuses a write that would set a
+      mark. A query that forgets can't see Old logo, and a query that names the table
+      fails the first time it runs. One small trash service has a login that can touch
+      the table. It alone trashes, lists the trash and restores. It checks the team
+      and the person on every call.
+    moves: [wrong-answer-failing, real-sql, options-with-verdicts]
+    options:
+      - try: 'Add the filter in the app''s data library'
+        verdict: 'works at a cost'
+        why: 'handwritten SQL, reports and other services go around it'
+      - try: 'A row rule in the database, checked for each login'
+        verdict: 'works at a cost'
+        why: 'as safe as a view, but the rule is out of sight, and the table''s owner skips it unless told not to'
+      - try: 'A view of live rows, and no rights on the table'
+        verdict: 'our pick'
+    cost: >-
+      A second login to look after. If the trash service is down, nobody can delete
+      or restore, and people see an error there. Lists keep working.
+    leaves_open: So far the trash holds single tasks. Projects have tasks inside them.
+    numbers: []
+    term: database-view
+    pictures: [map:forgotten-filter, export-leak]
+    ask: Every query must skip marked rows, and someone will forget. How do we make forgetting harmless?
+    wrong:
+      - says: 'Catch it in code review'
+        breaks: 'it takes one miss, and the first to notice is the client'
+      - says: 'Add the filter in the app''s data library'
+        works_at_a_cost: 'handwritten SQL and report jobs go around it'
+    exit: Why take away the app's rights on the table, when it already has the view?
+
+  - id: whole-project
+    title: Trash a project with its tasks
+    reason:
+      kind: example
+      says: >-
+        On Wednesday Maya trashes Website. If only the project is marked, its tasks
+        still show in My tasks. If we mark them all, a restore of every marked task in
+        Website brings Old logo back too, and she trashed that on Monday.
+    idea: >-
+      Give every delete a record of its own. A trash entry says what was deleted, by
+      whom, when, and when its window ends. Every row that delete marks carries the
+      entry's number. Trashing Website marks the project and its three live tasks with a 2,
+      and writes entry 2, all in one transaction, so all of it happens or none does.
+      The project is marked first, and if no row changes, the transaction is undone. Old logo keeps its 1. Restoring entry 2 clears the marks that say 2. The
+      trash page lists entries, so a project is one line, not one line per task.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Monday: entry 1, one row, Old logo. Wednesday: entry 2, four rows: Website, Home
+      page, Pricing page and Contact form. Old logo is already marked, so entry 2
+      skips it. Restore entry 2: four rows come back, and Old logo is still in the
+      trash under entry 1. What if she restores Old logo while Website is still in the
+      trash? It would land in a project nobody can open, so we ask her to restore
+      Website first. A task's restore locks the project's row while it looks, so
+      nobody can trash the project in between. If two people trash Website at once,
+      the second finds it marked already, rolls back, and writes no entry.
+    options:
+      - try: 'Mark only the project'
+        verdict: breaks
+        why: 'its tasks are rows of their own, and My tasks still lists them'
+      - try: 'Mark the tasks, and restore every marked task in the project'
+        verdict: breaks
+        why: 'Old logo comes back, though Maya trashed it on its own'
+      - try: 'One entry per delete, and its number on each row'
+        verdict: 'our pick'
+    cost: A delete now writes one row for each task in the project. All are saved together, and stay locked until the last is written.
+    leaves_open: Website took four rows. Some projects are far bigger.
+    numbers: []
+    term: cascade
+    pictures: [map:whole-project, 'two-deletes:whole-project']
+    ask: Maya trashed Old logo on Monday and all of Website on Wednesday. When she restores Website, how do we know which tasks come back?
+    wrong:
+      - says: 'All the trashed tasks in Website'
+        breaks: 'Old logo comes back too, and she trashed it on purpose, two days earlier'
+      - says: 'The ones with the same deleted_at as the project'
+        works_at_a_cost: 'it works while every row gets the very same time, but nothing records the delete as one thing to list, restore or remove'
+    exit: Why does each row carry the number of the delete that took it?
+
+  - id: big-project
+    title: Trash a very large project
+    reason:
+      kind: number
+      n: one_go
+      against: request_timeout
+      says: >-
+        Ben trashes Import. Marking {{import_tasks}} in one transaction takes about
+        {{one_go}}. The app gives up after {{request_timeout}}, and the whole delete is
+        undone. He tries again, and it fails again.
+    idea: >-
+      Let the project's own mark be the switch. A task is live only if it has no mark
+      and its project has none, so live_tasks now checks both, with a "not exists"
+      test on the project. (A join would do for reading, but many databases refuse
+      writes through a joined view.) Ben's click marks
+      one row, the project, and writes the entry. Every task in Import disappears in that
+      instant. A trash worker, running behind the app, then marks the tasks,
+      {{batch_rows}} at a time. A restore runs the other way: clear the tasks first,
+      and the project last, so Import comes back whole and never half full.
+    moves: [breaking-number, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Let the click wait longer'
+        verdict: breaks
+        why: 'every task in Import is locked against changes until the end, and a bigger project comes along'
+      - try: 'Mark the tasks in batches, the project last'
+        verdict: breaks
+        why: 'for a while half of Import''s tasks show and half don''t'
+      - try: 'Mark the project at once, and its tasks after'
+        verdict: 'our pick'
+    worked: >-
+      The worker needs no queue. Each entry now has a state that says what is under
+      way: trashing, trashed or restoring. The worker looks for entries that aren't
+      done. Each batch is its own short transaction, which locks the entry, checks its
+      state, and does up to {{batch_rows}}. If the worker dies, that batch is undone,
+      the finished ones stay, and another worker carries on. If Ben restores halfway
+      through, the state becomes restoring, and the marking stops. A
+      delete that fits in one batch, like Website, is still done in the click.
+    cost: >-
+      Each task read also looks up its project, by its id. That's one cheap lookup in
+      a small table. And a big restore takes a little while: the trash page says
+      "Restoring", and the project appears at the end.
+    leaves_open: The project's mark already hides every task. So why does the worker still mark each one?
+    numbers: [import_tasks, one_go, request_timeout, batch_rows]
+    term: background-job
+    pictures: [map:big-project, 'switch:big-project']
+    ask: Marking all of Import takes {{one_go}}, and the app gives up after {{request_timeout}}. How can the delete still look instant and complete?
+    wrong:
+      - says: 'Raise the time limit'
+        breaks: 'Ben stares at a spinner, nobody can change a task in Import until the end, and a bigger project comes along'
+      - says: 'Mark the tasks in batches, and the project at the end'
+        breaks: 'until the end, My tasks shows some of Import and not the rest'
+      - says: 'Mark only the project, and never the tasks'
+        works_at_a_cost: 'nothing wrong is shown, but the next step finds lists that must step over every hidden task'
+    exit: Why is the project marked first on a delete, and cleared last on a restore?
+
+  - id: long-list
+    title: Keep lists fast with a full trash
+    reason:
+      kind: number
+      n: import_tasks
+      against: page_size
+      says: >-
+        Juno's home page shows its newest {{page_size}}. Import's tasks are the newest,
+        and all in the trash. The database steps over {{import_tasks}} to find them,
+        about {{walk_time}} for every page load.
+    idea: >-
+      An index is a sorted list that the database keeps beside the table. Ours has
+      each team's tasks, newest first, trashed ones included. So build it over live
+      rows only. This is a partial index: one with a condition, here "deleted_at is
+      empty". When the worker marks a task, the task leaves the index. The
+      newest {{page_size}} are then the first entries, however full the trash is. This
+      is why the worker marks each task: an index can test its own row, never the
+      project's. And every query gets it for free, as live_tasks always carries the
+      condition.
+    moves: [breaking-number, options-with-verdicts, real-sql]
+    options:
+      - try: 'Filter while walking the full index'
+        verdict: breaks
+        why: 'fine for most teams, but it steps over all of Import for Juno'
+      - try: 'Put the mark in the index, ahead of the date'
+        verdict: 'works at a cost'
+        why: 'just as fast for lists, but the index carries the whole trash too'
+      - try: 'Index the live rows only'
+        verdict: 'our pick'
+    worked: >-
+      On average the trash is only about {{trash_share}} of the table, so a typical list
+      steps over a few rows and nobody notices. The trouble is never the average. It's
+      one team, just after one big delete.
+    cost: >-
+      Trashing a task updates its indexes. That's work on the delete, and there are
+      {{reads_per_trashed}} for each row trashed. The database clears out the old
+      index entries a little later. And
+      until the worker is through Import, Juno's lists are slower. They are never
+      wrong: the project's mark hides those tasks. A big restore slows them too, as its
+      tasks go back into the index before the project shows.
+    leaves_open: Lists skip the trash now. But a name in the trash still gets in the way.
+    numbers: [page_size, import_tasks, walk_time, trash_share, reads_per_trashed]
+    term: partial-index
+    pictures: [map:long-list, 'newest-first:long-list']
+    ask: The newest {{import_tasks}} at Juno are all in the trash. How does the home page find the newest live ones without reading past them?
+    wrong:
+      - says: 'An index on deleted_at'
+        breaks: 'nearly every row is live, so it finds millions of rows, in no useful order'
+      - says: 'Move trashed rows to another table'
+        works_at_a_cost: 'lists stay fast, but every delete and restore has to move its rows'
+      - says: 'Cache the home page'
+        works_at_a_cost: 'each new task empties the cache, and the slow read is back'
+    exit: Why must the worker mark every task, when the project's mark already hides them?
+
+  - id: same-name
+    title: Let a new project take the old name
+    reason:
+      kind: example
+      says: >-
+        On Thursday Maya starts a new project called Website. The app says the name is
+        taken. She looks, and there's no such project: the one holding the name is in
+        the trash.
+    idea: >-
+      Names are kept apart by a unique index: an index that refuses a second equal
+      entry. Ours covers every project, trashed ones too. Give it the same condition
+      as the list's index: live rows only. Trashing Website takes its name out of the
+      index, so a new Website goes in. Two live projects still can't share a name, and
+      the trash may hold several old Websites.
+    moves: [tiny-example, options-with-verdicts, real-sql]
+    options:
+      - try: 'Rename the project as it goes to the trash'
+        verdict: 'works at a cost'
+        why: 'the trash page and the restore must both undo the new name'
+      - try: 'Make the name and deleted_at unique together'
+        verdict: breaks
+        why: 'in most databases two empty values don''t count as equal, so two live Websites get in'
+      - try: 'A unique index over live rows only'
+        verdict: 'our pick'
+    cost: A project in the trash no longer owns its name. Someone else may have it when its owner comes back.
+    leaves_open: Now there are two Websites, one live and one in the trash. What if Maya wants the old one back?
+    numbers: []
+    term: unique-index
+    pictures: ['names:same-name']
+    ask: Maya can't create a project called Website, because one in the trash still has the name. What do we change?
+    wrong:
+      - says: 'Check for a live Website in the app, and drop the unique index'
+        breaks: 'two people can check at the same moment, and both create it'
+      - says: 'Make the name and deleted_at unique together'
+        breaks: 'two empty values don''t count as equal in most databases, so two live Websites get in'
+    exit: What may share a name now, and what still can't?
+
+  - id: restore-clash
+    title: Restore a project whose name was taken
+    reason:
+      kind: example
+      says: 'On Friday Maya restores the old Website. The new Website has the name, and the unique index refuses.'
+    idea: >-
+      Let the index decide, and ask the person. The restore simply tries to clear the
+      project's mark. If the name is free, it's done. If not, the database refuses, the
+      whole step is undone, and the old Website is safe in the trash. Maya then sees
+      why, with a name ready to accept: Website (restored). Her second try sets the
+      name and clears the mark together. We never look first and then restore, as
+      the name could go in between.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Refuse until the new Website is renamed'
+        verdict: 'works at a cost'
+        why: 'the new one may belong to someone else, and the window keeps running'
+      - try: 'Put the old one back, and trash the new one'
+        verdict: breaks
+        why: 'a restore would take away live work'
+      - try: 'Offer the old one a new name'
+        verdict: 'our pick'
+    worked: >-
+      A big project needs one more rule, as its restore ends long after the click. We
+      look at the name at the click, so Ben hears of a clash at once, and save the
+      chosen name on the entry. That look is only a courtesy: the index still decides
+      at the end. If someone took the name meanwhile, the worker uses the same kind of name, Import
+      (restored), with a number if that's taken too, and tells Ben.
+    cost: The project may come back under a new name. Links still work, as they use its id.
+    leaves_open: Things now go into the trash and come back. Nothing leaves it for good.
+    numbers: []
+    term: null
+    pictures: [name-taken]
+    ask: The old Website is in the trash, and a new one is live. Maya clicks Restore on the old one. What should happen?
+    wrong:
+      - says: 'Replace the new one'
+        breaks: 'a restore would take away live work'
+      - says: 'Check that the name is free, then restore'
+        breaks: 'someone can take the name between the check and the restore'
+    exit: Why try the restore and let the index refuse, rather than check the name first?
+
+  - id: purge
+    title: Remove items when their time is up
+    reason:
+      kind: requirement
+      says: >-
+        After {{window}}, an item must go for real. Old logo's time ends on 1 July. About
+        {{trashed_per_day}} enter the trash each day, so as many must leave.
+    idea: >-
+      Only now do we really delete a row: a hard delete. Each entry already says when
+      its window ends. A purge worker looks for entries past that time and deletes
+      their rows, {{batch_rows}} at a time, all day long. Rows inside go first: comments,
+      then tasks, then the project, and the entry last. A project's tasks are found by
+      their project, not only by the entry's number, so none is left behind to block
+      it. Due entries take turns, one batch each, and the oldest last batch goes
+      next, so a huge project doesn't hold up a single task. The
+      trash page hides an entry the moment its window ends, even if its rows leave a
+      little later.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'One big DELETE each night'
+        verdict: 'works at a cost'
+        why: 'one long transaction, and a failure near the end undoes all of it'
+      - try: 'Keep the trash in a partition per day, and drop the oldest'
+        verdict: 'works at a cost'
+        why: 'the drop is nearly free, but each delete and restore must move its rows between partitions'
+      - try: 'Small batches, all day'
+        verdict: 'our pick'
+    cost: >-
+      A row can outlive its window by a few minutes, or longer after an outage. We
+      promise {{purge_within}}, and raise an alarm on the oldest entry still waiting.
+      The freed space is reused by new rows; the table's file doesn't shrink.
+    leaves_open: Someone can click Restore just as the purge worker arrives.
+    numbers: [window, trashed_per_day, batch_rows, purge_within]
+    term: hard-delete
+    pictures: [map:purge, purge-turns]
+    ask: Each day about {{trashed_per_day}} reach the end of their window. How do we remove them without getting in the way of everyone else?
+    wrong:
+      - says: 'One DELETE every night for everything that''s due'
+        works_at_a_cost: 'one long transaction, and a failure near the end undoes all of it'
+      - says: 'Remove an item when someone next opens the trash'
+        breaks: 'a team that never opens its trash keeps everything forever, though we said it would go'
+    exit: Why do the rows go in small batches, and why does the entry go last?
+
+  - id: last-second
+    title: Settle a restore in the last second
+    reason:
+      kind: example
+      says: >-
+        Import's window ends on 4 July at 14:00. Ben clicks Restore a second before. The
+        purge worker starts a second after, while his restore is still running. One
+        clears marks, the other deletes rows, and Import comes back with holes.
+    idea: >-
+      One of them must win the whole entry before either touches a row. The entry
+      already has a state. So each side claims it with a single update. A restore says "set it to restoring, if
+      it's trashing or trashed, and its window hasn't ended". The purge says "set it to
+      purging, if it's trashed and its window has ended". The database
+      runs the two one after the other. The first changes the state. The second finds
+      it changed, updates nothing and stops. So Ben's restore wins here, and the purge
+      worker moves on. Once an entry is purging, there's no way back, and Ben would be
+      told it's too late.
+    moves: [wrong-answer-failing, numbered-flow, real-sql]
+    worked: >-
+      Both updates use the database's clock, so a server with a wrong clock can't let Ben
+      in late or start the purge early. The clock says who may start, and the state keeps
+      the other side out until it's done. A purge worker can die halfway, so it looks for
+      entries already purging as well as those newly due, and carries on. As in step 4,
+      each batch locks its entry first, so two workers never share one. If Maya's restore
+      is refused over a name and the window ends while she picks another, it's too late.
+    cost: Every way in or out of the trash must claim the entry first. A job that skips the claim brings the holes back.
+    leaves_open: The database is now right at every moment. But some of what we know about Old logo isn't in the database.
+    numbers: []
+    term: compare-and-set
+    pictures: ['holes:last-second', entry-states]
+    ask: Ben restores Import in the last second, just as the purge worker starts on it. How do we make sure he gets all of it or none?
+    wrong:
+      - says: 'Read the state first, and go on if it''s still trashed'
+        breaks: 'both can read "trashed" before either writes'
+      - says: 'Have the purge worker wait an extra hour'
+        breaks: 'it makes the clash rare, but a big or stuck restore can still be running when it starts'
+    exit: The restore and the purge both want one entry. What decides, and what does the loser do?
+
+  - id: search
+    title: Keep trashed items out of search
+    reason:
+      kind: example
+      says: >-
+        Go back to Monday. Maya trashed Old logo, then searched for "logo", and there it
+        was. Search runs on its own copy of the tasks, and the view can't guard a copy.
+    idea: >-
+      Two parts. First, search returns only ids, and the app loads those rows
+      through live_tasks. A trashed task finds no row there, so it never shows, however
+      old the copy is. Second, the copy has to catch up. The database already writes
+      each change to a log of its own. A copier reads that log in order and updates the
+      search index: a marked task leaves it, a restored one goes back in. This is
+      change data capture. The log is kept for the copier for up to {{log_wait}}, with an
+      alarm. Past that, the search index is rebuilt from the live rows.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'The trash service updates search after each delete'
+        verdict: breaks
+        why: 'if it stops between the two writes, search is wrong until someone notices'
+      - try: 'Trust the copier alone'
+        verdict: breaks
+        why: 'it runs a moment behind, and Old logo shows in that moment'
+      - try: 'Load results through the view, and let the copier catch up'
+        verdict: 'our pick'
+    cost: >-
+      A search page can come up short, so the app asks for further ids, up to a limit.
+      Just after Import goes, a page can be short or even empty until the copier catches
+      up. A
+      restored task can be missing from search for a few seconds, and for longer if
+      the copier is down.
+    leaves_open: One copy is left, and it's the biggest. Old logo had a picture attached.
+    numbers: [log_wait]
+    term: change-data-capture
+    pictures: [map:search, search-ids]
+    ask: Search keeps its own copy of the tasks, a little behind. How do we make sure it never shows a trashed one?
+    wrong:
+      - says: 'Update the search index in the same step as the delete'
+        breaks: 'they are two systems, so one write can succeed and the other fail'
+      - says: 'It catches up in a second, that''s fine'
+        breaks: 'we said never, and if the copier stops, a second becomes an hour'
+    exit: The copier has been down for an hour. What does a search for "logo" show, and why?
+
+  - id: files
+    title: Delete the files too
+    reason:
+      kind: example
+      says: >-
+        On 1 July Old logo's row goes. Its picture, logo.png, is in file storage, outside
+        the database. Nothing points to it any more, and it stays forever.
+    idea: >-
+      A row in the attachments table is our only note of where the file is. So it goes
+      after the file. For each
+      batch, the purge worker reads the file names, deletes the files, and only then
+      deletes the rows. If it stops in between, the rows are still there, and the next
+      worker starts the batch again. Deleting a file that's already gone counts as
+      done, so repeating it is safe: the step is idempotent. And it's safe to
+      delete files before rows only because of the last step: nobody can restore an
+      entry once it's purging.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Delete the rows, then the files'
+        verdict: breaks
+        why: 'a crash in between leaves files that no row names'
+      - try: 'Look through storage for files no row names'
+        verdict: 'works at a cost'
+        why: 'it reads the whole list of files each time, so it suits a monthly check'
+      - try: 'Delete the files, then the rows'
+        verdict: 'our pick'
+    worked: >-
+      Backups still hold the row. We keep them for {{backup_days}}, so while purging is on
+      time, Old logo is out of our last copy within {{gone_after}} of the day Maya trashed
+      it. That's the number to put in the promise, not {{window}}. The database's
+      log and old versions of a deleted file must not be kept longer than a backup.
+    cost: >-
+      If file storage is down, purging waits, and the trash grows until it's back.
+      Nobody sees it, as those entries have already left the trash page.
+    leaves_open: Nothing. This is the final design.
+    numbers: [backup_days, gone_after]
+    term: idempotent
+    pictures: [map:files, 'file-first:files', old-logo-life]
+    ask: The purge has to remove Old logo's row and its picture in file storage, and can crash at any point. Which goes first?
+    wrong:
+      - says: 'The row, then the file'
+        breaks: 'a crash in between leaves a file that nothing names, forever'
+      - says: 'Both in one transaction'
+        breaks: 'file storage isn''t part of the database''s transaction, so it can''t be undone with it'
+    exit: Why is it safe to delete the file while the row is still there?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-trash
+      title: A project goes to the trash
+      lines:
+        - Maya trashes a project called Summer sale, with 12 tasks. The app passes it to the trash service.
+        - The service checks that she is in the team and may delete the project.
+        - In one transaction it marks the project and its 12 tasks with a new entry's number, then writes the entry.
+        - The marked rows leave the live indexes, so lists skip them and the name is free.
+        - The copier reads the change from the database's log and takes the tasks out of search.
+    - id: flow-restore
+      title: The project comes back
+      lines:
+        - Maya opens the trash page, which lists her entries, and clicks Restore.
+        - In one transaction, the service claims the entry, if its window hasn't ended.
+        - It clears the tasks' marks, then the project's. The unique index agrees that the name is free.
+        - It deletes the entry. The 12 tasks are back in every list.
+        - The copier puts them back in search a moment later.
+    - id: flow-purge
+      title: A task leaves for good
+      lines:
+        - The purge worker finds Old logo's entry past the end of its window.
+        - It claims the entry, from trashed to purging. From here there's no way back.
+        - It reads the file names, and deletes logo.png from file storage.
+        - It deletes the comments and the picture's row, then the task, then the entry.
+        - Backups that still hold the row are dropped within {{backup_days}}.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: other-table
+    title: 'A trash table instead of a mark'
+    covers: 'the same delete and restore both ways: what each one writes, what a changed column does to rows in the trash table, and when moving wins (few links between tables, or far more trash than live rows)'
+    pictures: [move-or-mark]
+  - id: who-is-marked
+    title: 'Which rows need a mark?'
+    covers: 'rows listed on their own need one; comments, only ever read through their task, don''t. Then a live task that links to a trashed one, tags shared by many tasks, task counts on a project, and download links given out before the delete'
+  - id: late-task
+    title: 'A task added while its project is trashed'
+    covers: 'Ben adds a task as Maya trashes the project: why the view''s check refuses most of them, why the one that slips through stays hidden, and why the purge deletes a project''s tasks by project, not by entry number'
+    pictures: [slips-in]
+  - id: no-condition
+    title: 'Databases without partial indexes'
+    covers: 'a helper column that holds the name while the row is live and is empty in the trash, with a unique index on it; the mark ahead of the date in the list''s index; and keys that expire by themselves, which can''t take files or children along'
+  - id: replicas
+    title: 'Read copies, caches and a failover'
+    covers: 'a read copy a second behind still lists Old logo for the whole team, so a delete waits until every copy has applied it, and a copy that lags or is cut off refuses reads; two standbys, one of which confirms each write, so a failover can''t bring an item back; a cache holds task bodies by id and version, and what is live always comes from the view'
+    pictures: [behind-copy]
+  - id: forever
+    title: 'Delete forever, other windows and holds'
+    covers: 'all three change only when an entry''s window ends, or stop its purge: emptying the trash, a longer window for one team, a legal hold; a shorter window, where a project must not end before a task already in the trash; and a project deleted forever while a task of it has an older entry of its own'
+  - id: backup-restore
+    title: 'Purged rows that come back with a backup'
+    covers: 'an old backup puts items restored since then back in the trash, perhaps past their window, so the purge workers stay stopped until the log is replayed, or every unclaimed entry gets a new window if the log is lost; a Delete forever made after the backup is also written to a small list kept elsewhere'
+  - id: adding-it
+    title: 'Adding the trash to a running app'
+    covers: 'an order that is safe at each point: the empty columns, the indexes built without locking the table, the views, the trash service, then taking the app''s rights on the tables away; and what to watch after: the oldest entry still due, and entries stuck halfway'
+
+pictures:
+  - id: question
+    shows: 'Old logo leaves Maya''s list, waits in the trash, then goes back or goes for good'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-mark, forgotten-filter, whole-project, big-project, long-list, purge, search, files]
+    note: >-
+      App and tables; then live views and the trash service; trash entries; trash worker;
+      live indexes; purge worker; copier and search index; file storage. same-name,
+      restore-clash and last-second add no part, so they show the stage before.
+  - id: one-row
+    shows: 'Old logo''s row: live, in the trash, and back'
+    kind: 'one row at three moments'
+    look: sketch
+    where: one-mark
+  - id: export-leak
+    shows: 'The export without its filter, on the table and then on the live view'
+    kind: 'side by side, with SQL'
+    look: sketch
+    where: forgotten-filter
+  - id: two-deletes
+    shows: 'Website and its four tasks: Monday''s entry, Wednesday''s entry, then the restore'
+    kind: 'tree with entry numbers, animated'
+    look: sketch
+    where: whole-project
+    stages: [monday, wednesday, entries, whole-project]
+  - id: switch
+    shows: 'Import''s mark goes on first, its tasks after; on a restore, its mark comes off last'
+    kind: 'step-through'
+    look: sketch
+    where: big-project
+    stages: [click, tasks-after, big-project]
+  - id: newest-first
+    shows: 'Juno''s newest tasks: the live ones behind Import''s, then the live ones alone'
+    kind: 'sorted list with a reader walking it, two stages'
+    look: sketch
+    where: long-list
+    stages: [all-rows, long-list]
+  - id: names
+    shows: 'The list of taken names, with trashed projects and then without'
+    kind: 'two small indexes, two stages'
+    look: sketch
+    where: same-name
+    stages: [all-projects, same-name]
+  - id: name-taken
+    shows: 'Maya restores the old Website: refused, then accepted under a new name'
+    kind: 'numbered sequence'
+    look: sketch
+    where: restore-clash
+  - id: purge-turns
+    shows: 'Due entries taking turns, a batch each: a big project between two single tasks'
+    kind: timeline
+    look: clean
+    where: purge
+  - id: holes
+    shows: 'Restore and purge both at work on Import, then one claim winning'
+    kind: 'two lanes on one list of tasks, two stages'
+    look: sketch
+    where: last-second
+    stages: [both-run, last-second]
+  - id: entry-states
+    shows: 'The states of a trash entry, and who moves it from one to the next'
+    kind: 'state diagram'
+    look: sketch
+    where: last-second
+  - id: search-ids
+    shows: 'A search for "logo": ids from the copy, rows from the live view'
+    kind: 'numbered flow'
+    look: sketch
+    where: search
+  - id: file-first
+    shows: 'A crash halfway: the row deleted first, then the file deleted first'
+    kind: 'side by side, two stages'
+    look: sketch
+    where: files
+    stages: [row-first, files]
+  - id: old-logo-life
+    shows: 'Old logo from 1 June: in the trash, out of the database, out of the last backup'
+    kind: 'bands on a time axis'
+    look: clean
+    where: files
+  - id: flow-trash
+    shows: 'A project goes to the trash'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-restore
+    shows: 'The project comes back'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-purge
+    shows: 'A task leaves for good'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, with the columns the trash needs'
+    kind: tables
+    look: sketch
+    where: final
+  - id: move-or-mark
+    shows: 'One delete and restore: the row moved, and the row marked'
+    kind: 'side by side'
+    look: sketch
+    where: 'go deeper'
+  - id: slips-in
+    shows: 'A new task and a delete of its project at the same moment'
+    kind: 'numbered sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: behind-copy
+    shows: 'A read copy a second behind, just after a delete'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
