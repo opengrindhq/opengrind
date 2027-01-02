@@ -6,7 +6,7 @@ Both halves can be done by listing. Make every different arrangement and sort th
 
 <figure data-figure="list-and-count"></figure>
 
-For the swaps, start from `num` alone. In each round, take every arrangement from the last round and make each possible swap. Keep only the results we haven't seen before. Watch for the target in the picture below.
+For the swaps, start from `num` alone. In each round, take every arrangement from the last round and make each possible swap of two neighbours. Keep only the results we haven't seen before. Watch for the target in the picture below.
 
 <figure data-figure="swap-rounds"></figure>
 
