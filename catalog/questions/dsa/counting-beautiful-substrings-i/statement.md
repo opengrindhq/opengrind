@@ -1,10 +1,15 @@
 You are given a string `s` of lowercase letters and a positive integer `k`.
 
-The vowels are the letters a, e, i, o and u. Every other letter is a consonant.
+The vowels are `a`, `e`, `i`, `o` and `u`. Every other letter, `y` included, is a consonant.
 
-A non-empty substring of `s` is beautiful when it has the same number of vowels as consonants, and the product of those two counts is divisible by `k`.
+A substring is a non-empty run of neighbouring letters. It is beautiful when both of these hold:
 
-Count the beautiful substrings. A substring counts once for each place it appears in `s`, so two equal pieces at different positions count twice.
+- It has as many vowels as consonants.
+- The number of vowels times the number of consonants is divisible by `k`.
+
+Return how many substrings of `s` are beautiful. Equal substrings at different positions count separately.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

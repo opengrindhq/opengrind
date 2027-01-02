@@ -4,13 +4,17 @@ function beautifulSubstrings(s, k) {
     for (let start = 0; start < n; start++) {
         let vowels = 0, consonants = 0;
         for (let end = start; end < n; end++) {
-            if ("aeiou".includes(s[end])) {
+            const letter = s[end];
+            if ("aeiou".includes(letter)) {
                 vowels++;
             } else {
                 consonants++;
             }
-            if (vowels === consonants && (vowels * consonants) % k === 0) {
-                total++;
+            if (vowels === consonants) {
+                const product = vowels * consonants;
+                if (product % k === 0) {
+                    total++;
+                }
             }
         }
     }
