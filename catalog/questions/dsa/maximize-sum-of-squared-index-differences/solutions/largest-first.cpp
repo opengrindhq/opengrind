@@ -9,8 +9,8 @@ public:
         sort(x.begin(), x.end(), greater<int>());
         long long total = 0;
         for (int i = 0; i < (int)x.size(); i++) {
-            long long d = x[i] - i;
-            total += d * d;
+            long long gap = x[i] - i;
+            total += gap * gap;
         }
         return total;
     }

@@ -1,8 +1,10 @@
-You get one array `x` of `N` integers, where `N` is the length of the array. You may rearrange its values in any order.
+You get a list `x` of `N` integers. Values may repeat. You may put them in any order.
 
-For an arrangement `a`, its value is the sum over every position `i` from 0 to `N - 1` of `(a[i] - i)^2`.
+Positions are numbered from 0 to `N - 1`. Once the values are in an order `a`, each position `i` adds `(a[i] - i)^2` to a total.
 
-Return the largest value that any rearrangement can reach.
+Return the largest total that any order of the values can reach. The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
