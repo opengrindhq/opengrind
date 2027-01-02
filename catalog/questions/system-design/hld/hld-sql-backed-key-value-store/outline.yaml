@@ -1,0 +1,805 @@
+# SQL-Backed Key-Value Store: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The thread to keep in every file: the row carries a version, and that one number
+# settles each fight in turn. Two people save (step 3), a save is sent again (5), an
+# old copy races a new one into the cache (8), "no such item" races the item's
+# creation (9), and a removal races a read (10). The table decides; the cache only repeats it.
+# Then the two steps about load: one copy expiring (11), and every copy lost (12).
+#
+# The values the numbers below stand for, all assumptions stated as such:
+#   peak_reads 50,000 reads a second; db_reads 10,000 reads a second, what the team's own
+#   database has left for the shop after saves and editors; items 5 million; doc_bytes 2,000;
+#   catalog_bytes = items x doc_bytes = 10 GB; peak_saves 50 a second; hit_share 95%;
+#   db_misses = peak_reads x (1 - hit_share) = 2,500 a second; copy_ttl 60 seconds;
+#   cache_reads 100,000 a second, what one cache machine takes; peak_bytes = 100 MB a second;
+#   load_timeout 1 second; email_reads 12,000 a second for the jug, from the sale email;
+#   load_ms 4; email_burst = email_reads x load_ms = 48, cleared in about 5 ms;
+#   slow_load_ms 100; slow_burst = email_reads x slow_load_ms = 1,200; cache_link 10 gigabits; loads_at_once = db_reads x load_ms = 40;
+#   servers 10; loads_per_server = loads_at_once / servers = 4; cache_timeout 50 ms;
+#   place_wait 100 ms; standby_after 5 seconds; shed_share = 1 - db_reads / peak_reads = 80%,
+#   at most; save_ids_kept 24 hours; copies_needed = peak_reads / db_reads + 1 spare = 6.
+#
+# one-load sits after cached-missing on purpose: with loads shared, the jug's 12,000 reads
+# a second would no longer pass what the database takes, and step 9 would have no reason.
+outline: 1
+question: hld-sql-backed-key-value-store
+
+hard: >-
+  Storing a document under an id is one table. The trouble starts when two
+  people edit the same item, because the second save quietly erases the first.
+  Then popular items need a cache, and a cache is a second copy of the truth:
+  an old copy can race a new one, and "no such item" has to be true in both
+  places. So every clash needs one rule for who wins.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-requirement, grow-by-pressure]
+  why: >-
+    The table is easy and a newcomer has it in a minute. What they remember is
+    Leo's save putting Anya's old price back without anyone noticing. So the
+    question opens on those two people and one teapot, and the third step fixes
+    it with a version number on the row. That number is the key to the rest. It
+    tells a repeated save from a clash. It stops a slow read from putting an old
+    copy over a new one in the cache. It lets a new item replace "no such item",
+    and lets a removal replace the item. Each later step is again two things
+    fighting over one place, and the reader can guess the rule before we say it.
+    The cache comes only when a number asks for it, because one read by id is
+    already quick without one. Sharding never comes: the whole catalog is small
+    and saves are few, and we say so.
+
+example:
+  story: >-
+    Saltmarsh is an online shop. Its catalog team keeps every item as a small
+    document. We follow one item, the teapot, at version 7: price 40, and the
+    text "Holds 1 litre". Anya's pricing tool takes 5 off the price. Leo corrects
+    the text to "Holds 1.2 litres". They both opened version 7. On sale evening
+    shoppers read the teapot all at once, and a sale email links to the jug, an
+    item Anya hasn't created yet. Later the teapot is withdrawn, and one evening
+    the cache dies. A problem to keep in mind: Leo's page still says 40 when he
+    presses Save. What happens to Anya's 35?
+  small: >-
+    The teapot's versions, the same everywhere. Version 7: price 40, "Holds 1
+    litre". Version 8, Anya's save: price 35, "Holds 1 litre". Version 9, Leo's
+    save made again on top of 8: price 35, "Holds 1.2 litres". Version 10:
+    removed. Version 11: back on sale. Version 12: an ordinary edit by Leo, in
+    the final flow. The jug: no row, which counts as version 0, then version 1
+    when Anya creates it.
+  values:
+    shop: Saltmarsh
+    people: [Anya, Leo]
+    item: teapot
+    missing_item: jug
+    prices: [40, 35]
+    texts: ['Holds 1 litre', 'Holds 1.2 litres']
+    versions: [7, 8, 9, 10, 11, 12]
+
+scope:
+  asks:
+    - you: What does a put send, one field or the whole document?
+      them: The whole document. The team's tools load an item, change it and save it back.
+    - you: How big is a document, and how many items are there?
+      them: 'About 2 KB each, never over 64 KB, and {{items}}.'
+    - you: Who reads, and how often?
+      them: 'The shop''s product pages. On a sale evening, {{peak_reads}}, and most of them want the same popular items.'
+    - you: How soon must shoppers see a saved change?
+      them: About a second, normally. Up to a minute if something of ours breaks.
+    - you: If two people edit the same item, may the later save win?
+      them: No. Nobody's change may vanish without them being told.
+    - you: Can an item be withdrawn?
+      them: Yes. From then on it should look like an item that doesn't exist. Sometimes it comes back.
+  must:
+    - Get an item by its id, and put an item under its id.
+    - Never let one save silently erase another.
+    - Give a clear answer for an item that doesn't exist.
+    - Withdraw an item, and bring it back.
+  well:
+    - '{{peak_reads}} at peak, mostly for popular items.'
+    - A saved change shows in the shop in about a second, and within about a minute if something breaks.
+    - The person who saved sees their own change at once.
+  not_now:
+    - Finding items by a field, such as every teapot under 30. Go deeper says what it would take.
+    - Photos and other large files. The document holds their addresses.
+    - A history of every old version, and undo. That comes back as a variant for practice.
+
+numbers_that_matter:
+  - n: peak_reads
+    decides: More than the team's database takes, so most reads must be answered without it.
+  - n: db_reads
+    decides: What the database has left for the shop, once saves and the editors have their part. Every later step has to stay under it.
+  - n: catalog_bytes
+    decides: The whole catalog fits on one database, and even in one cache machine's memory. So we never split the data over machines.
+  - n: peak_saves
+    decides: One database takes every save with ease, and two people on one item is rare. So we check for a clash when saving, and lock nobody out.
+
+steps:
+  - id: one-row
+    title: Keep each item in one row
+    reason:
+      kind: requirement
+      says: 'The team wants to put a document under an id, and get it back by that id.'
+    idea: >-
+      One table, one row per item: the id, the document and when it was saved.
+      The id is the primary key, so the database keeps one row per id and finds
+      it through an index, without reading the rest. A small service sits in
+      front. Get is a select by id. Put writes the whole document, adding the row
+      or replacing it. The document goes in one JSON column, so a teapot and a
+      lamp can have different fields.
+    moves: [simplest-design, real-sql, options-with-verdicts]
+    options:
+      - try: 'A column for every field'
+        verdict: 'works at a cost'
+        why: 'the database checks each field, but every new kind of item changes the table'
+      - try: 'A row for every field of every item'
+        verdict: 'works at a cost'
+        why: 'one get gathers many rows, and one put changes many'
+      - try: 'One row per item, with the document in one column'
+        verdict: 'our pick'
+    cost: >-
+      The database no longer checks the fields, so the service checks the
+      document's shape and size before it saves. Finding items by a field inside
+      the document is slow unless we add an index for that field.
+    leaves_open: What does get answer for an id that has no row?
+    numbers: []
+    term: primary-key
+    pictures: [map:one-row, item-table]
+    ask: The team wants to store a small document under an id and get it back. What does the table look like?
+    wrong:
+      - says: 'A column for every field'
+        works_at_a_cost: 'a lamp has fields a teapot doesn''t, so each new kind of item changes the table'
+      - says: 'Use a key-value database instead'
+        works_at_a_cost: 'it would do the job, but the team asked to stay on the database they already run, and a table keyed by id does this well'
+      - says: 'Put a cache in front first'
+        works_at_a_cost: 'one read by primary key already takes a few milliseconds, and nothing has asked for more yet'
+    exit: Why can the database find the teapot without reading the other items?
+
+  - id: not-found
+    title: Say clearly that an item doesn't exist
+    reason:
+      kind: example
+      says: 'A page asks for the jug, and there is no row. If the service sends back an empty document, the page shows a product with no name and no price.'
+    idea: >-
+      Get has three different answers. The item, with its document. "Not found"
+      (HTTP 404): we looked, and there's no such item. "Try again" (HTTP 503): we
+      couldn't look. An empty result from the database is the second. A timeout
+      or an error is the third, and never turns into the second. The page acts on
+      the difference: on "not found" it says so and hides the link for now, since
+      the item may come later. On "try again" it keeps the link and asks again.
+    moves: [tiny-example, wrong-answer-failing]
+    cost: Every caller handles three answers, not one.
+    leaves_open: Reading is settled. Saving isn't. Put replaces whatever is in the row, whoever wrote it.
+    numbers: []
+    term: null
+    pictures: [map:not-found, three-answers]
+    ask: A page asks for the jug and there's no such row. What should the service send back?
+    wrong:
+      - says: 'An empty document'
+        breaks: 'the page can''t tell a missing item from one saved with no fields, and shows a blank product'
+      - says: 'An error, the same as when the database is down'
+        breaks: 'the page would keep asking for an item that isn''t there, or hide a real one because the database was slow'
+    exit: Why must a database timeout never be answered as "not found"?
+
+  - id: version-check
+    title: Stop one save erasing another
+    reason:
+      kind: example
+      says: 'Anya and Leo both open the teapot at price 40. Anya saves 35. Then Leo saves his new text, and his document still says 40. Anya''s price is gone, and nobody was told.'
+    idea: >-
+      This is a lost update. Give each row a version number, and have every get
+      return it. A put must send the version it started from. The service saves in
+      one statement: set the new document and version 8, where the id is teapot
+      and the version is 7. Anya's save finds version 7 and changes one row. Leo's
+      save also says 7, but the row is now 8, so it changes no rows and is
+      refused. The check and the write are one statement, so nothing can slip
+      between them. A new item is sent with version 0, meaning "I believe there's
+      no such item". It's an insert, and the primary key lets only one person win.
+      This is optimistic locking: nobody waits, and a clash is caught when saving.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'The last save wins'
+        verdict: breaks
+        why: 'Anya''s price goes back to 40 and nobody is told'
+      - try: 'Read the version, compare it in the service, then save'
+        verdict: breaks
+        why: 'two saves can both read 7 before either one writes, and both pass'
+      - try: 'Keep the row locked in the database while someone edits'
+        verdict: breaks
+        why: 'a person edits for minutes, and a closed laptop keeps everyone else out'
+      - try: 'Mark the item as being edited, with a time limit'
+        verdict: 'works at a cost'
+        why: 'others wait behind a mark someone left and forgot, and a save made after the limit still needs the version check'
+      - try: 'Save only if the version hasn''t changed'
+        verdict: 'our pick'
+    cost: >-
+      Every put now needs a version, so a caller reads before it writes. A put
+      with no version is turned away. And someone's save can be refused after
+      they did the work.
+    leaves_open: Leo's save was refused. What does he get back, and what should he do with it?
+    numbers: []
+    term: optimistic-locking
+    pictures: [map:version-check, edits-lost, edits-checked]
+    ask: Anya and Leo both opened the teapot at 40. She has saved 35. He now saves a new text, with 40 still in his document. How do we stop him undoing her price?
+    wrong:
+      - says: 'Lock the item while someone edits it'
+        breaks: 'a person edits for minutes, and a closed laptop keeps everyone else out'
+      - says: 'Compare the time each was saved, and keep the later one'
+        breaks: 'Leo''s save is the later one, and it is the one that undoes the price'
+      - says: 'Check the version first, then save'
+        breaks: 'two saves can both see version 7 before either writes'
+      - says: 'Let put send only the changed fields'
+        works_at_a_cost: 'it saves this case, but two people changing the price still overwrite each other unseen'
+    exit: Why must the version check and the save be one statement?
+
+  - id: refused-save
+    title: Give a refused save something to work with
+    reason:
+      kind: example
+      says: 'Leo''s save is refused. If his page just sends it again with the new version, 8, it goes through, and Anya''s price is lost after all.'
+    idea: >-
+      A refused put answers "conflict" (HTTP 409) with the row as it is now:
+      version 8 and its document. Leo's page still has version 7, which he
+      started from. Comparing 7 with 8 shows what Anya changed: the price.
+      Comparing 7 with his form shows what he changed: the text. This is a
+      three-way merge. Different fields, so the page puts his text on top of
+      version 8 and saves it with version 8. It becomes version 9, with both
+      changes. If both had changed the price, the page shows Leo both values and
+      he picks. The service never merges: it doesn't know what the fields mean. A
+      program does the same without a person. It makes its change again on the row it was sent, and gives up
+      after a few tries.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Version 7: 40, "Holds 1 litre". Version 8: 35, "Holds 1 litre". Leo's form:
+      40, "Holds 1.2 litres". The price differs only in 8, so take 35. The text
+      differs only in Leo's form, so take his. Version 9: 35, "Holds 1.2 litres".
+    cost: >-
+      Each tool needs a little merging code, or a page that shows both versions.
+      Two changes to different fields can still disagree in meaning, so Leo sees
+      the merged item before it's saved.
+    leaves_open: A refusal now means "someone else got there first". Is that always true?
+    numbers: []
+    term: three-way-merge
+    pictures: [map:refused-save, three-documents]
+    ask: Leo's save is refused because the teapot is now version 8. What should the service send back, and what should his page do with it?
+    wrong:
+      - says: 'Send the same document again with version 8'
+        breaks: 'it says 40, so Anya''s price is lost after all. The check passes only because the page claimed to have seen version 8'
+      - says: 'Have the service merge the two documents'
+        works_at_a_cost: 'it can combine different fields, but it can''t tell which changes belong together, or choose between two prices'
+      - says: 'Just say it failed'
+        breaks: 'Leo can''t see what changed, so his work is lost, or he saves over Anya''s'
+    exit: What three documents does Leo's page compare, and why isn't the newest one enough?
+
+  - id: repeat-save
+    title: Recognise a save that is sent twice
+    reason:
+      kind: example
+      says: >-
+        Go back to Anya's save. It worked and made version 8, but the answer never
+        reached her tool. The tool sends it again with version 7, and is refused,
+        by its own save. So it follows the rule for programs, and takes 5 off the row it was sent. 35 becomes 30.
+    idea: >-
+      Anya's tool gives each save an id of its own, and keeps that id when it
+      sends the same save again. In the same transaction as the update, the
+      service writes the save's id and the version it made to a second table,
+      saves. Now a put that changes no rows has one more question to ask: is this
+      save id already in the table? If it is, this save already happened, and the
+      answer is "saved, version 8". If not, it's a real clash. Both writes commit
+      together, so an id is there exactly when its save is. Such an id is called
+      an idempotency key.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Never send a save again'
+        verdict: breaks
+        why: 'the tool can''t tell a save that worked from one that never arrived'
+      - try: 'Keep only the last save''s id, on the item''s row'
+        verdict: 'works at a cost'
+        why: 'it needs no second table, but once Leo has saved after Anya, her id is gone'
+      - try: 'A table of save ids, written with the save'
+        verdict: 'our pick'
+    cost: >-
+      One more small row per save, kept for {{save_ids_kept}}. A save sent again
+      after that is treated as a clash.
+    leaves_open: Saves are safe now. But every read still goes to the table, and the sale starts tonight.
+    numbers: [save_ids_kept]
+    term: idempotency-key
+    pictures: [map:repeat-save, answer-lost, saves-table]
+    ask: Anya's save worked, but the answer got lost, so her tool sends it again with version 7. What goes wrong, and how do we tell this from a real clash?
+    wrong:
+      - says: 'Nothing goes wrong, the version check refuses it'
+        breaks: 'the tool thinks it lost to someone else, and takes 5 off the 35 it was sent'
+      - says: 'If the document is already the same, call it saved'
+        works_at_a_cost: 'right most of the time, but once Leo has saved on top, the documents differ and it looks like a clash'
+    exit: Why are the save id and the new document written in one transaction?
+
+  - id: popular-items
+    title: Answer popular items from memory
+    reason:
+      kind: number
+      n: peak_reads
+      against: db_reads
+      says: 'One read by id is quick. The trouble is how many arrive at once, nearly all for the same few items.'
+    idea: >-
+      Put a cache, such as Redis, beside the service: a machine that keeps copies
+      in memory, under the item's id. A get asks the cache first. If the copy is
+      there, that's the answer. If not, the service reads the row, leaves a copy
+      with its version in the cache, and answers. This is a read-through cache:
+      callers still just call get. Each copy expires after {{copy_ttl}}. With
+      {{hit_share}} of reads answered by the cache, the database is left with
+      {{db_misses}}. One cache machine is enough, even for one very popular item:
+      the whole peak is {{peak_bytes}}, and we assume a machine takes {{cache_reads}}, on a network link of
+      {{cache_link}}.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'A bigger database machine'
+        verdict: 'works at a cost'
+        why: 'it may carry this sale, but it does the same read of the teapot thousands of times a second, and the next sale is bigger'
+      - try: 'Read-only copies of the database'
+        verdict: 'works at a cost'
+        why: '{{copies_needed}} of them with a spare, each holding the whole catalog and each running a moment behind'
+      - try: 'A cache of the popular items'
+        verdict: 'our pick'
+    cost: >-
+      There are now two copies of the teapot. For up to {{copy_ttl}} after a save,
+      the cache can still give the old one. And the share depends on shoppers
+      wanting the same items, as they do in a sale.
+    leaves_open: Anya saves 35, and shoppers can see 40 for another minute. We agreed on about a second.
+    numbers: [peak_reads, db_reads, hit_share, db_misses, copy_ttl, copies_needed, cache_reads, peak_bytes]
+    term: read-through-cache
+    pictures: [map:popular-items, 'read-load:cached', hit-and-miss]
+    ask: On sale evening we get {{peak_reads}}, and our database takes {{db_reads}}. Most want the same items. What do we add?
+    wrong:
+      - says: 'Read-only copies of the database'
+        works_at_a_cost: 'it takes {{copies_needed}} with a spare, each holding the whole catalog, to answer the same few reads'
+      - says: 'Split the table over several databases'
+        works_at_a_cost: 'the popular items sit on a few of them, so those few get most of the reads while the others idle'
+      - says: 'An index on the document'
+        breaks: 'the read already goes straight to its row. There are too many of them, not too slow'
+    exit: If one read by id is already quick, what is the cache for?
+
+  - id: fresh-copy
+    title: Show a saved price straight away
+    reason:
+      kind: requirement
+      says: 'A saved change should show in about a second. Anya saves 35, and the cache goes on saying 40 until its copy expires.'
+    idea: >-
+      The service does the save, so it knows the new document. Once the database
+      has committed, it writes version 8 over the copy in the cache, and then
+      answers Anya. The next shopper sees 35. This is write-through: each save
+      also updates the cache. It happens after the commit, never before: a save
+      that is refused must not show in the shop. Editing tools use a second kind of get,
+      one that asks for the latest and always reads the row. Even if they didn't,
+      an old copy could only get a save refused. The version is checked against the row, so a stale copy never
+      causes a wrong save.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Make copies expire after a second'
+        verdict: 'works at a cost'
+        why: 'each popular item is read from the database again every second, all day, whether it changed or not'
+      - try: 'Remove the copy from the cache after a save'
+        verdict: 'works at a cost'
+        why: 'it throws away a document we already hold, and leaves an empty place, which a slow read can fill with the old price (step 8 shows it)'
+      - try: 'Write the new copy after the commit'
+        verdict: 'our pick'
+    cost: >-
+      If the service dies between the commit and the cache, or can't reach the
+      cache, the old copy stays until it expires, at most about a minute. That's
+      the minute we agreed on for when something breaks.
+    leaves_open: Two writers now put copies in the cache, saves and reads. Which one gets there last?
+    numbers: [copy_ttl]
+    term: write-through
+    pictures: [map:fresh-copy, save-then-copy]
+    ask: Anya's 35 is in the table, and the cache still says 40. Who should fix the cache, and when?
+    wrong:
+      - says: 'Update the cache first, then the table'
+        breaks: 'if the save is then refused, shoppers see a price that was never saved'
+      - says: 'Remove the copy after each save'
+        works_at_a_cost: 'the next readers go to the database for a document the service just had, and nothing is left in the place to stop an old copy going in'
+      - says: 'Save to both in one transaction'
+        breaks: 'the cache is another system, and the database''s transaction doesn''t cover it'
+    exit: Why is the cache written only after the commit?
+
+  - id: newer-only
+    title: Keep an old copy from winning
+    reason:
+      kind: example
+      says: >-
+        A shopper's read misses the cache and loads version 7, price 40. Before it
+        stores the copy, its server pauses. Anya saves, and version 8 goes into
+        the cache. Then the server wakes and stores version 7 on top. The shop
+        says 40 again.
+    idea: >-
+      The copy already carries a version, so use it. The cache takes a copy only
+      if it has none, or if the new one's version is higher. Version 7 arrives,
+      finds 8 and is turned away, and the reader is given 8. The same rule covers
+      two saves whose copies arrive in the wrong order. The compare and the store
+      run as one step inside the cache, for the same reason as in step 3.
+    moves: [wrong-answer-failing, same-rule-again]
+    why_enough: >-
+      The rule needs version 8 to still be there when version 7 arrives. The
+      cache has memory well beyond {{catalog_bytes}}, for the whole catalog, its
+      overhead and the entries of step 9, so it doesn't push copies out to make
+      room. Version 8 stays for {{copy_ttl}}, and a server that asked the database more than {{load_timeout}}
+      ago, checked just before it stores, doesn't store its copy. If one still slips through, after a cache
+      restart or a long pause after that check, it expires within a minute.
+    cost: >-
+      A short script runs in the cache for each store. Every copy carries its
+      version, and every writer has to go through the rule.
+    leaves_open: This works for items that exist. What about all the reads for one that doesn't?
+    numbers: [catalog_bytes, copy_ttl, load_timeout]
+    term: stale-set
+    pictures: [map:newer-only, old-copy-wins, higher-version]
+    ask: A slow read loaded the teapot at version 7. Before it stores its copy, Anya's version 8 reaches the cache. How do we keep 7 from landing on top?
+    wrong:
+      - says: 'Remove the copy on a save, so there''s nothing to overwrite'
+        breaks: 'the slow read then finds the place empty, and its old copy goes straight in'
+      - says: 'Compare the times the copies were stored'
+        breaks: 'the old copy is the one stored last'
+      - says: 'Have the service check the cache, then store'
+        breaks: 'version 8 can arrive between the check and the store'
+    exit: What does the cache compare, and why must it do that in one step?
+
+  - id: cached-missing
+    title: Remember that an item doesn't exist
+    reason:
+      kind: number
+      n: email_reads
+      against: db_reads
+      says: 'Marketing sends an email nobody planned for, and it links to the jug, which Anya hasn''t created yet. There is nothing to keep in the cache, so every click goes to the database: {{email_reads}}, more than its {{db_reads}}, from one missing item.'
+    idea: >-
+      Keep the answer "no such item" in the cache too, under the jug's id, as
+      version 0. It expires like any other copy, so the database is asked about
+      the jug when the entry runs out, and not at every click between. This is
+      negative caching.
+      When Anya creates the jug, her save is version 1. It goes into the cache by
+      the rule from step 8: 1 is higher than 0, so the jug appears straight away.
+      A slow read that found no row can't hide it again, because 0 is lower than 1.
+    moves: [breaking-number, same-rule-again]
+    cost: >-
+      The cache also holds small entries for items that don't exist. And if the
+      copy of a new item never reaches the cache, the item stays "not found"
+      until the entry expires, at most about a minute.
+    leaves_open: The jug went from missing to there. The teapot is about to go the other way.
+    numbers: [email_reads, db_reads]
+    term: negative-caching
+    pictures: [map:cached-missing, jug-entry]
+    ask: The sale email links to the jug, and the jug doesn't exist yet. The email brings {{email_reads}} for it. Why doesn't the cache help, and what would?
+    wrong:
+      - says: 'The cache already handles it'
+        breaks: 'the cache holds items, and there''s no item to hold, so every read misses'
+      - says: 'Store an empty document for the jug in the table'
+        breaks: 'then the jug exists with no name and no price, the blank product from step 2'
+      - says: 'Remember it until someone creates the jug, with no expiry'
+        works_at_a_cost: 'if the new jug''s copy never reaches the cache, it stays missing for good'
+    exit: Why does the new jug replace "no such item" in the cache, and never the other way round?
+
+  - id: removed
+    title: Withdraw an item and let it come back
+    reason:
+      kind: example
+      says: 'The teapot is withdrawn at version 9, and we delete its row. No row means version 0. The cache holds 9, so it turns the news away, and for up to a minute shoppers see a teapot we no longer sell.'
+    idea: >-
+      Make a removal one more version. The row stays. Its document is emptied, it
+      is marked removed, and its version goes from 9 to 10. It is a save like any
+      other: it has the version check, and a save id, so a withdrawal sent twice
+      isn't taken for a clash. A row left like this is called a tombstone. Version 10
+      goes into the cache and beats 9. A get that finds it answers "not found",
+      so callers see no difference from an item that never was. When the teapot
+      comes back, a put with version 0 finds the removed row and makes it version
+      11. The numbers only ever go up. An ordinary update also checks that the row isn't marked removed.
+    moves: [wrong-answer-failing, same-rule-again, real-sql]
+    options:
+      - try: 'Delete the row, and delete the copy in the cache'
+        verdict: breaks
+        why: 'a read that loaded version 9 just before finds the place empty and puts the teapot back'
+      - try: 'Delete the row, and start again at 1 if it returns'
+        verdict: breaks
+        why: 'in time the new teapot reaches version 9 too, and a form left open on the old version 9 can save over it'
+      - try: 'Keep the row, marked removed, as version 10'
+        verdict: 'our pick'
+    cost: >-
+      A small row stays for every item ever withdrawn. Any other query on the
+      table must remember to skip them.
+    leaves_open: Every clash now has the same rule. What's left is load. What happens in the moment when a popular copy expires?
+    numbers: []
+    term: tombstone
+    pictures: [map:removed, 'teapot-row:back']
+    ask: We stop selling the teapot, now at version 9. What should happen to its row?
+    wrong:
+      - says: 'Delete the row'
+        breaks: 'the cache holds version 9 and has nothing newer to replace it with, so shoppers see the teapot until that copy expires'
+      - says: 'Delete the row and the copy in the cache'
+        breaks: 'a read that loaded version 9 just before puts it back'
+      - says: 'Save an empty document'
+        breaks: 'the teapot would still exist, with no name and no price'
+    exit: Why does a removal need a version of its own?
+
+  - id: one-load
+    title: Load a popular item once, not once per reader
+    reason:
+      kind: number
+      n: slow_burst
+      against: servers
+      says: 'The jug is on sale, and the email still brings {{email_reads}} for it. Once a minute its copy
+          expires. Loading it takes {{load_ms}}, and every read that arrives in that time misses too:
+          {{email_burst}}, where one load would do. On a good day that is waste, cleared in about {{burst_ms}}.
+          On a slow day, when a load takes {{slow_load_ms}}, it is {{slow_burst}}, at a database already
+          behind.'
+    idea: >-
+      Those reads all want the same row, so one load can answer them all. The
+      first read of the jug to miss on a server starts the load. Any other read
+      of the jug on that server waits for it, and takes the same answer. This is
+      request coalescing. Each server does this alone, so an expiry costs about one load from each of the
+      {{servers}}, however popular the item or slow the database.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let each read load for itself'
+        verdict: 'works at a cost'
+        why: 'dozens of needless loads at each expiry, and far more when the database is already slow'
+      - try: 'A lock in the cache, so one server in the whole fleet loads'
+        verdict: 'works at a cost'
+        why: 'one load in place of ten, but the lock needs an end time, for a server that dies while holding it'
+      - try: 'One load per item on each server'
+        verdict: 'our pick'
+    cost: >-
+      The waiting reads share the load's bad luck too: if it is slow they all
+      wait, and if it fails they are all told "try again". A load is given up
+      after {{load_timeout}}.
+    leaves_open: This handles one copy running out. What if every copy goes at once?
+    numbers: [email_reads, load_ms, email_burst, burst_ms, slow_load_ms, slow_burst, servers, load_timeout]
+    term: request-coalescing
+    pictures: [map:one-load, shared-load]
+    ask: The jug's copy expires while {{email_reads}} want it, and a load takes {{load_ms}}. What reaches the database, and how do we make it less?
+    wrong:
+      - says: 'Only one read, the first to miss'
+        breaks: 'the copy is not back until that load ends, so every read that arrives before then misses as well'
+      - says: 'Never let popular copies expire'
+        works_at_a_cost: 'then a copy that missed its update stays wrong for good. The expiry is what puts it right'
+      - says: 'Use a longer expiry'
+        works_at_a_cost: 'it happens less often, but each time it is the same burst, and a wrong copy lasts longer'
+    exit: How many loads of one popular item can reach the database when its copy expires, and why?
+
+  - id: cache-down
+    title: Lose the cache and keep the database
+    reason:
+      kind: number
+      n: peak_reads
+      against: db_reads
+      says: 'The cache machine dies at the height of the sale. Every read is now a miss. Sharing a load helps only reads of one item that arrive within {{load_ms}} of each other, and most don''t. So far more than {{db_reads}} reach the database. It slows down for everyone, and saves start to fail too.'
+    idea: >-
+      Limit how many loads may be at the database at once. Our {{servers}} share
+      what it can take, which gives each {{loads_per_server}} at a time. A read
+      that can't share a load waits for a free place, {{place_wait}} at most, and
+      is then told "try again". Turning some away to keep the rest working is load
+      shedding. Saves and the editors' reads have places of their own, so Anya can
+      still work. A call to the cache gets {{cache_timeout}}, so a dead cache
+      can't hold up a read or a save. A save that can't reach the cache still
+      succeeds: its row is committed. After {{standby_after}} of silence, one watcher switches every server to
+          an empty standby, and the reads that get through fill it.
+    moves: [breaking-number, options-with-verdicts]
+    worked: >-
+      The shop's share of the database is {{db_reads}}, after saves and editors
+      have theirs. One load takes {{load_ms}}. So about {{loads_at_once}} can be
+      running at any moment. Shared by {{servers}}, that's {{loads_per_server}}
+      each. If the database slows down, each place frees up later, so fewer
+      reads get in.
+    options:
+      - try: 'Let every read through'
+        verdict: breaks
+        why: 'up to five times what the database takes, so nearly all of them time out, and saves with them'
+      - try: 'Only a standby cache machine'
+        verdict: 'works at a cost'
+        why: 'it makes this shorter, but until it takes over, and while it fills, the reads still fall on the database'
+      - try: 'Limit the loads, and turn the rest away'
+        verdict: 'our pick'
+        why: 'with a standby, so that it ends soon'
+    cost: >-
+      With no cache at all, up to {{shed_share}} of reads at peak are told "try
+      again". It must be "try again" and never "not found", or pages would hide
+      real items. The standby starts empty on purpose. A standby that copied the
+      cache a moment late could bring back old versions, even a withdrawn teapot.
+    leaves_open: Nothing. This is the final design.
+    numbers: [peak_reads, db_reads, load_ms, loads_at_once, loads_per_server, place_wait, cache_timeout, shed_share]
+    term: load-shedding
+    pictures: [map:cache-down, cache-lost, load-places]
+    ask: The cache dies in the middle of the sale, and {{peak_reads}} turn to a database that takes {{db_reads}}. What should happen to them?
+    wrong:
+      - says: 'The database can cover for a minute'
+        breaks: 'it gets up to five times what it takes, so nearly everything times out, saves included'
+      - says: 'Keep a second cache machine, and that''s enough'
+        works_at_a_cost: 'worth having, but reads still fall on the database until it takes over and fills'
+      - says: 'Answer "not found" for what we can''t load'
+        breaks: 'pages would say the teapot doesn''t exist, and hide it'
+    exit: Who is turned away when the cache is gone, and what exactly are they told?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-read
+      title: A read that finds no copy
+      lines:
+        - A product page asks the service for the teapot.
+        - The service asks the cache for the teapot, and its copy has expired.
+        - No load of the teapot is running on this server, so it takes a place and reads the row.
+        - The row comes back, version 11.
+        - It offers version 11 to the cache, which takes it, as it holds nothing newer.
+        - It answers the page, and any other read of the teapot that was waiting.
+    - id: flow-save
+      title: One save, end to end
+      lines:
+        - Leo's form asks for the latest teapot.
+        - The service reads the row, not the cache, and answers with version 11.
+        - He changes the text, and the form sends the document with version 11 and a new save id.
+        - The service opens a transaction, and updates the row where the version is still 11.
+        - In the same transaction, it records the save id.
+        - The database commits version 12.
+        - The service offers version 12 to the cache, and 12 beats the 11 it holds.
+        - It answers Leo that version 12 is saved.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: one-winner
+    title: 'Why only one of two saves can win'
+    covers: 'two updates of one row at the same instant: the row lock, the second statement checking the version again once the first commits, stricter isolation levels that raise an error instead (answered as a clash), and what a put that changed no rows looks up before it answers'
+    pictures: [same-instant]
+  - id: many-writers
+    title: 'An item that many programs change'
+    covers: 'when most saves are refused and tried again: a stock count belongs in a table of its own, changed by
+        one statement that subtracts, with the order''s id recorded beside it so an order sent twice takes one,
+        and a short row lock suits programs that hold it for milliseconds'
+  - id: copy-expires
+    title: 'The burst when a copy expires'
+    covers: 'the numbers behind step 11: how many reads miss in one load and why a slower database makes more, why
+        a healthy database takes it, what sharing leaves, and spreading the expiry of copies that were filled
+        together'
+    pictures: [expiry-burst]
+  - id: database-dies
+    title: 'The database machine dies'
+    covers: 'a standby that confirms each commit, why one that copies later loses confirmed saves and hands out
+        version 8 twice, which of two standbys to promote, what pages and editors see during the switch, and why a
+        miss never reads from a copy that runs behind'
+    pictures: [standby-behind]
+  - id: made-up-ids
+    title: 'Reads for ids nobody ever made'
+    covers: 'ids that never repeat get nothing from step 9: check the shape of the id, limit each caller, why the entries for missing items stay few (each one costs a load, loads are limited, and it lasts a minute), and when a Bloom filter of all ids is worth it'
+  - id: inside-the-document
+    title: 'Finding items by a field, and growing'
+    covers: 'an index on one field inside the document, when a field earns a column of its own, a size limit on documents, and splitting the table by id only when the catalog or the saves outgrow one database'
+
+pictures:
+  - id: question
+    shows: 'Anya and Leo with the same teapot open, and the shop reading it'
+    kind: 'question picture'
+    look: sketch
+    where: question
+    note: 'both forms show price 40; the result is left as a question, and step 3 pays it off'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-row, not-found, version-check, refused-save, repeat-save, popular-items, fresh-copy, newer-only, cached-missing, removed, one-load, cache-down]
+    note: 'new parts: the saves table at repeat-save, the cache at popular-items, the standby cache at cache-down. The other stages change a note or a label: what the service answers, what the row holds, which copy the cache keeps, how it loads. One arrow between service and cache, never two'
+  - id: item-table
+    shows: 'The items table with two rows, and get and put as SQL'
+    kind: 'table and SQL'
+    look: clean
+    where: one-row
+  - id: three-answers
+    shows: 'The three answers of a get, and what the page does with each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: not-found
+  - id: edits-lost
+    shows: 'Anya and Leo save the teapot, with no version check'
+    kind: 'sequence'
+    look: sketch
+    where: version-check
+  - id: edits-checked
+    shows: 'The same two saves, each with the version it started from'
+    kind: 'sequence'
+    look: sketch
+    where: version-check
+    note: 'a picture of its own, not a stage of edits-lost: a sequence can not change its labels between stages'
+  - id: three-documents
+    shows: 'Version 7, version 8 and Leo''s form, and the version 9 they make'
+    kind: 'side-by-side documents, stages'
+    look: sketch
+    where: refused-save
+  - id: answer-lost
+    shows: 'Anya''s save, its lost answer, and the price taken down twice'
+    kind: 'sequence'
+    look: sketch
+    where: repeat-save
+  - id: saves-table
+    shows: 'The teapot''s row and the saves table after Anya''s save'
+    kind: 'two tables'
+    look: clean
+    where: repeat-save
+  - id: read-load
+    shows: 'Reads a second against what the database takes, without and with a cache'
+    kind: 'bar chart to scale'
+    look: clean
+    where: popular-items
+    stages: [uncached, cached]
+  - id: hit-and-miss
+    shows: 'A get that finds a copy, and one that doesn''t'
+    kind: 'sequence'
+    look: sketch
+    where: popular-items
+  - id: save-then-copy
+    shows: 'A save: the commit first, then the cache, then the answer'
+    kind: 'sequence'
+    look: sketch
+    where: fresh-copy
+  - id: old-copy-wins
+    shows: 'A paused read stores version 7 over version 8'
+    kind: 'sequence'
+    look: sketch
+    where: newer-only
+  - id: higher-version
+    shows: 'The cache''s place for the teapot as versions 8, 7 and 9 arrive'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: newer-only
+  - id: jug-entry
+    shows: 'The cache''s entry for the jug, before and after Anya creates it'
+    kind: 'hand-made drawing, stages'
+    look: sketch
+    where: cached-missing
+  - id: teapot-row
+    shows: 'The teapot''s row at version 9, removed at 10, and back at 11'
+    kind: 'the row as strips, one state at a time'
+    look: clean
+    where: removed
+    stages: [on-sale, withdrawn, back]
+  - id: shared-load
+    shows: 'Reads of the jug on one server while its copy is being loaded'
+    kind: 'hand-made drawing, stages'
+    look: sketch
+    where: one-load
+  - id: cache-lost
+    shows: 'The peak''s reads with no cache: let through, and told to try again'
+    kind: 'bar chart to scale'
+    look: clean
+    where: cache-down
+  - id: load-places
+    shows: 'One server''s places for loads, its own places for saves, and a read turned away'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: cache-down
+  - id: flow-read
+    shows: 'A read that finds no copy'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-save
+    shows: 'One save, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: the items, the saves and the cache'
+    kind: tables
+    look: clean
+    where: final
+  - id: same-instant
+    shows: 'Two saves reach the teapot''s row at the same instant'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: expiry-burst
+    shows: 'Loads of the jug at one expiry, alone, alone on a slow database, and shared'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: standby-behind
+    shows: 'A standby that runs behind takes over, and version 8 is handed out twice'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'

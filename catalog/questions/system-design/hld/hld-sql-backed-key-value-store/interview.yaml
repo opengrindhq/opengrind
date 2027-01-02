@@ -1,0 +1,241 @@
+# The interviewer's notes for SQL-Backed Key-Value Store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a key-value service for a shop's catalog team. Each item is a small document under its id,
+  kept in the relational database they already run. They want simple get and put calls, and quick answers for popular
+  items. Where would you like to start?
+clarifications:
+- ask: Does a put send the whole document, or only what changed?
+  answer: The whole document. The team's tools load an item, change it and save it back.
+- ask: How big is a document, and how many items are there?
+  answer: About {{doc_bytes}} each, never over 64 KB, and {{items}}.
+- ask: How many reads are there?
+  answer: About {{peak_reads}} from the shop's pages on a sale evening. Most want the same popular items.
+  shows: question
+- ask: How many saves are there?
+  answer: About {{peak_saves}} at the busiest time.
+- ask: What can the database take?
+  answer: About {{db_reads}} for the shop, once saves and editors have their part. One read by id takes about {{load_ms}}.
+- ask: How soon must shoppers see a saved change?
+  answer: In about a second, normally. Up to a minute is fine if something of ours breaks.
+- ask: What if two people edit the same item?
+  answer: Nobody's change may vanish without them being told. They can sort it out between them.
+- ask: Can an item be removed?
+  answer: Yes, it can be withdrawn. From then on it should look like an item that doesn't exist. Sometimes it comes back.
+- ask: Do we need to search by a field, such as price?
+  answer: Not now. Only by id.
+- ask: May I add other parts, such as a store in memory?
+  answer: Yes, if you can say why it's needed. The table stays the truth.
+- ask: How many servers does the service run on?
+  answer: Say {{servers}}.
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: 'A first design: the table, the answers, two people saving'
+  minutes: 10
+  steps:
+  - one-row
+  - not-found
+  - version-check
+- phase: A refused save, and a save sent twice
+  minutes: 8
+  steps:
+  - refused-save
+  - repeat-save
+- phase: Popular items, and keeping copies right
+  minutes: 12
+  steps:
+  - popular-items
+  - fresh-copy
+  - newer-only
+- phase: Missing and withdrawn items, and protecting the database
+  minutes: 10
+  steps:
+  - cached-missing
+  - removed
+  - one-load
+  - cache-down
+probes:
+- step: one-row
+  first: What does the table look like, and what does a get cost?
+  push:
+  - A new kind of item arrives with new fields. What changes?
+  good: One row per item, the id as primary key, the document in one JSON column. A get is one index lookup, a few
+    milliseconds. Says the service must now check the document's shape, and what a column per field would have cost.
+- step: not-found
+  first: A page asks for an item you don't have. What comes back?
+  push:
+  - And if the database didn't answer in time?
+  good: Two different answers. "Not found" only when the database said there's no row, and "try again" for a timeout
+    or an error. Says what the page does with each.
+- step: version-check
+  first: Anya and Leo open the same item, and both press Save. Walk me through what the database does.
+  push:
+  - Both saves arrive at the very same moment. What now?
+  - Why not hold the item for whoever opened it first?
+  good: Each save names the version it started from, and one conditional update checks it and writes. The second changes
+    no rows and is refused. Rejects a lock held while a person thinks. A new item is an insert that only one can win.
+- step: refused-save
+  first: Leo's save didn't go through. What does he see?
+  push:
+  - Could his page just try once more by itself?
+  good: The refusal carries the current row. The page compares both edits with the version he opened, keeps both changes
+    if the fields differ, and asks him if they don't. Never resends his old document under the new version.
+- step: repeat-save
+  first: A pricing tool takes 5 off an item, and never hears back. What should it do?
+  push:
+  - What does your service answer the second time?
+  - Someone else saved in between. Does that still work?
+  good: The tool sends the same save with the same id. The service records the id in the same transaction as the save, so
+    it can answer "saved" and not "conflict". Ids are kept for about {{save_ids_kept}}.
+- step: popular-items
+  first: The sale starts. Does your design still hold?
+  push:
+  - Why not simply add more copies of the database?
+  - Every shopper opens the same teapot. Can that one machine take it?
+  good: Compares {{peak_reads}} with {{db_reads}}, then adds a cache that get fills on a miss. Works out what still reaches
+    the database, about {{db_misses}} at {{hit_share}}. Says one cache machine covers the whole peak, and names
+    what it assumes about the machine and its network link.
+- step: fresh-copy
+  first: Anya lowers a price. When does a shopper see it?
+  push:
+  - In which order do you touch the two stores, and why?
+  - The second write fails. What is true now?
+  good: The service writes the new copy after the commit, never before. If that write fails, the save stands and the old
+    copy expires, in about {{copy_ttl}}. Editors read the row itself.
+- step: newer-only
+  first: A server reads a row, then pauses for half a second before it stores its copy. Anything to worry about?
+  push:
+  - Would deleting the copy on each save fix it?
+  good: Finds that a save can land in the pause, so the old price comes back. Has the cache compare versions and store in
+    one step, and sees that an empty place gives no protection. Drops a copy whose row was asked for over
+    {{load_timeout}} ago. Bounds what slips through with the expiry.
+- step: cached-missing
+  first: An email sends {{email_reads}} to an item nobody has created yet. What does your system do?
+  push:
+  - Then the item is created. How soon do shoppers see it?
+  good: Sees that nothing is kept, so every read reaches the database. Keeps the "no such item" answer for a while, as
+    version 0, so that the new item replaces it at once and a late miss can't bring it back.
+- step: removed
+  first: An item is withdrawn. Walk me through what changes in each place.
+  push:
+  - A server loaded the item just before. What happens when it stores its copy?
+  - Next month the item comes back. What version does it have?
+  good: The row stays, marked as removed, with the next version, so it beats any copy. An ordinary save leaves a
+      removed row alone. Callers see "not found". A
+    returning item goes on from that number, so an old form can't save over it.
+- step: one-load
+  first: A very popular item's copy has just expired. What does the database see?
+  push:
+  - And if the database is slow at that moment?
+  good: Works out about {{email_burst}} during one load, and says a healthy database takes that, at the price of
+      needless work. Sees that a slow one gets far more, {{slow_burst}} if a load takes {{slow_load_ms}}. Shares one
+      load among the reads waiting on each server, so about one each from {{servers}}.
+- step: cache-down
+  first: The cache machine dies at the height of the sale. What happens?
+  push:
+  - Who gets an answer, and what are the others told?
+  - What does the replacement hold when it starts?
+  good: Limits loads on each server, about {{loads_per_server}}, keeps room for saves, and tells the rest "try again",
+    never "not found". Gives cache calls a short timeout. Starts the standby empty, and says why. One watcher
+    switches all the servers, so they never use two caches at once.
+- step: database-dies
+  first: The database machine dies a second after a save was confirmed. What is lost?
+  push:
+  - What would a copy that runs a moment behind do to your versions?
+  good: Nothing, if a standby has each commit before the save is confirmed. With two standbys and a wait for either,
+      the one furthest ahead must take over. A standby that is behind would lose confirmed
+    saves, and give the same version number to two different documents.
+- step: many-writers
+  first: The team wants the stock count in the document too, and orders change it many times a second. What do you say?
+  push:
+  - An order's answer is lost, and it's sent again. What does the count say?
+  good: Most of those saves would be refused and tried again. Moves the count to a table of its own, changed by one
+      statement that subtracts if any is left. Records the order's id in the same transaction, so an order sent
+      twice takes one.
+- step: made-up-ids
+  first: A broken script asks for a million ids that never existed. What happens?
+  good: Keeping "no such item" doesn't help, since no id repeats. Checks the id's shape, limits the caller, and relies on
+    the limit on loads. Shows the kept entries stay few, about {{missing_bytes}} at most.
+wrong_roads:
+- says: The last save wins, and we keep a log of changes
+  exposes: Anya's price is undone and nobody is told. A log lets someone find it later, but the shop shows the wrong price
+    until then.
+  shows: edits-lost
+- says: Lock the item when someone opens it for editing
+  exposes: People edit for minutes. A closed laptop keeps everyone else out, and a time limit brings the clash back.
+- says: Read the version in the service, compare it, then save
+  exposes: Two saves can both read the same version before either writes, and both go through.
+- says: Merge the two documents inside the service
+  exposes: The service doesn't know which fields belong together, and can't choose between two prices.
+- says: Split the table over many databases for the sale
+  exposes: The popular items still sit on a few of them. The whole catalog is only {{catalog_bytes}}, and saves are few.
+- says: Delete the copy in the cache on every save, and leave it at that
+  exposes: A read that loaded the old row just before then stores it in the empty place. Both this and overwriting without
+    a version check can bring an old price back.
+  shows: old-copy-wins
+- says: The database can cover while the cache restarts
+  exposes: Up to five times what it takes would arrive, so nearly all reads and the saves time out.
+  shows: cache-lost
+levels:
+  mid: Keeps one row per item and tells "not found" from "try again". Refuses a save that started from an older version,
+    and adds a cache when the reads outgrow the database. Updates the cache after the commit, once asked about a price change.
+  senior: Makes the version check and the save one statement without a push. Sends the current row back with a refusal, and
+    recognises a save that was sent twice. Finds the late old copy, and lets the cache take only a higher version. Keeps
+    the "no such item" answer for a while.
+  staff: Carries the one version rule through missing and withdrawn items. Sizes what reaches the database when a copy
+    expires, shares loads, and limits them when the cache dies. Says what users see in each failure, and why the database's
+    standby must have every confirmed save.
+rubric:
+- dimension: requirements
+  strong: Asks what a put sends, what should happen on a clash, how soon a change must show, and whether items can be removed.
+  weak: Starts on a cache, and never asks what two people editing one item should get.
+  level:
+    mid: Asks about the sizes and about two people editing.
+    senior: Also asks how fresh a price must be, and what is fine when something breaks.
+    staff: Also asks about removal and return, before designing.
+- dimension: estimation
+  strong: Compares the shop's reads with what the database has room for, and sizes the catalog, so a cache is needed and a
+    split isn't.
+  weak: Adds a cache or splits the data with no number behind it.
+  level:
+    mid: Sets the peak against the database.
+    senior: Works out what still reaches the database with the cache, and that one cache machine is enough.
+    staff: Works out how many reads miss during one load, and how many loads to allow on each server.
+- dimension: architecture
+  strong: One table with a version, a table of save ids, a service, and a cache that follows the table.
+  weak: A cache that is treated as a second source of truth.
+  level:
+    mid: Reaches a table, a service and a cache.
+    senior: Adds versions and save ids, and updates the cache after each commit.
+    staff: Adds the limits on loads and a standby for both machines, each tied to a failure.
+- dimension: deepDive
+  strong: Walks each race a step at a time, and shows that the higher version wins in both the table and the cache.
+  weak: Says "use a version" and can't say where it's checked, or why in one step.
+  level:
+    mid: Explains how a conditional update refuses the second save.
+    senior: Finds the late old copy, and fixes it inside the cache.
+    staff: Uses the same rule for missing and withdrawn items, and says when it could still fail.
+- dimension: tradeoffs
+  strong: 'Names each cost: a refused save, a small row per save, a copy that can be a minute old, a row for every withdrawn
+    item, readers turned away.'
+  weak: Presents the cache or the version check as free.
+  level:
+    mid: Says a cached copy can be old.
+    senior: Weighs updating the copy against removing it, and a version check against a lock.
+    staff: Says when they'd choose differently, such as for a stock count.
+- dimension: communication
+  strong: Follows one item and two people through the design, and names what goes wrong before each fix.
+  weak: Lists parts, and can't say which problem each one solves.
+  level:
+    mid: Explains the two saves clearly.
+    senior: Leads from one problem to the next without being asked.
+    staff: Ties the whole design to one rule, and keeps time for the failures.
+notes: 'Never hand over a fix. When a candidate is stuck, tell the story one step further, such as "Leo presses Save now",
+  and ask what the row holds. Listen for the gap between a check and a write. It comes back in the cache. A candidate who
+  says "use a version" still has to say where it is compared, and that the compare and the write are one step. Some remove
+  the cached copy on a save. That is a fair first answer, so ask about the slow read before you judge it. Overwriting the
+  copy without comparing versions has the same hole. If they reach for a split of the data, ask how big the catalog is.
+  A lock held for a program that takes milliseconds is fine. A lock held while a person edits is not. If someone skips the
+  failures, ask what users are told, and not only what the machines do. Judge by what the candidate reached alone. A step
+  reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when one runs out.'
