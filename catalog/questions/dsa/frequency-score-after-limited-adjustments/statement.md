@@ -1,8 +1,10 @@
-You have an array `nums` and a budget `k`. One operation adds 1 to, or takes 1 from, a single element. You may use at most `k` operations in total.
+You are given a list of integers `nums` and an integer `k`. One operation adds 1 to one element, or takes 1 from it. You may do at most `k` operations in total, and you may do several on the same element.
 
-After the operations, the score is how many elements share the most common value in the array.
+The score of the list is the number of times its most common value appears. Return the highest score you can reach.
 
-Return the highest score you can reach.
+<figure data-figure="question"></figure>
+
+Values may repeat, and `nums` may be in any order.
 
 ## Constraints
 
