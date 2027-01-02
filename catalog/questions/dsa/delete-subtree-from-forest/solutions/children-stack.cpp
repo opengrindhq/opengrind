@@ -7,7 +7,8 @@ public:
         int n = parents.size();
         vector<vector<int>> children(n);
         for (int i = 0; i < n; i++) {
-            if (parents[i] != -1) children[parents[i]].push_back(i);
+            int parent = parents[i];
+            if (parent != -1) children[parent].push_back(i);
         }
         vector<bool> removed(n, false);
         vector<int> stack = {target};
@@ -15,7 +16,8 @@ public:
             int node = stack.back();
             stack.pop_back();
             removed[node] = true;
-            for (int c : children[node]) stack.push_back(c);
+            vector<int>& below = children[node];
+            for (int child : below) stack.push_back(child);
         }
         vector<int> kept;
         for (int i = 0; i < n; i++) {
