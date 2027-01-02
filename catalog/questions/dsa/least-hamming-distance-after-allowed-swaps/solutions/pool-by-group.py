@@ -9,18 +9,21 @@ def least_hamming_distance(source: list[int], target: list[int], allowed_swaps: 
         return x
 
     for a, b in allowed_swaps:
-        parent[find(a)] = find(b)
+        ra, rb = find(a), find(b)
+        parent[ra] = rb
+    group = [find(i) for i in range(n)]
 
     # How many copies of each value the source offers inside each group.
     available: dict[tuple[int, int], int] = {}
     for i, value in enumerate(source):
-        key = (find(i), value)
+        key = (group[i], value)
         available[key] = available.get(key, 0) + 1
 
     matched = 0
     for i, value in enumerate(target):
-        key = (find(i), value)
-        if available.get(key, 0) > 0:
-            available[key] -= 1
+        key = (group[i], value)
+        copies = available.get(key, 0)
+        if copies > 0:
+            available[key] = copies - 1  # this copy is used up
             matched += 1
     return n - matched

@@ -1,6 +1,10 @@
-You have two arrays, `source` and `target`, of the same length `n`. You also get a list of pairs, `allowed_swaps`. A pair `[a, b]` means you may swap the values at positions `a` and `b` of `source`. Any pair can be used as often as you like, in any order.
+You have two arrays, `source` and `target`, of the same length `n`. You also get a list of pairs, `allowed_swaps`. A pair `[a, b]` lets you swap the values at positions `a` and `b` of `source`. You may use any pair as often as you like, in any order. `target` never changes.
 
-After any number of swaps, count the positions where `source` and `target` hold different values. This count is the Hamming distance of the two arrays. Return the smallest Hamming distance you can reach.
+<figure data-figure="question"></figure>
+
+After your swaps, count the positions where `source` and `target` hold different values. This count is the Hamming distance of the two arrays. Return the smallest Hamming distance you can reach.
+
+A value can appear more than once in an array. The list of pairs can be empty, and a pair can appear in it more than once.
 
 ## Constraints
 
