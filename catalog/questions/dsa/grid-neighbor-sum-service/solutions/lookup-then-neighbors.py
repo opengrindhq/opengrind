@@ -1,22 +1,25 @@
 class NeighborSum:
     def __init__(self, grid: list[list[int]]):
         self.grid = grid
-        self.size = len(grid)
-        # Where each value sits, so a call starts from that cell.
-        self.where = {value: (r, c) for r, row in enumerate(grid) for c, value in enumerate(row)}
+        self.n = len(grid)
+        where = {}  # value -> (row, column)
+        for row in range(self.n):
+            for col in range(self.n):
+                where[grid[row][col]] = (row, col)
+        self.where = where
 
     def adjacent_sum(self, value: int) -> int:
-        r, c = self.where[value]
-        total = 0
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            if 0 <= r + dr < self.size and 0 <= c + dc < self.size:
-                total += self.grid[r + dr][c + dc]
-        return total
+        return self.sum_around(value, ((-1, 0), (1, 0), (0, -1), (0, 1)))
 
     def diagonal_sum(self, value: int) -> int:
-        r, c = self.where[value]
+        return self.sum_around(value, ((-1, -1), (-1, 1), (1, -1), (1, 1)))
+
+    def sum_around(self, value: int, steps: tuple) -> int:
+        row, col = self.where[value]
         total = 0
-        for dr, dc in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-            if 0 <= r + dr < self.size and 0 <= c + dc < self.size:
-                total += self.grid[r + dr][c + dc]
+        for dr, dc in steps:
+            r, c = row + dr, col + dc
+            inside = 0 <= r < self.n and 0 <= c < self.n
+            add = self.grid[r][c] if inside else 0
+            total += add
         return total
