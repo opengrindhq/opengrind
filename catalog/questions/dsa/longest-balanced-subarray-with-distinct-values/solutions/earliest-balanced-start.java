@@ -7,14 +7,23 @@ class Solution {
         int low = 0, best = 0;
         for (int r = 0; r < nums.length; r++) {
             int cat = nums[r][0], val = nums[r][1];
-            if (last.containsKey(val)) low = Math.max(low, last.get(val) + 1);
+            if (last.containsKey(val)) {
+                int earlier = last.get(val);
+                low = Math.max(low, earlier + 1);
+            }
             last.put(val, r);
             counts[cat]++;
-            String key = (counts[1] - counts[0]) + "," + (counts[2] - counts[0]);
-            ArrayDeque<Integer> q = starts.computeIfAbsent(key, k -> new ArrayDeque<>());
-            while (!q.isEmpty() && q.peekFirst() < low) q.pollFirst();
-            if (!q.isEmpty()) best = Math.max(best, r + 1 - q.peekFirst());
-            q.addLast(r + 1);
+            int end = r + 1;
+            String gaps = (counts[1] - counts[0]) + "," + (counts[2] - counts[0]);
+            ArrayDeque<Integer> same = starts.computeIfAbsent(gaps, k -> new ArrayDeque<>());
+            while (!same.isEmpty() && same.peekFirst() < low) same.pollFirst();
+            int length = 0;
+            if (!same.isEmpty()) {
+                int start = same.peekFirst();
+                length = end - start;
+                best = Math.max(best, length);
+            }
+            same.addLast(end);
         }
         return best;
     }

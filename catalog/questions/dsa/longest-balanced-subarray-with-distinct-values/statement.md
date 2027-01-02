@@ -1,8 +1,13 @@
-Given a list `nums` of `n` pairs. Each pair is `[category, val]`. The category is 0, 1 or 2, and `val` is an integer.
+You are given a list `nums`. Each item is a pair `[category, val]`: a category, which is 0, 1 or 2, and a value.
 
-A subarray (a run of pairs next to each other) is balanced when it has the same number of pairs of each category, and no `val` appears twice in it.
+<figure data-figure="question"></figure>
 
-Return the length of the longest balanced subarray, or 0 if there is none.
+A subarray is a run of one or more pairs next to each other. It is balanced when both of these hold:
+
+- It has the same number of pairs of each category.
+- No value appears twice in it, not even in pairs of different categories.
+
+Return the length of the longest balanced subarray: how many pairs it holds. If there is none, return 0.
 
 ## Constraints
 
