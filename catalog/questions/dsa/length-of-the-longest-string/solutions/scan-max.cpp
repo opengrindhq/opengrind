@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <string>
 #include <vector>
 using namespace std;
@@ -6,9 +5,12 @@ using namespace std;
 class Solution {
 public:
     int maxLength(vector<string>& strings) {
-        int best = 0;
+        int best = 0;  // no string is shorter than an empty one
         for (const string& s : strings) {
-            best = max(best, (int)s.size());
+            int length = (int)s.size();
+            if (length > best) {
+                best = length;
+            }
         }
         return best;
     }
