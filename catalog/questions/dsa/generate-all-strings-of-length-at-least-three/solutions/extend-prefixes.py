@@ -5,7 +5,8 @@ def all_strings(chars: list[str]) -> list[str]:
 
     def extend():
         if len(current) >= 3:
-            result.append(''.join(current))
+            word = ''.join(current)
+            result.append(word)
         for i in range(len(chars)):
             if used[i]:
                 continue

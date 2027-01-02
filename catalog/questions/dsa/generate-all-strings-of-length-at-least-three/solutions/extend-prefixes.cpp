@@ -14,7 +14,10 @@ public:
 
 private:
     void extend(vector<char>& chars, vector<bool>& used, string& current, vector<string>& result) {
-        if (current.size() >= 3) result.push_back(current);
+        if (current.size() >= 3) {
+            string word = current;
+            result.push_back(word);
+        }
         for (size_t i = 0; i < chars.size(); i++) {
             if (used[i]) continue;
             used[i] = true;
