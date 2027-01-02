@@ -1,8 +1,14 @@
-Choose a subsequence of `nums`: a list of positions `p1 < p2 < ... < pk`, in increasing order, and the values at those positions. A single position on its own counts as a subsequence.
+You are given a list of integers `nums`.
 
-A subsequence is balanced when, for every two neighbouring chosen positions `p` and `q` with `p < q`, the value at `q` minus the value at `p` is at least `q - p`.
+Choose one or more positions, and read them in increasing order. Their values form a subsequence. It is balanced when every two neighbouring chosen positions `p < q` satisfy this rule:
 
-Return the largest possible sum of a balanced subsequence. The sum of a subsequence is the total of its chosen values.
+`nums[q] - nums[p] >= q - p`
+
+So the rise from one chosen value to the next must be at least the distance between their positions. A single position is always balanced.
+
+<figure data-figure="question"></figure>
+
+Return the largest sum of values that a balanced subsequence can have. Values can be negative, so the sum can be negative too.
 
 ## Constraints
 

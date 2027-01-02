@@ -1,4 +1,4 @@
-NONE = -(1 << 62)
+NONE = float("-inf")
 
 
 def largest_balanced_sum(nums):
