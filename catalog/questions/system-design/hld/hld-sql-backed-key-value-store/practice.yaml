@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a key-value service for a shop's catalog team, on the relational database they already run. Each item
+  is a small document under its id. They need get, put and a way to withdraw an item. At peak, the shop sends
+  {{peak_reads}}, mostly for the same popular items. Two people may edit one item at once, and nobody's change may
+  silently vanish.
+plan:
+- part: 'Scope: documents, clashes, how fresh, the sizes'
+  minutes: 5
+- part: The table, and what get and put answer
+  minutes: 8
+- part: Two people saving, and a save sent twice
+  minutes: 12
+- part: Popular items, and keeping copies right
+  minutes: 12
+- part: Missing and withdrawn items, and a dead cache
+  minutes: 8
+checkpoints:
+- id: new-kind
+  case: The team starts to sell lamps, with fields no teapot has. What changes in your table?
+  passes: Nothing. The document sits in one column, and the service checks its shape.
+  steps:
+  - one-row
+  hints:
+  - Does the database need to know every field?
+  - Keep what differs between items in one place.
+  - One row per item, with the id as the key and the whole document in one JSON column.
+- id: slow-or-missing
+  case: A page asks for the teapot, and the database doesn't answer in time. Another asks for the jug, which was
+    never created. Do both pages get the same answer?
+  passes: No. The first is told "try again", and the second "not found".
+  steps:
+  - not-found
+  hints:
+  - What would each page do with the answer?
+  - One of them should keep its link, and the other should hide it.
+  - Answer "not found" only when the database said there's no row. Anything else is "try again".
+- id: price-and-text
+  case: Anya and Leo open the teapot at 40. She saves 35. He saves a new text, with 40 still in his form. What is
+    the price afterwards?
+  passes: 35. His save started from an older version, so it's refused.
+  steps:
+  - version-check
+  hints:
+  - What does Leo's save say about what he had seen?
+  - Give the row a number that changes with every save.
+  - Save only where the version is still the one he read, in a single statement.
+- id: same-instant
+  case: Two saves of the teapot, both from version 7, reach the database at the same instant. Can both go through?
+  passes: No. The check and the write are one statement, so the second finds version 8 and changes no rows.
+  steps:
+  - version-check
+  - one-winner
+  hints:
+  - Is there a moment between your check and your write?
+  - If the service reads the version first, both saves can see 7.
+  - Put the version in the update's own condition. The row lets one in at a time.
+- id: refused-leo
+  case: Leo's save is refused. He changed only the text, and Anya changed only the price. What does he have to do?
+  passes: Look at the joined item and save it. His page puts his text on top of her version.
+  steps:
+  - refused-save
+  hints:
+  - What does the service send back with the refusal?
+  - Compare each edit with the version he opened.
+  - Take her price and his text, and save with the version the service sent.
+- id: lost-answer
+  case: Anya's tool takes 5 off 40. The save works, but the answer is lost, so the tool sends it again. What is the
+    price at the end?
+  passes: 35. The service recognises the save by its id, and answers that it's already saved.
+  steps:
+  - repeat-save
+  hints:
+  - What does the second send look like to your version check?
+  - The same save needs something that stays the same when it's sent again.
+  - Record each save's id in the same transaction as the save, and look for it when no rows change.
+- id: sale-evening
+  case: '{{peak_reads}} arrive, mostly for the same items. How many reach your database?'
+  passes: About {{db_misses}}, if the cache answers {{hit_share}}. The database has room for {{db_reads}}.
+  steps:
+  - popular-items
+  hints:
+  - How many of those reads want the same few rows?
+  - Keep copies of popular items somewhere faster than the table.
+  - Look in a cache first, and fill it from the table on a miss.
+- id: new-price-shown
+  case: Anya saves 35. A shopper opens the teapot a second later. Which price do they see, and what if the cache
+    couldn't be reached?
+  passes: 35. If the cache couldn't be reached, 40 for about a minute at most, and the save still stands.
+  steps:
+  - fresh-copy
+  hints:
+  - Who has the new document at the moment it's saved?
+  - The cache must never show a price that wasn't saved.
+  - Write the new copy after the commit, and let every copy expire.
+- id: sleepy-server
+  case: A server loads version 7 and pauses. Version 8 is saved and cached. Then the server wakes and stores its copy.
+    What does the cache hold?
+  passes: Version 8. The cache turns the lower version away.
+  steps:
+  - newer-only
+  hints:
+  - Which of the two copies is stored last?
+  - Each copy already says how new it is.
+  - Let the cache compare and store in one step, and take only a higher version.
+- id: jug-email
+  case: The email sends {{email_reads}} to the jug, which doesn't exist. Then Anya creates it. How busy is the
+    database, and when do shoppers see the jug?
+  passes: The database is asked only when the "no such item" entry runs out. The jug appears as soon as it's saved.
+  steps:
+  - cached-missing
+  hints:
+  - What is there to keep when there's no item?
+  - The answer "no such item" can be kept too.
+  - Keep it as version 0, with an expiry. The new jug is version 1, so it replaces it.
+- id: withdrawn-teapot
+  case: The teapot is withdrawn at version 9, while a slow read still holds version 9. Can it come back on its own?
+  passes: No. The removal is version 10, and it beats any copy of 9.
+  steps:
+  - removed
+  hints:
+  - What version does a deleted row have?
+  - The slow read stores its copy after your removal.
+  - Keep the row, mark it as removed, and give it the next version.
+- id: copy-runs-out
+  case: The jug's copy expires while {{email_reads}} want it, and the database is slow, at {{slow_load_ms}} a load.
+      How many loads of the jug reach it?
+  passes: About one from each of the {{servers}}. Other reads wait for it and share the answer.
+  steps:
+  - one-load
+  - copy-expires
+  hints:
+  - How many reads arrive before the first load is back?
+  - They all want the same row.
+  - Let the first miss on each server load it, and have the others wait for that answer.
+- id: dead-cache
+  case: The cache dies at peak. Can Anya still save, and what do shoppers see?
+  passes: Yes. Reads have a limited number of places, and saves have their own. Many shoppers are told "try again",
+    never "not found".
+  steps:
+  - cache-down
+  hints:
+  - What happens to everyone if all the reads go in?
+  - Some reads have to be turned away, so that the rest work.
+  - Limit the loads on each server, keep places for saves, and bring up an empty standby.
+- id: dead-database
+  case: The database machine dies one second after Anya was told "saved". Is her 35 still there?
+  passes: Yes. A standby had the commit before she was told, and that one takes over.
+  steps:
+  - database-dies
+  hints:
+  - Where else was her save when she was told?
+  - A standby that copies a moment later can miss it.
+  - Confirm a save only once a standby has it too. With two standbys, promote the one that is furthest ahead.
+self_check:
+  mid:
+  - I kept one row per item, with the id as its key.
+  - I told "not found" apart from "try again".
+  - I refused a save that started from an older version.
+  - I put a cache in front once the reads outgrew the database.
+  senior:
+  - I made the version check and the save one statement.
+  - I sent the current row back with a refusal, and said how the page joins two edits.
+  - I recognised a save that was sent twice.
+  - I updated the cache after the commit, and stopped an older copy from replacing a newer one.
+  - I kept the answer "no such item" in the cache, with an expiry.
+  staff:
+  - I gave removal a version of its own, so old copies can't bring an item back.
+  - I shared one load among reads that miss together.
+  - I limited what reaches the database when the cache dies, and said what users are told.
+  - I covered the database's own failure, and why its standby must have each save.
+variants:
+- id: old-versions
+  title: Undo, and every old version
+  change: The team wants to see who changed what, and go back to any earlier version. What do you store, and what
+    does going back do to the version number?
+- id: two-items-together
+  title: Two items in one save
+  change: A set of teapot and cups must change its price together with both items, or not at all. What does a put
+    look like now, and what does the shop see in between?
+- id: two-regions
+  title: Shops in two parts of the world
+  change: Shoppers and editors work in Europe and in Asia, and both want quick pages. Where does a save go, and how
+    fresh is the other side?
