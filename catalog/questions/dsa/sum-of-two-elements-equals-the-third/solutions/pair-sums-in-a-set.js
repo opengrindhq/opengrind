@@ -3,7 +3,8 @@ function hasTriplet(arr) {
     const n = arr.length;
     for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) {
-            if (values.has(arr[i] + arr[j])) return true;
+            const total = arr[i] + arr[j];
+            if (values.has(total)) return true;
         }
     }
     return false;

@@ -1,8 +1,10 @@
-You are given a list `arr` of `n` integers. Decide whether there exist three different positions `i`, `j` and `k` in the list such that one of the three values equals the sum of the other two.
+You are given a list `arr` of `n` integers. Decide whether it holds a triple: three different positions where one of the three values equals the sum of the other two.
 
-The values need not be distinct. Two of the positions may hold the same value, and the sum can sit at any of the three positions.
+<figure data-figure="question"></figure>
 
-Return `true` if such a triple exists, and `false` otherwise.
+The sum can be at any of the three positions, before or after the other two. Values may repeat, and two of the positions may hold the same value. One position can't be used twice.
+
+Return `true` if there is a triple, and `false` otherwise. A list with fewer than three elements has no triple.
 
 ## Constraints
 

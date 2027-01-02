@@ -3,6 +3,7 @@ def has_triplet(arr: list[int]) -> bool:
     n = len(arr)
     for i in range(n):
         for j in range(i + 1, n):
-            if arr[i] + arr[j] in values:
+            total = arr[i] + arr[j]
+            if total in values:
                 return True
     return False
