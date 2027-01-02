@@ -1,0 +1,211 @@
+# The interviewer's notes for Smart Home System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a smart home system. It connects the lights, locks, cameras and heating of a house, from many makers, and people control
+  them from a phone or by voice. A lock command must never be lost or reach the wrong door, and the house must keep working without the
+  internet. Where would you start?
+clarifications:
+- ask: What has to work when the internet is down?
+  answer: Everything you do at home from a phone, and every rule the house runs. Control from outside, and by voice, may stop.
+- ask: If a tap can't be carried out now, should we keep it for later?
+  answer: No. Do it within {{deadline_s}}, or say that we couldn't. A door must never open hours later.
+- ask: May we refuse a lock that isn't good enough?
+  answer: Yes, we test each model. It can have sensors, a small memory and a timer. Tell me what you need it to do.
+- ask: Do the locks have their own power?
+  answer: They run on batteries, so they sleep most of the time and wake once a second to listen.
+- ask: How reliable is the radio in the house?
+  answer: It loses messages now and then. Plugs and lamps pass messages on, and one can hold a message for several seconds.
+- ask: Should voice be able to unlock a door?
+  answer: It can lock. Unlocking needs a phone.
+- ask: How do people get in if our system is broken?
+  answer: With the key or the keypad on the lock. Those never need us.
+- ask: Can people move the bolt by hand?
+  answer: Yes, with the key or the knob inside, at any time.
+- ask: Do cameras record?
+  answer: Yes, and you can watch live. But video must not slow the locks down.
+- ask: How many homes, and how many devices in each?
+  answer: '{{homes}}, each with a few dozen devices and a handful of phones.'
+  shows: question
+- ask: Who are we defending against?
+  answer: Strangers on the internet, a hacked device on the home Wi-Fi, and someone who breaks into our own servers.
+path:
+- phase: Scope, and what "never lost" can mean
+  minutes: 5
+  steps: []
+- phase: 'A first design: a tap reaches the right device at home'
+  minutes: 8
+  steps: [home-hub, many-makers, right-door]
+- phase: 'One lock command: lost, repeated, late'
+  minutes: 17
+  steps: [bolt-says, keep-trying, newer-only, too-late]
+- phase: Changes by hand, and rules at night
+  minutes: 7
+  steps: [by-hand, rules-at-home]
+- phase: From outside, and against strangers
+  minutes: 8
+  steps: [from-away, strangers]
+probes:
+- step: home-hub
+  first: Maya is at home, and her internet is down. Walk me through her tap on Lock.
+  push:
+  - What does the house still need from your servers?
+  good: Puts a hub in the house that decides on its own, with the device list on its disk. Phones reach it over the Wi-Fi, locks by radio. Names
+    the cost, a box that can break, and that the key still works.
+- step: many-makers
+  first: The next lamp comes from a maker you've never seen. What do you have to change?
+  push:
+  - One maker's code crashes. What else stops?
+  good: Keeps one set of words for the app, the rules and the hub, and one translator for each maker, kept apart so a crash stays small. A new
+    maker adds a translator and changes nothing else.
+- step: right-door
+  first: Two identical locks hang in one house. How sure are you that the right bolt turns?
+  push:
+  - The radio gives a lock's old number to another lock. What happens now?
+  - Someone mixes the two up while adding them. Who finds out?
+  good: Gives each lock a fixed id and its own secret key when it's added, and seals each command with it, so the wrong lock can't open it. Ends
+    the setup with a test turn that a person confirms.
+- step: bolt-says
+  first: When does the app say "Locked"?
+  push:
+  - The door is standing open. What does your app say?
+  good: Only after the lock reports, from its own sensors, that the door is shut and the bolt is out. Shows "Locking" until then, and says "open"
+    or "jammed" when that's the truth. Stores the reported state, not the requested one.
+- step: keep-trying
+  first: The radio loses the message. What happens to the tap?
+  push:
+  - And if the hub loses power a moment after the tap?
+  - How long do you wait before you send again, and why?
+  good: Saves the command on disk before answering the phone, and sends it again until the lock answers. Waits a little longer than a slow try,
+    {{slow_try_s}} here, for example {{retry_s}}. Gives each tap an id, so the phone may repeat it. Sends one command at a time to a lock.
+- step: newer-only
+  first: You send things twice. Show me that it's always safe.
+  push:
+  - A copy is stuck for fifteen seconds, and the door was locked in between. What does it do?
+  - Could the hub check that, and not the lock?
+  good: Numbers each lock's commands. The lock remembers the last one it obeyed, and ignores the same or a lower one. Says the check must sit in
+    the lock, because a late copy has already left the hub and looks new to the radio.
+- step: too-late
+  first: The lock's batteries are dead for three hours. What does your system do with the Unlock?
+  push:
+  - You stopped sending. Can an earlier copy still open the door?
+  - What exactly does the person read at the end?
+  good: Gives each command a deadline of {{deadline_s}}, and stops sending at {{send_window_s}}. The lock itself refuses a late copy, with a one-time
+    code, asked for at each try, that works for {{code_life_s}}, or an expiry on its own timer. The person always hears how it ended, "don't know" included.
+- step: by-hand
+  first: Leo unlocks the door with the knob inside. What does Maya see?
+  push:
+  - A command was waiting for that lock. What becomes of it?
+  - The lock's batteries die. What does the app say an hour later?
+  good: The lock reports every change, numbered and repeated until the hub answers. A turn by hand ends a waiting command. The lock sends a sign
+    of life every {{check_in_min}}, and after {{quiet_min}} of silence the app says it doesn't know.
+- step: rules-at-home
+  first: Maya wants the door locked at 23:00, every night. Where does that live?
+  push:
+  - The hub restarts at 23:00 exactly. Does the door get locked once, twice or never?
+  - The door was already locked at 23:00. Leo steps out at 23:30, and the hub restarts. What does the rule do?
+  good: Runs on the hub, reads the saved state, and writes an ordinary command. Saves the command and the rule's last run in one write, dated by
+    the time it was due. Saves the run even when the door was already locked. Says what happens when the lock doesn't answer.
+- step: from-away
+  first: Maya is on a train. How does her tap get into the house?
+  push:
+  - Her tap is delayed by eight seconds, and Leo taps at home in between. Who wins?
+  - What if the home is offline just then?
+  good: The hub opens a line to a server of ours and keeps it open. That server keeps no taps. The hub orders taps by when they were made, and refuses
+    one older than the newest it knows. Says "offline" at once when the line is down.
+- step: strangers
+  first: Someone has full control of your servers. What can they do to a house?
+  push:
+  - Can they send one of Maya's old messages again?
+  - What can they read?
+  - They sit in the middle while phone and hub agree on a key. What stops them?
+  good: The phone signs each tap and the hub checks it on its own list, so our servers can't make a command. The tap's id and deadline stop repeats.
+    Phone and hub save each other's public keys at home, sign what they use to agree on a key, and encrypt end to end. A stranger can still block, delay, and see who talks.
+- step: cannot-tell
+  first: The bolt turned, but the answer never came back. What does your app show?
+  good: Asks the lock where its bolt is, which is safe to repeat. The last number it obeyed shows that the command arrived, and its sensors
+    show whether it was done. If the lock stays silent, says it doesn't
+    know, with the last state heard and its time.
+- step: hub-dies
+  first: The hub is stolen. What works the next morning, and how does the family start again?
+  good: Keys and keypads work. A nightly backup, encrypted with a code only the family has, fills a new hub. It asks each lock for its last number and
+    gives each a new key, so the old hub is shut out. Says what protects the keys on the stolen hub's disk.
+- step: million-homes
+  first: One of the servers that holds the homes' connections dies. What happens in the next minute?
+  good: Every hub it held calls again after a random wait, so the others aren't flooded. Says how a hub notices that its server went silent. People outside see
+    "offline" for a minute or two. Nobody at home notices.
+wrong_roads:
+- says: Send every tap through our servers
+  exposes: With the internet down, no door or lamp obeys, though phone and lock are in the same house.
+  shows: two-ways@far
+- says: Show the new state as soon as the command is sent
+  exposes: The door may stand open, or the bolt may jam, and the app still says "Locked".
+  shows: bolt@sent
+- says: Keep retrying a lock command until it works
+  exposes: The door opens hours later, when nobody is waiting for it.
+  shows: late-unlock
+- says: Say "be locked" instead of "turn the other way", so repeats are always safe
+  exposes: A repeat right behind the first is safe. An old Unlock that arrives after a newer Lock still opens the door.
+  shows: stray-copy@no-number
+- says: Keep the tap on our server until the home is online again
+  exposes: An Unlock from the afternoon arrives at night.
+- says: Check the user's login on our servers, and let the hub trust what comes from them
+  exposes: Whoever gets into our servers can open every door.
+  shows: stolen-relay@trusted
+levels:
+  mid: Puts a hub in the house, with a translator for each maker. Shows the lock's own answer, retries a lost command from a saved list, and
+    runs rules at home. Reaches numbered commands and a deadline after a push.
+  senior: Sees alone that a retry can arrive late and out of order, and has the lock refuse old numbers. Gives each command a deadline and says how
+    each tap ends. Handles a turn by hand, a silent lock and an offline home, and signs taps so our servers can't make one.
+  staff: Proves that no copy can start the bolt after the deadline, and says what the lock must do for that. Orders taps by when they were made. Names
+    what a stranger in our servers can still do, and covers a dead hub, its keys, and a million lines coming back.
+rubric:
+- dimension: requirements
+  strong: Asks what must work offline, what to do with a late command, and which locks may be refused. Turns "never lost" into a promise
+    the system can keep.
+  weak: Takes "never lost" at its word, and never asks about late commands or the internet being down.
+  level:
+    mid: Asks what must work offline once the opening is given.
+    senior: Asks what should happen to a command that can't be done now.
+    staff: Says what can't be promised, and agrees on what the person is told instead.
+- dimension: estimation
+  strong: Works out the waits that decide something, such as a slow try, the retry, the deadline and the silence. Says why the number of homes
+    doesn't change the hub.
+  weak: Computes requests a second for a million homes, and uses none of it.
+  level:
+    mid: Gives a retry wait and a reason for it.
+    senior: Fits the retries into the deadline, and says what is left at the end.
+    staff: Also sizes the crowd of homes that reconnect when one server dies.
+- dimension: architecture
+  strong: 'A hub that decides at home: translators, saved state, saved commands and rules on its disk. Our servers only carry messages from outside.'
+  weak: A cloud service with a device database, and a box at home that forwards.
+  level:
+    mid: Reaches a hub with translators, state and rules on it.
+    senior: Sends taps, rules and remote control through the same saved list and checks.
+    staff: Says for each part what happens when it stops, and what the house still does.
+- dimension: deepDive
+  strong: Follows one lock command through loss, repeats, order and lateness, and shows that the lock refuses what is old or late.
+  weak: Says "retry" and "make it safe to repeat" without a case.
+  level:
+    mid: Handles a lost message, and sees the late copy once shown it.
+    senior: Finds the late copy alone, and puts the check in the lock.
+    staff: Argues why no copy can start the bolt after the deadline, and why a turn by hand wins.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a box at home, seconds of "Locking", battery for signs of life, no help from us for a lost phone.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of the hub once asked.
+    senior: Weighs a longer deadline against the danger of a late unlock.
+    staff: Says which locks they'd refuse to support, and what that costs the company.
+- dimension: communication
+  strong: Follows one tap from start to end, and names what goes wrong before each fix.
+  weak: Lists parts of a smart home platform without a command passing through them.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with cases, and says what the person sees in each.
+    staff: Keeps time for security, and steers toward the hardest open case.
+notes: 'Never hand over a fix. When a candidate is stuck, give a small case about the front door and ask what happens. The heart is the third phase:
+  make sure it gets its time. Most candidates retry and say repeats are harmless. Give them the copy that arrives after a newer Lock, and wait.
+  Many then stop sending at a deadline and think it is done; ask about the copy already on its way. Any check that the lock itself makes is fine:
+  a one-time code, or an expiry on the lock''s own timer. A check in the hub or in the radio is not enough, and neither is a longer wait. If they
+  say the state is whatever was asked for, ask about a turn by hand. Both a late Lock and a late Unlock do harm, so "drop only late unlocks" is
+  workable but has a cost: someone in the garden is shut out. For security, give them a stranger in our own servers, and let them find what the
+  hub may trust. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes.'
