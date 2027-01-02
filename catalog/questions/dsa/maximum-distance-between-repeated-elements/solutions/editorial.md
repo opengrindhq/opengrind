@@ -20,9 +20,9 @@ So one number per value is enough: its first position. Keep these in a table tha
 
 Walk the list once. For each position:
 
-1. Look up its value in the table.
-2. If the value is there, subtract its first position from this one. Keep the distance if it is the largest so far.
-3. If it isn't, this is the first copy. Add the value and this position to the table.
+1. Look up its value in the table. If it isn't there, this is the first copy: add the value and this position.
+2. Subtract the value's first position from this one. A first copy gives 0, which changes nothing.
+3. Keep the distance if it is the largest so far.
 
 The picture below runs this on the same list. Watch the grid: each step settles a whole column. At most one pair in it is measured, in green, and the rest are crossed out. Watch the table too: an entry never changes once it is written.
 

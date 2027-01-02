@@ -10,14 +10,12 @@ public:
         int best = 0;
         for (int i = 0; i < (int)nums.size(); i++) {
             int value = nums[i];
-            auto it = first.find(value);
-            if (it != first.end()) {
-                int start = it->second;  // never overwritten, so this is the earliest copy
-                int gap = i - start;
-                best = max(best, gap);
-            } else {
-                first[value] = i;
+            if (!first.count(value)) {
+                first[value] = i;  // written once, so it stays the earliest copy
             }
+            int start = first[value];
+            int gap = i - start;  // 0 when this is the first copy
+            best = max(best, gap);
         }
         return best;
     }
