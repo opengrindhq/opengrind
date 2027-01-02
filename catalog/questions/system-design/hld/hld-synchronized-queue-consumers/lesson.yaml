@@ -1,0 +1,431 @@
+# Sam's lesson for this question: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-worker
+  frame: A shop puts a job in a queue for every sale, and worker machines do the jobs. Nadia bought a
+    kettle, so job 118 adds 40 points to her 500. Let's start with just one worker, and ask how it does
+    each job once.
+  ask: The worker adds Nadia's points, then saves that job 118 is done. What if it stops between the two?
+  answers:
+    right:
+    - It restarts, doesn't know the job was done, and adds the 40 again. Save both in one transaction.
+    - The points are counted twice. Keep the place in the queue in the same database, and save it together
+      with the points.
+    wrong:
+    - says: Save the place first, then add the points
+      breaks: Then a crash in between skips the job. Nadia never gets her 40.
+      shows: crash-gap@apart
+    - says: Tell the queue the job is done after adding the points
+      breaks: That's still two saves in two places. A crash between them repeats the job.
+      shows: crash-gap@apart
+    - says: Remember the id of every finished job, and skip repeats
+      breaks: The list of ids grows with every job, and it still has to be saved together with the points.
+        One number says the same thing.
+  hint: How many separate saves does the worker make? What would it take to have only one?
+  beats:
+  - say: 'The worker reads jobs in order, and has to remember where it is. What it remembers is its offset:
+      the number of the next job to do. After job 118, the offset is 119.'
+    note: 'offset: the next job to do'
+  - say: The trouble is two saves, one after the other. Points first, and a crash adds the 40 twice. Offset
+      first, and a crash means she never gets them.
+    board: crash-gap@apart
+  - say: So keep the offset in the same database as the points, and save both in one transaction. That's
+      a group of changes the database saves all together, or not at all.
+    board: crash-gap@together
+    note: one save for both
+  - say: After any crash, the worker reads the offset and carries on from there. If it crashed before
+      the save, nothing of the first try is left.
+    board: map@one-worker
+  - say: 'The cost: the offset has to live beside the results. A queue that keeps its own list of finished
+      jobs can''t give us this.'
+  term: offset
+- step: split
+  frame: One worker is safe. But even running several jobs at once it does {{worker_rate}}, and the busy
+    hour brings {{peak_jobs}}. If a second worker simply reads the same queue, both do job 118.
+  ask: We need many workers on one queue. How do we share it out, so no two do the same job and Nadia's
+    jobs stay in order?
+  answers:
+    right:
+    - Split the queue into parts by customer, and give each part one owner that does its jobs in order.
+    - Hash the customer's id to pick a part. All of Nadia's jobs land in one part, and one worker owns
+      it.
+    wrong:
+    - says: Every worker takes the next free job and marks it taken
+      breaks: Order is lost. Nadia's earn and spend can run at once on two workers, and the spend may
+        come first.
+    - says: One part for each worker
+      breaks: There's nothing to give a worker that joins. And when one dies, somebody's work doubles.
+    - says: Put a lock on each customer
+      breaks: The order still isn't safe. Two workers can hold her two jobs, and the later one may get
+        the lock first.
+  hint: Order only matters for one customer. What could you use to send all of her jobs to the same place?
+  beats:
+  - say: 'A hash turns her customer id into a number that always comes out the same. That number picks
+      a partition: one part of the queue, with its own jobs in order.'
+    board: by-customer@lanes
+    note: 'partition: one part, in order'
+  - say: All of Nadia's jobs land in partition 5. Each partition has its own offset and one owner, so
+      no two workers ever need to talk about a job.
+    board: by-customer@owners
+  - say: How many? A job takes {{job_ms}}, and a partition's jobs run one at a time. So one partition
+      does at most {{partition_limit}}.
+  - say: The busy hour then needs at least {{min_partitions}}. We make {{partitions}}, so each is about
+      a third full. That leaves room to catch up after a stop.
+    note: many more partitions than workers
+  - say: A worker runs {{runs_at_once}} at once, each from a different partition. That's where its {{worker_rate}}
+      comes from. At {{target_fill}} busy, the peak needs {{workers}}. So one can die and the rest still cope.
+  - say: Two costs. A very busy customer can't be spread over workers. And the number of partitions is
+      hard to change later, because changing it moves customers.
+    board: map@split
+  term: partition
+- step: one-plan
+  frame: For now, each worker's settings say which partitions it owns. That breaks as soon as workers
+    come and go. So let each worker work out its own share, from the workers it can see. Our pictures
+    use 12 partitions.
+  ask: Worker C joins. B knows and A doesn't yet. Each works out its own share. What happens to partition
+    5?
+  answers:
+    right:
+    - A and B both think they own it, so both do Nadia's jobs. We need one plan that everyone follows.
+    - It gets two owners, and some other partition gets none. Something has to decide for all of them,
+      in one place.
+    wrong:
+    - says: They will agree again in a few seconds
+      breaks: In those seconds the harm is done. Two workers do Nadia's jobs, and nobody does partition
+        4's.
+      shows: two-lists@own-lists
+    - says: Use consistent hashing, so every worker gets the same answer
+      breaks: The same rule on two different lists of workers still gives two answers.
+    - says: Let workers claim partitions in a shared store
+      breaks: Nobody sees the whole, so they take from each other for a while before it's even. It does
+        avoid two owners, and it's a fair design.
+  hint: A sees two workers and B sees three. If each divides the partitions up, do they get the same answer?
+  beats:
+  - say: 'A sees two workers, so it takes the odd partitions. B and C see three, so they take every third.
+      Look at 3, 5, 9 and 11: two owners. And 4 and 10 have none.'
+    board: two-lists@own-lists
+  - say: 'So keep one plan, in one place. Each worker signs in to a coordination store: a small database
+      that every worker reads and watches, such as etcd. It runs on three machines, so it can lose one.'
+    note: 'coordination store: watched by all'
+  - say: One process, the coordinator, reads the list of workers and writes the plan. For each partition,
+      the plan names one owner.
+    board: two-lists@one-plan
+    note: 'coordinator: writes one plan'
+  - say: Workers do what the plan says, and never work out their own share.
+    board: map@one-plan
+  - say: It costs one more process and one more store to keep alive. And a worker may hear of a change
+      a moment late. We'll make that safe soon.
+  term: coordinator
+- step: lease
+  frame: The plan says A owns partition 5. Now A's machine loses power at ten o'clock. The plan still
+    says A owns it, so Nadia's job waits for ever. We promised that jobs move again within {{promise_s}}.
+  ask: Worker A's machine loses power. Who notices, after how long, and where does the next owner start?
+  answers:
+    right:
+    - A has to keep saying it's alive. When it has been silent for some seconds, its partitions go to
+      others, who start at the saved offset.
+    - Give each worker a claim that runs out unless it is renewed. Then the coordinator hands its partitions
+      out.
+    wrong:
+    - says: Give the partitions away at the first missed message
+      breaks: Too jumpy. One lost message or a short pause takes ten partitions from a healthy worker.
+    - says: Each worker marks its partitions free when it stops
+      breaks: A machine that loses power marks nothing.
+    - says: Give all of its partitions to one spare worker
+      breaks: A spare sits idle all day, and it's no help when a second worker dies.
+    - says: But what if A is only slow, not dead?
+      breaks: Nothing here stops a slow A from writing late. That's a real hole, and the very next step
+        closes it. First, we have to notice the silence at all.
+  hint: A dead machine can't tell anyone. What could the others notice instead?
+  beats:
+  - say: 'When a worker signs in, it gets a lease: a claim that runs out by itself unless its holder keeps
+      renewing it. It lasts {{lease_s}}, by the store''s own clock.'
+    note: 'lease: runs out unless renewed'
+  - say: The worker renews it every {{renew_s}}. That's three chances before it runs out, so a lost message
+      or two doesn't cost it anything.
+  - say: When it does run out, the coordinator's next look comes within {{sweep_s}}. It gives each of
+      A's partitions to the worker with the fewest. Partition 5 goes to B.
+    board: silence
+  - say: B reads the saved offset, 118, and starts there. Nothing is skipped, because the offset only
+      ever moved together with the work.
+  - say: What if A died in the middle of a transaction? Its half-done changes lock the offset's row. So the database ends any transaction left open for {{txn_limit_s}}, and the row is free long before B needs it.
+  - say: 'Add it up: {{takeover_s}} at most, inside our {{promise_s}}. The jobs that piled up clear in
+      about {{catch_up_s}} more.'
+    board: map@lease
+    note: the longest wait, added up
+  - say: A shorter lease would be quicker, and would take partitions from workers that only paused.
+  term: lease
+- step: fence
+  frame: Now the problem we started with. A wasn't dead. It froze with Nadia's job in hand, and B took
+    over partition 5 and added the 40 points. Then A wakes up, and knows nothing of this.
+  ask: Worker A wakes up with Nadia's job half done, and B has already finished it. What stops A's write?
+  answers:
+    right:
+    - Nothing yet. Give each turn a higher number, and have the database refuse a write that carries an
+      old one.
+    - The database has to know whose turn it is, and check that in the same transaction as the write.
+    wrong:
+    - says: A checks its lease just before it writes
+      breaks: It can freeze right after the check, and then write.
+    - says: Make the lease longer
+      breaks: Some freeze is always longer. And every real death then waits longer too.
+    - says: Check that the offset hasn't moved
+      breaks: A isn't told that it lost the partition. Nadia's points are safe, but A reads the offset
+        again and works on beside B, and both call partners.
+    - says: Save each job's id with the points and refuse repeats
+      breaks: 'It has the same trouble: A doesn''t learn that it lost the partition. And the ids pile
+        up.'
+  hint: A can't know that it's late. Who sees every write, and what would it need to be told?
+  beats:
+  - say: A wakes, adds 40 again, and sets the offset back to 119. Nadia has 580, and B's place is lost.
+    board: late-write
+  - say: A can't be trusted to know that it's late. So the database has to know.
+  - say: Number each turn. Every time the coordinator gives partition 5 away, it raises the partition's
+      fencing token by one. A had 12, and B gets 13.
+    note: 'fencing token: whose turn it is'
+  - say: The offset's row in the points database holds the token too. B's first act is to write 13 there
+      and read the offset, in one update.
+    board: guarded-row@next-owner
+  - say: From then on, every transaction updates that row first, and only where the token is still the
+      worker's own. A says 12, no row matches, and the whole transaction is undone.
+    board: late-write-refused
+  - say: If A froze in the middle of a transaction, the database ended it after {{txn_limit_s}}. Calls
+      to a partner stay outside the transaction, so healthy work never gets near that limit.
+  - say: We keep the offset check as well. If the database's answer gets lost and a worker sends the same
+      transaction again, the second one matches nothing.
+  - say: So the lease decides when to move on, and the token makes it safe, even when the lease was wrong.
+    board: map@fence
+  term: fencing-token
+- step: outside
+  frame: The token guards our own database. But some jobs do something outside it. Nadia swaps 300 points
+    for a gift card. B asks the partner company for the card, gets it, and loses power before saving.
+  ask: B gets Nadia's gift card from the partner and dies before saving. C starts the same job. How does
+    Nadia end up with one card?
+  answers:
+    right:
+    - Send the partner the same id on every try, so it knows it has already made that card.
+    - Use the job's own id as a key. The partner sees it twice and gives back the first card.
+    wrong:
+    - says: The fencing token stops the second call
+      breaks: C holds the newest token, so nothing would stop it. And the partner never looks at our tokens.
+    - says: Save the offset first, then call
+      breaks: If B dies in between, the job looks done and Nadia has no card.
+    - says: Ask the partner first whether a card exists
+      breaks: Two owners can both ask before either one orders, and both hear no.
+  hint: The partner gets the same request twice. What could be in it, so that it can tell?
+  beats:
+  - say: A transaction can undo our own writes. It can't undo a gift card.
+  - say: First, B puts 300 of her points on hold, under the job's id. If she has too few, nobody calls the partner.
+  - say: 'Then every try sends the same idempotency key: an id that says, this is the same request as before.
+      We use the job''s own id, which the shop gave it.'
+    board: gift-card@dies
+    note: 'idempotency key: same request'
+  - say: The partner has seen that key. It gives C the first card again, and makes no second one.
+    board: gift-card@again
+  - say: C finds the points already on hold. It saves the card, spends them and moves the offset, in one transaction.
+  - say: The job ran twice, and took effect once. That's the real promise. We can't stop a job running
+      twice. We can stop it counting twice.
+    note: runs twice, counts once
+  - say: The partner has to help. It must remember a key for as long as we may try again. Workers stop trying after {{queue_days}}, and a person asks the partner.
+  - say: And partition 5 waits for the answer, so a call is cut off after {{job_limit_s}} and tried again. Calls get {{call_slots}} of their own on each worker, so they never hold up the other partitions.
+    board: map@outside
+  term: idempotency-key
+- step: few-moves
+  frame: Jobs now survive a worker leaving. Next, one joins. A, B and C own four partitions each, and
+    it gets busy, so we add Worker D.
+  ask: Worker D joins. Which partitions should move to it, and how many?
+  answers:
+    right:
+    - Three. A fair share is now three each, so take one from each of the others and leave the rest alone.
+    - As few as possible. Keep the plan, and move only what is over a fair share.
+    wrong:
+    - says: Deal them all out again
+      breaks: It comes out even, but 7 of the 12 move, and each one stops for a moment. Three would do.
+      shows: joins@again
+    - says: Use consistent hashing
+      breaks: Few move, but chance decides the shares. Here A ends up with two and B with four. We have
+        the old plan, so we can be exact.
+      shows: joins@ring
+    - says: Let D wait until someone dies
+      breaks: D was added because the others are too busy now.
+  hint: Every partition that moves stops for a moment. With 12 partitions and four workers, what's a fair
+    share?
+  beats:
+  - say: Here's who owns what now. Twelve partitions over four workers is three each, so A, B and C each
+      have one too many.
+    board: joins@now
+  - say: Dealing them all out again would move seven. At our real size, nearly all of them.
+    board: joins@again
+  - say: Consistent hashing puts workers and partitions on a circle, and each partition goes to the next
+      worker round it. Three move here too. But A has two and B has four.
+    board: joins@ring
+  - say: 'The coordinator has the plan as it stands. So it takes only the extra: 5, 8 and 12 go to D,
+      and the other nine stay.'
+    board: joins@keep
+  - say: 'That''s sticky assignment: start from who owns what now, and move only what has to move. When
+      a worker leaves, only its own partitions move.'
+    note: 'sticky assignment: keep the rest'
+  - say: The new plan depends on the old one, so it must be saved. It already is, in the coordination
+      store.
+  term: sticky-assignment
+- step: handover
+  frame: Partition 5 moves from A to D. But A is alive, and halfway through job 5204. The token keeps
+    that safe. Still, if D opens the partition first, A's save is refused and the job is done again.
+  ask: Partition 5 moves from A to D, and both are healthy. In what order should things happen?
+  answers:
+    right:
+    - Ask A to let go. It finishes its job, saves, and says so. Only then does D start, at the saved offset.
+    - A finishes and lets go first, then the coordinator gives it to D with the next token.
+    wrong:
+    - says: Give it to D straight away, the token makes it safe
+      breaks: A's job is thrown away, and a partner may be called twice, for no need. It is safe, though.
+    - says: Stop everyone, share out again, and restart
+      breaks: Nine partitions that aren't moving stop too, for as long as the slowest job takes.
+      shows: pauses@everyone
+    - says: Wait for A to let go, however long it takes
+      breaks: If A is stuck, partition 5 never moves.
+  hint: We chose this move, so there's no hurry. What could A do before D starts?
+  beats:
+  - say: Ask first, then give. The coordinator marks 5 as leaving A. A finishes the job in its hand, saves
+      it, and says it has let go.
+    board: pass-it-on@let-go
+  - say: Only then does D get partition 5, with the next token. It reads the saved offset and starts at
+      job 5205.
+    board: pass-it-on@start
+    note: let go first, then start
+  - say: They don't talk to each other directly. Each writes its part in the coordination store, and the
+      other sees it there.
+  - say: This is cooperative rebalancing. The partitions that move stop for a moment, and the other nine
+      keep working all the while.
+    board: pauses@movers
+  - say: If A hasn't let go after {{job_limit_s}}, which is as long as a try may take, the coordinator
+      gives 5 to D anyway. The token keeps that safe.
+  - say: A worker that's being shut down lets go of all its partitions in the same way. Nobody waits for
+      its lease.
+    board: map@handover
+  term: cooperative-rebalancing
+- step: stuck-worker
+  frame: Here's a worker that isn't silent at all. C renews its lease every {{renew_s}}, on time. But
+    the part of its program that does the jobs hangs, and partition 9's jobs pile up.
+  ask: Worker C renews its lease on time, but partition 9 hasn't moved for a minute. How would you notice?
+  answers:
+    right:
+    - Watch the work, not the renewals. If jobs are waiting and the offset stands still, give the partition
+      to someone else.
+    - Compare the saved offset with the newest job. If it hasn't moved for a while and jobs wait, C is
+      stuck.
+    wrong:
+    - says: The lease will run out
+      breaks: C keeps renewing it, so it never does.
+    - says: Have the thread that does the jobs renew the lease
+      breaks: One slow call to a partner then costs C every partition it has.
+    - says: Move any partition that is far behind
+      breaks: After a busy spell many are behind and moving well. Each move would slow them more.
+  hint: A renewal says the program is running. What would tell you that it's working?
+  beats:
+  - say: A renewal proves the program is running. It doesn't prove it's working. So watch the work.
+  - say: 'Every {{read_s}}, the coordinator reads each partition''s offset, and the number of its newest
+      job. The gap is the consumer lag: how many jobs are waiting.'
+    board: alive-not-working@silent
+    note: 'consumer lag: jobs waiting'
+  - say: If a partition has had jobs waiting, and its offset hasn't moved, for {{stuck_s}}, it goes to
+      another worker. Nobody asks C. The next token shuts it out.
+    board: alive-not-working@seen
+  - say: Why that long? A try is cut off after {{job_limit_s}}, and the next follows at once. After {{tries}}
+      the job is set aside for a person to look at. So one hard job takes {{give_up_s}} at most.
+  - say: When a partner is down, every partition that waits for it looks stuck. So with each renewal,
+      a worker also says which partitions wait on a partner. Those stay where they are.
+  - say: If all of C's partitions are stuck, it gets no more until it has restarted. But if a third of the workers stand still at once, it's something they share, such as the points database. Then nothing moves, nobody is barred, and a person is called.
+    board: map@stuck-worker
+  term: consumer-lag
+- step: balance
+  frame: C has restarted, and our four workers own three partitions each again. The plan looks even. But
+    one of those partitions holds a very big customer.
+  ask: Every worker owns three partitions. How would you find out whether the work is really even?
+  answers:
+    right:
+    - Measure how busy each partition keeps its worker, and compare the busiest worker with the average.
+    - Look at busy time, not the count. Then move one partition off the busiest worker.
+    wrong:
+    - says: They all have three, so it is even
+      breaks: A is busy 50% of the time, and B 22%. Three each, and far from even.
+      shows: busy@before
+    - says: Look at how many jobs are waiting for each worker
+      breaks: A worker that is nearly full but keeping up has none waiting. So you'd see nothing until
+        it's too late.
+    - says: Move a partition whenever one worker is busier than another
+      breaks: Some worker always is. Partitions would move back and forth, and stop each time.
+  hint: Two partitions can carry very different amounts of work. What could each worker measure about
+    its own?
+  beats:
+  - say: Each worker times how busy each partition keeps it, and sends that with its renewal. A is at
+      50%, B at 22%, and the average is 35.
+    board: busy@before
+  - say: Two readings. The busiest worker against the average says whether the work is even. How long
+      the oldest job has waited says whether we keep up.
+    board: two-readings@rows
+    note: even? keeping up?
+  - say: If all are equally busy and every partition falls behind, no move helps. Add workers.
+  - say: When the busiest is above {{tilt_start}} the average for {{tilt_wait_min}}, move one partition,
+      the one that brings it down most. Here that's 7, from A to B. Both end at 36%.
+    board: busy@after
+  - say: We stop once the busiest is down to {{tilt_stop}} the average. Starting at one level and stopping
+      at a lower one is called hysteresis. It keeps a partition from bouncing back and forth.
+    note: 'hysteresis: start high, stop lower'
+  - say: Nothing moves while the busiest worker is under {{busy_floor}} busy. On a quiet night, uneven work does no harm.
+  - say: A machine can also turn slow. If one worker takes {{slow_ratio}} as long as the others for each job, for {{tilt_wait_min}}, the machine is at fault. It hands over all its partitions, and gets none until it has restarted.
+  - say: It can only move whole partitions. One with more than its own {{partition_limit}} to do stays
+      behind wherever it goes.
+    board: map@balance
+  term: hysteresis
+- step: new-coordinator
+  frame: Workers can die, freeze, get stuck or be too busy, and something notices. That something is the
+    coordinator. Now its own machine dies.
+  ask: The coordinator dies. What stops working, what keeps working, and who takes over?
+  answers:
+    right:
+    - Jobs go on, because workers renew with the store. Only changes wait, until a standby takes over
+      and reads the saved plan.
+    - A standby with its own claim on the lead. The plan, tokens and half-done moves are all in the store,
+      so it carries on.
+    wrong:
+    - says: Everything stops until it is back
+      breaks: Jobs don't stop. Workers have their partitions, and renew with the store. Only changes wait.
+      shows: no-coordinator@both
+    - says: Run two coordinators at the same time
+      breaks: They'd write two different plans, which is the problem we fixed in step 3.
+    - says: The standby keeps its own copy of the plan in memory
+      breaks: It may have missed the last move, and would give a partition to its old owner.
+  hint: We already know how to notice a silent machine, and how to refuse an old one. Can the coordinator
+    use the same two ideas?
+  beats:
+  - say: Use the same trick. The coordinator holds a lease of its own in the coordination store, and two
+      standbys wait.
+  - say: When that lease runs out, the first standby to take it leads. Taking it is one step that can't
+      be split, so only one wins. That's leader election.
+    board: no-coordinator@standby
+    note: 'leader election: first to take it'
+  - say: The new one works nothing out from memory. The plan, the tokens and every half-done move are
+      in the store, so it reads them and carries on.
+  - say: An old coordinator that wakes up is refused, just like Worker A. Each new lead gets a higher
+      number, and the store takes a change only with the newest.
+  - say: The cost shows when two die together. If B dies, and then the coordinator just before it looks, two leases have to run out. B's jobs wait up to {{both_die_s}}. That's past our {{promise_s}}, and we say so.
+  - say: And that's the whole design.
+    board: map@new-coordinator
+  term: leader-election
+recap:
+- say: Here's the whole system. We started with one worker, then broke ownership in every way it really
+    breaks.
+  board: map
+- say: The points and the offset are saved together, and the queue is split by customer, with one owner
+    for each partition.
+  board: flow-job
+- say: One coordinator writes one plan. A lease says when a worker is gone, and the next owner starts
+    at the saved offset.
+  board: flow-takeover
+- say: A lease can be wrong, so the token makes it safe. And a call outside our database carries the same
+    key on every try.
+- say: When a worker joins, only the extra moves, and the old owner lets go first. We watch the work itself,
+    so a stuck worker or a busy one shows.
+- say: If you remember one thing, make it this. You can't be sure that a silent worker is dead. So make
+    its late work harmless.

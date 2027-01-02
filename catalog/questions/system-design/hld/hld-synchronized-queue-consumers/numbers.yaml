@@ -1,0 +1,211 @@
+# The numbers of this question. Each one shows only where it decides something; the outline
+# names which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: peak_jobs
+    label: Jobs added a second at the busiest
+    value: 4000
+    unit: jobs a second
+  - id: job_ms
+    label: Time to do and save one job
+    value: 10
+    unit: milliseconds
+  - id: runs_at_once
+    label: Jobs a worker runs at once, each from a different partition
+    value: 5
+    unit: jobs
+  - id: partitions
+    label: Partitions we split the queue into
+    value: 120
+    unit: partitions
+  - id: target_fill
+    label: How busy we let a worker be at the peak, so that others can die
+    value: 70
+    unit: '%'
+  - id: queue_days
+    label: How long the queue keeps a job
+    value: 7
+    unit: days
+  - id: renew_s
+    label: How often a worker renews its lease
+    value: 3
+    unit: seconds
+  - id: lease_s
+    label: How long a lease lasts after the last renewal
+    value: 10
+    unit: seconds
+  - id: sweep_s
+    label: How often the coordinator looks at the leases
+    value: 1
+    unit: second
+  - id: open_s
+    label: Time for a new owner to hear of a partition and open it, at most
+    value: 1
+    unit: second
+  - id: txn_limit_s
+    label: How long the database lets one transaction stay open
+    value: 1
+    unit: second
+  - id: call_slots
+    label: Calls to partners a worker makes at once, apart from its other jobs
+    value: 5
+    unit: slots
+  - id: slow_ratio
+    label: A worker's time for one job against the others', when we call its machine slow
+    value: 2
+    unit: times
+  - id: promise_s
+    label: How soon a dead worker's jobs must be moving again
+    value: 15
+    unit: seconds
+  - id: job_limit_s
+    label: When a try at a job is cut off
+    value: 5
+    unit: seconds
+  - id: tries
+    label: Tries before a job is set aside
+    value: 3
+    unit: tries
+  - id: read_s
+    label: How often the coordinator reads each partition's progress
+    value: 5
+    unit: seconds
+  - id: stuck_s
+    label: How long a partition may stand still with jobs waiting
+    value: 20
+    unit: seconds
+  - id: tilt_start
+    label: Busiest worker against the average, when we start to move
+    value: 1.25
+    unit: times
+  - id: tilt_stop
+    label: Busiest worker against the average, when we stop moving
+    value: 1.1
+    unit: times
+  - id: tilt_wait_min
+    label: How long the work must be uneven before anything moves
+    value: 5
+    unit: minutes
+  - id: busy_floor
+    label: How busy the busiest must be before anything moves
+    value: 40
+    unit: '%'
+  - id: save_ms
+    label: The part of a job's time spent saving the transaction
+    value: 8
+    unit: milliseconds
+  - id: batch_jobs
+    label: Jobs saved together in one transaction on a busy partition
+    value: 20
+    unit: jobs
+
+sums:
+  - id: partition_limit
+    label: Jobs a second one partition can do
+    formula: 1000 / job_ms
+    unit: jobs a second
+    how: Its jobs run one after another, so a second holds as many as fit end to end.
+  - id: worker_rate
+    label: Jobs a second one worker can do
+    formula: runs_at_once * partition_limit
+    unit: jobs a second
+    how: The jobs it runs at once, times what each of those partitions does in a second.
+  - id: min_partitions
+    label: Fewest partitions that can carry the peak
+    formula: ceil(peak_jobs / partition_limit)
+    unit: partitions
+    how: The peak, divided by what one partition can do.
+  - id: partition_fill
+    label: How full an average partition is at the peak
+    formula: 100 * (peak_jobs / partitions) / partition_limit
+    unit: '%'
+    how: The peak shared over our partitions, against the most one can do.
+  - id: workers
+    label: Workers for the peak, with room for one to die
+    formula: ceil(peak_jobs / (worker_rate * target_fill / 100))
+    unit: workers
+    how: The peak, divided by what a worker does when it is as busy as we let it be.
+  - id: partitions_each
+    label: Partitions each worker owns
+    formula: partitions / workers
+    unit: partitions
+    how: The partitions shared over the workers.
+  - id: takeover_s
+    label: Longest wait for the jobs of a worker that dies
+    formula: lease_s + sweep_s + open_s
+    unit: seconds
+    how: The lease, the coordinator's next look, and the opening.
+  - id: catch_up_s
+    label: Time to clear the jobs that piled up in that wait
+    formula: ceil(takeover_s * peak_jobs / (partitions * partition_limit - peak_jobs))
+    unit: seconds
+    how: The jobs that piled up in all partitions, divided by how much faster those work than jobs arrive.
+  - id: give_up_s
+    label: Longest one job can hold its partition
+    formula: tries * job_limit_s
+    unit: seconds
+    how: Every try, each cut off at its limit, one straight after the other.
+  - id: both_die_s
+    label: Longest wait when the coordinator dies just before it notices
+    formula: 2 * lease_s + 2 * sweep_s + open_s
+    unit: seconds
+    how: The wait for one dead worker, plus the coordinator's own lease and the standby's look.
+  - id: partition_share
+    label: The most of a worker that one partition can use
+    formula: 100 * partition_limit / worker_rate
+    unit: '%'
+    how: What one partition can do, against what a worker can do.
+  - id: batch_ms
+    label: Time for a batch of jobs saved together
+    formula: batch_jobs * (job_ms - save_ms) + save_ms
+    unit: milliseconds
+    how: The work of each job, then one save for all of them.
+  - id: apart_ms
+    label: Time for the same jobs saved one at a time
+    formula: batch_jobs * job_ms
+    unit: milliseconds
+    how: The jobs, times what one takes with its own save.
+  - id: batch_rate
+    label: Jobs a second one partition does in batches
+    formula: round(1000 * batch_jobs / batch_ms)
+    unit: jobs a second
+    how: The jobs in a batch, times how many batches fit in a second.
+  - id: notice_s
+    label: Longest a stuck partition stands still before it is moved
+    formula: stuck_s + read_s
+    unit: seconds
+    how: The wait before we call it stuck, plus one more reading that may be needed to see it.
+  - id: ids_kept
+    label: Job ids kept at once, if the busiest hour lasted all week
+    formula: peak_jobs * 86400 * queue_days
+    unit: ids
+    how: The jobs a second at the peak, times the seconds in the days we keep an id.
+  - id: caught_up_s
+    label: When the jobs that piled up are cleared
+    formula: takeover_s + catch_up_s
+    unit: seconds
+    how: The longest wait, then the time to clear what came in meanwhile.
+    aside: true
+  - id: given_at
+    label: When the coordinator has named new owners, at the latest
+    formula: lease_s + sweep_s
+    unit: seconds
+    how: The lease, then the coordinator's next look.
+    aside: true
+  - id: lead_ends
+    label: When the dead coordinator's own lease runs out
+    formula: 2 * lease_s + sweep_s
+    unit: seconds
+    how: It renewed just before it died, when the first worker's lease had already run out.
+    aside: true
+  - id: lead_taken
+    label: When the standby leads
+    formula: 2 * lease_s + 2 * sweep_s
+    unit: seconds
+    how: The end of the coordinator's lease, then the standby's next look.
+    aside: true
+  - id: batch_work
+    label: The work in a batch, before its one save
+    formula: batch_jobs * (job_ms - save_ms)
+    unit: milliseconds
+    how: The jobs, times the part of each that isn't the save.
+    aside: true

@@ -1,0 +1,203 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'A shop puts a job in a queue for every sale, and worker machines do the jobs. Most change a customer''s
+  points in our database, and a few call a partner. Workers join, leave and die. Design how they share
+  the queue: every job counts once, none is skipped, one customer''s jobs stay in order, and the work
+  is even. The busy hour brings {{peak_jobs}}, and a dead worker''s jobs must move within {{promise_s}}.'
+plan:
+- part: 'Scope: what a job does, order, how long jobs may wait'
+  minutes: 5
+- part: One worker, then many
+  minutes: 8
+- part: Who owns what, and a silent worker
+  minutes: 14
+- part: Outside calls, a worker that joins, a planned move
+  minutes: 10
+- part: Stuck workers, even work, and what decides it all
+  minutes: 8
+checkpoints:
+- id: crash-between
+  case: A worker adds Nadia's 40 points and its machine stops. It restarts. Does she get 40 more?
+  passes: No. The points and the number of the next job were saved in one transaction, so both are there
+    or neither is.
+  steps:
+  - one-worker
+  hints:
+  - How many separate saves does your worker make?
+  - Could the place in the queue live in the same database as the points?
+  - Save the points and the next job's number in one transaction.
+- id: earn-then-spend
+  case: Nadia earns 40 points and spends 300 a second later. Can the spend run first?
+  passes: No. Both jobs are in the same partition, in order, and one owner does them one after another.
+  steps:
+  - split
+  hints:
+  - Which workers could hold the two jobs?
+  - Order only matters for one customer.
+  - Pick the partition from the customer's id, and give it one owner.
+- id: how-many-parts
+  case: A job takes {{job_ms}}, and the busy hour brings {{peak_jobs}}. How few partitions could carry
+    it?
+  passes: '{{min_partitions}}, since one does {{partition_limit}}. The design has a few times more, to
+    catch up after a stop and to share evenly.'
+  steps:
+  - split
+  hints:
+  - A partition's jobs run one at a time. How many fit in a second?
+  - Divide the peak by what one partition can do.
+  - That gives the fewest. Then take about three times as many.
+- id: two-views
+  case: Worker C joins. B has heard and A hasn't. Who works on partition 5 in your design, right now?
+  passes: 'One worker: the one that the plan names. No worker works out its own share.'
+  steps:
+  - one-plan
+  hints:
+  - Do A and B see the same list of workers?
+  - The same rule on two lists gives two answers.
+  - Have one process write one plan, and have every worker follow it.
+- id: power-cut
+  case: A worker's machine loses power at 10:00:00. When is its next job done, at the latest?
+  passes: 'You can add it up. Here it''s {{takeover_s}}: the lease, the coordinator''s look, and the opening. A half-done transaction was ended long before.'
+  steps:
+  - lease
+  hints:
+  - Who notices the silence, and how?
+  - Add up every wait on the way, not only the first.
+  - A lease of {{lease_s}}, then a look and an opening, a second each.
+- id: back-from-the-dead
+  case: A froze with Nadia's job in hand. B did the job. Now A wakes and saves. What does the database
+    do?
+  passes: It refuses the write, because A's token is older than the one on the offset's row. Nadia has
+    540.
+  steps:
+  - fence
+  hints:
+  - Can A know that it's late?
+  - The database sees both writes. What could tell them apart?
+  - Number each turn, and check the number in the same transaction as the points.
+- id: check-then-freeze
+  case: A checks that its lease is still good, freezes for a minute, and then writes. Is Nadia safe?
+  passes: Yes, because the check that counts is made by the database, in the same transaction as the write.
+  steps:
+  - fence
+  hints:
+  - What can happen between a check and a write?
+  - A check made by the worker is always a little old.
+  - Make the check part of the transaction.
+- id: one-gift-card
+  case: B orders Nadia's gift card and dies before saving. C does the job again. How many cards are there?
+  passes: One. Both tries sent the job's own id, and the partner gave C the first card again.
+  steps:
+  - outside
+  hints:
+  - Can a transaction undo a gift card?
+  - The partner needs to see that it's the same request.
+  - Send the same id on every try.
+- id: fourth-worker
+  case: 12 partitions, three workers, and a fourth joins. How many partitions stop, even for a moment?
+  passes: Three, the ones that move. The other nine keep working.
+  steps:
+  - few-moves
+  - handover
+  hints:
+  - What's a fair share for four workers?
+  - Start from the plan you have.
+  - Take one from each of the three, and leave the rest alone.
+- id: mid-job-move
+  case: Partition 5 is moving from A to D while A is halfway through a job. Is that job done twice?
+  passes: No. A finishes it, saves, and lets go, and D starts at the next one. If A never lets go, a time
+    limit and the next token take over.
+  steps:
+  - handover
+  hints:
+  - Is there any hurry, when both are healthy?
+  - Let A finish first.
+  - Let go, then give. And put a limit on how long you wait.
+- id: alive-and-idle
+  case: A worker renews on time, and one of its partitions has stood still for {{stuck_s}} with jobs waiting.
+    What happens?
+  passes: The coordinator gives the partition to another worker, and the next token shuts the old one out. But if many workers stand still at once, it moves nothing and calls a person, because the cause is something they share.
+  steps:
+  - stuck-worker
+  hints:
+  - What does a renewal prove?
+  - Compare the saved offset with the newest job.
+  - Move a partition that stands still for longer than one bad job can take. First check that it isn't happening to every worker.
+- id: equal-count
+  case: Each worker has three partitions. A is busy 50% of the time, and B 22%. Does your design see it,
+    and what does it do?
+  passes: It sees it, because workers report how busy each partition keeps them. It moves one partition
+    from A to B, and then stops.
+  steps:
+  - balance
+  hints:
+  - What are you counting?
+  - Which one partition brings A down the most, and doesn't just make B the busiest?
+  - Compare the busiest worker with the average, move one, and look again.
+- id: slow-machine
+  case: One worker's machine turns slow. It still works, but each job takes three times as long. What happens
+    to its partitions?
+  passes: Its time for one job stands out against the others'. After {{tilt_wait_min}} all of its partitions
+    are handed over, and it gets none until it has restarted.
+  steps:
+  - balance
+  hints:
+  - Is the work at fault, or the machine?
+  - What could you compare between workers, whatever partitions they hold?
+  - Compare the time for one job, and empty the worker that stands out.
+- id: no-decider
+  case: The coordinator dies halfway through moving partition 5. What happens to jobs, and to the move?
+  passes: Jobs go on. A standby takes the lead, reads the half-done move in the store, and finishes it.
+  steps:
+  - new-coordinator
+  hints:
+  - Which machines do workers need, to do a job?
+  - Where is the move written down?
+  - Save each stage of a move, and let a standby pick it up.
+- id: poison
+  case: One job fails on every worker. Do the jobs behind it ever run?
+  passes: Yes. After {{tries}} it's set aside with that customer's later jobs, and everyone else's go
+    on.
+  steps:
+  - bad-job
+  hints:
+  - How many tries is enough?
+  - The offset has to get past it.
+  - Put the job in a table for a person, and move the offset, in one transaction.
+- id: sent-twice
+  case: The shop adds one purchase to the queue twice. Does Nadia get her 40 points twice?
+  passes: No. The job id is saved with the points, and the second one finds it there.
+  steps:
+  - added-twice
+  hints:
+  - Does a token or an offset see these as the same job?
+  - What do the two jobs have in common?
+  - Save the job id in the same transaction, and let each id in only once.
+self_check:
+  mid:
+  - I saved the points and the place in the queue together.
+  - I split the queue by customer, with one owner for each partition.
+  - I gave a dead worker's partitions away after a time I can defend.
+  senior:
+  - I saw that a silent worker may come back, and had the database refuse its write.
+  - I sent the same id to the partner on every try.
+  - I moved few partitions when a worker joined, and had the old owner let go first.
+  - I added up the longest wait and compared it with {{promise_s}}.
+  staff:
+  - I can say at which exact moment the old owner loses its power.
+  - I told a stuck worker from a slow partner.
+  - I measured work rather than partitions, and said when to add workers.
+  - I said what happens when the coordinator, or its store, goes down.
+  - I named the cost of each choice.
+variants:
+- id: any-order
+  title: Long jobs in any order
+  change: Each job converts a video and takes ten minutes. Order does not matter, and nothing is shared
+    between jobs. Would you still split the queue and give each part an owner?
+- id: no-number-check
+  title: A store that can't check a number
+  change: The results go to a service that takes writes but can't compare a number in the same step. What
+    can you still promise, and what would you put in front of it?
+- id: two-regions
+  title: Workers in two regions
+  change: Half of the workers are in another region, and the line between the two drops now and then.
+    Where do the plan and the points live, and what happens on each side when the line drops?
