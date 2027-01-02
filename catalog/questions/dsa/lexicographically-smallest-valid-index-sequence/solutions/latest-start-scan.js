@@ -15,17 +15,20 @@ function smallestValidIndices(word1, word2) {
         latest[j] = pos;
     }
     const seq = [];
-    let j = 0;
+    let placed = 0;
     let changed = false;
-    for (let i = 0; i < n && j < m; i++) {
-        if (word1[i] === word2[j]) {
+    for (let i = 0; i < n && placed < m; i++) {
+        const need = word2[placed];
+        // rest: the latest index where the letters after word2[placed] can start.
+        const rest = latest[placed + 1];
+        if (word1[i] === need) {
             seq.push(i);
-            j++;
-        } else if (!changed && latest[j + 1] > i) {
+            placed++;
+        } else if (!changed && rest > i) {
             seq.push(i);
-            j++;
+            placed++;
             changed = true;
         }
     }
-    return j === m ? seq : [];
+    return placed === m ? seq : [];
 }

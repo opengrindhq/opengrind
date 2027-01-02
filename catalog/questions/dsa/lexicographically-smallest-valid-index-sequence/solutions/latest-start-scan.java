@@ -13,18 +13,21 @@ class Solution {
         }
         int[] seq = new int[m];
         int count = 0;
-        int j = 0;
+        int placed = 0;
         boolean changed = false;
-        for (int i = 0; i < n && j < m; i++) {
-            if (word1.charAt(i) == word2.charAt(j)) {
+        for (int i = 0; i < n && placed < m; i++) {
+            char need = word2.charAt(placed);
+            // rest: the latest index where the letters after word2[placed] can start.
+            int rest = latest[placed + 1];
+            if (word1.charAt(i) == need) {
                 seq[count++] = i;
-                j++;
-            } else if (!changed && latest[j + 1] > i) {
+                placed++;
+            } else if (!changed && rest > i) {
                 seq[count++] = i;
-                j++;
+                placed++;
                 changed = true;
             }
         }
-        return j == m ? seq : new int[0];
+        return placed == m ? seq : new int[0];
     }
 }
