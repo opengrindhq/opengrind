@@ -1,4 +1,10 @@
 class Solution {
+    private double totalAt(int[][] positions, double x, double y) {
+        double sum = 0;
+        for (int[] p : positions) sum += Math.hypot(p[0] - x, p[1] - y);
+        return sum;
+    }
+
     public double getMinDistSum(int[][] positions) {
         int n = positions.length;
         double x = 0, y = 0;
@@ -24,8 +30,9 @@ class Solution {
             y = ny;
             if (moved < 1e-11) break;
         }
-        double sum = 0;
-        for (int[] p : positions) sum += Math.hypot(p[0] - x, p[1] - y);
-        return sum;
+        // The rounds can leave a customer's own spot, so try those spots too.
+        double best = totalAt(positions, x, y);
+        for (int[] p : positions) best = Math.min(best, totalAt(positions, p[0], p[1]));
+        return best;
     }
 }

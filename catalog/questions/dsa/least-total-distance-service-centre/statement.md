@@ -1,9 +1,13 @@
-A delivery company is opening a service centre in a new city. The positions of all its customers are marked on a 2D map. Choose a spot for the centre, anywhere on the map and not only at whole-number coordinates, so that the total straight-line distance from the centre to all the customers is as small as possible.
+A delivery company is opening a service centre in a new city. Each customer is a point on a map. Choose where to put the centre so that the sum of the straight-line distances from it to all the customers is as small as possible.
 
-Given `positions`, where `positions[i]` is `[x, y]` for the ith customer, return that smallest total distance. An answer within 0.00001 of the true value is accepted.
+The centre can be anywhere on the map. Its coordinates can be fractions, and it may be at the same place as a customer.
+
+<figure data-figure="question"></figure>
+
+You are given `positions`, where `positions[i]` is `[x, y]`, the place of customer `i`. Several customers may share a place. Return the smallest possible sum. An answer within 0.00001 of the true value is accepted.
 
 ## Constraints
 
 - `1 <= positions.length <= 50`
 - `positions[i].length == 2`
-- `0 <= x, y <= 100` for every customer
+- `0 <= x, y <= 100` for every customer, and both are integers
