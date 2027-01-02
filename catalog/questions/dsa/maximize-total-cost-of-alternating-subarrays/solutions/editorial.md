@@ -1,6 +1,6 @@
 ## Try every piece
 
-Where you cut decides the signs. Move one cut, and every sign in the piece after it flips. So no element has a fixed sign until the cuts are known.
+Where you cut decides the signs. Move one cut by one place, and every sign in the piece after it flips. So no element has a fixed sign until the cuts are known.
 
 The simplest way is to try every piece that could come last. Say a piece starts at index `start`. Its total is the best total for everything before `start`, plus its own cost.
 
