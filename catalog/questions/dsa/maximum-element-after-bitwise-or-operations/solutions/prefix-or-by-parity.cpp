@@ -8,8 +8,10 @@ public:
         int orByParity[2] = {0, 0};
         int best = 0;
         for (int i = 0; i < (int)a.size(); i++) {
-            orByParity[i % 2] |= a[i];
-            best = max(best, orByParity[i % 2]);
+            int carried = orByParity[i % 2];
+            int reach = carried | a[i];
+            orByParity[i % 2] = reach;
+            best = max(best, reach);
         }
         return best;
     }
