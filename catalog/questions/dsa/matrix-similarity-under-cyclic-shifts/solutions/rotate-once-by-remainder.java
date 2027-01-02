@@ -1,13 +1,16 @@
 class Solution {
     public boolean areSimilar(int[][] mat, int k) {
         for (int i = 0; i < mat.length; i++) {
-            int m = mat[i].length;
-            int s = k % m;
+            int[] row = mat[i];
+            int cols = row.length;
+            int leftOver = k % cols;  // a full turn of cols shifts changes nothing
+            int shift = leftOver;
             if (i % 2 == 1) {
-                s = (m - s) % m;  // a right shift by s is a left shift by m - s
+                shift = (cols - leftOver) % cols;  // right by leftOver is left by the rest of the turn
             }
-            for (int j = 0; j < m; j++) {
-                if (mat[i][(j + s) % m] != mat[i][j]) {
+            for (int j = 0; j < cols; j++) {
+                int source = (j + shift) % cols;
+                if (row[source] != row[j]) {
                     return false;
                 }
             }
