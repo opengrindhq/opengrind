@@ -3,7 +3,9 @@ class Solution {
         List<String> picked = new ArrayList<>();
         picked.add(words[0]);
         for (int i = 1; i < words.length; i++) {
-            if (groups[i] != groups[i - 1]) picked.add(words[i]);
+            int previous = groups[i - 1];
+            int current = groups[i];
+            if (current != previous) picked.add(words[i]);
         }
         return picked;
     }
