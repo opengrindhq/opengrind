@@ -36,7 +36,7 @@ Only two pairs get shorter here, 1 with 4 and 1 with 5. Three more tie, and a ti
 
 ### Why both ways over the street matter
 
-It is tempting to try only the trip that reaches `x` first. That works when `x` is the lower house. Here `x` is the higher one, so that trip walks up to house 4 and comes straight back. It says houses 1 and 5 are 4 steps apart, and they are 2. Trying both ways means we never ask which end is lower.
+It is tempting to try only the trip that reaches `x` first. That works when `x` is the lower house. Here `x` is the higher one, so that trip walks up to house 4 and comes straight back, 8 steps. That leaves walking, 4 steps, when the answer is 2. Trying both ways means we never ask which end is lower.
 
 When `x` and `y` are the same house, both trips cost at least one step more than walking. So walking wins, and no special case is needed.
 
