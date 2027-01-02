@@ -13,24 +13,24 @@ def siamese(m):
 def magic_square(n):
     if n == 2:
         return []
-    if n % 2 == 1:
-        return siamese(n)
+    blocks = [[0]] if n % 2 == 1 else [[0, 2], [3, 1]]
+    m = n // len(blocks)
+    small = siamese(m) if n % 4 != 0 else []
+    grid = []
+    for i in range(n):
+        if n % 4 == 0:
+            grid.append([i * n + j + 1 for j in range(n)])
+        else:
+            grid.append([small[i % m][j % m] + blocks[i // m][j // m] * m * m for j in range(n)])
     if n % 4 == 0:
-        grid = [[i * n + j + 1 for j in range(n)] for i in range(n)]
         for i in range(n):
             for j in range(n):
                 if (i % 4 in (0, 3)) == (j % 4 in (0, 3)):
                     grid[i][j] = n * n + 1 - grid[i][j]
         return grid
-    m, k = n // 2, (n - 2) // 4
-    a = siamese(m)
-    grid = [[0] * n for _ in range(n)]
-    for i in range(m):
-        for j in range(m):
-            grid[i][j] = a[i][j]
-            grid[i][j + m] = a[i][j] + 2 * m * m
-            grid[i + m][j] = a[i][j] + 3 * m * m
-            grid[i + m][j + m] = a[i][j] + m * m
+    if n % 2 == 1:
+        return grid
+    k = (n - 2) // 4
     for i in range(m):
         lo, hi = (1, k) if i == m // 2 else (0, k - 1)
         for j in range(n):

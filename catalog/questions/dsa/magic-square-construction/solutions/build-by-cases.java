@@ -17,29 +17,27 @@ class Solution {
 
     public int[][] magicSquare(int n) {
         if (n == 2) return new int[0][0];
-        if (n % 2 == 1) return siamese(n);
+        int[][] blocks = n % 2 == 1 ? new int[][]{{0}} : new int[][]{{0, 2}, {3, 1}};
+        int m = n / blocks.length;
+        int[][] small = n % 4 != 0 ? siamese(m) : new int[0][0];
+        int[][] grid = new int[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                if (n % 4 == 0) grid[i][j] = i * n + j + 1;
+                else grid[i][j] = small[i % m][j % m] + blocks[i / m][j / m] * m * m;
+            }
+        }
         if (n % 4 == 0) {
-            int[][] grid = new int[n][n];
             for (int i = 0; i < n; i++) {
                 for (int j = 0; j < n; j++) {
-                    grid[i][j] = i * n + j + 1;
                     if ((i % 4 == 0 || i % 4 == 3) == (j % 4 == 0 || j % 4 == 3))
                         grid[i][j] = n * n + 1 - grid[i][j];
                 }
             }
             return grid;
         }
-        int m = n / 2, k = (n - 2) / 4;
-        int[][] a = siamese(m);
-        int[][] grid = new int[n][n];
-        for (int i = 0; i < m; i++) {
-            for (int j = 0; j < m; j++) {
-                grid[i][j] = a[i][j];
-                grid[i][j + m] = a[i][j] + 2 * m * m;
-                grid[i + m][j] = a[i][j] + 3 * m * m;
-                grid[i + m][j + m] = a[i][j] + m * m;
-            }
-        }
+        if (n % 2 == 1) return grid;
+        int k = (n - 2) / 4;
         for (int i = 0; i < m; i++) {
             int lo = (i == m / 2) ? 1 : 0;
             int hi = (i == m / 2) ? k : k - 1;
