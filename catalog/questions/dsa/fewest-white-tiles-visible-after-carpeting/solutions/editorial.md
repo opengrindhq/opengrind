@@ -15,7 +15,7 @@ Step through the picture. Each box is a shorter floor, and its two lines are the
 
 <figure data-figure="both-choices"></figure>
 
-This is correct, because every box tries both choices. But the orange question, three tiles with one carpet, is worked out twice. On a longer floor such repeats pile up, and each tile can double the work. That is O(2^n) time, and O(n) space for calls up to `n` deep.
+This is correct, because every box that isn't blue or grey tries both choices. But the orange question, three tiles with one carpet, is worked out twice. On a longer floor such repeats pile up, and each tile can double the work. That is O(2^n) time, and O(n) space for calls up to `n` deep.
 
 ## Place the carpets one at a time
 
