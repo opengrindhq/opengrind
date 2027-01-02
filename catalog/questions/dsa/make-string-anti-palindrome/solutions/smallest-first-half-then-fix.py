@@ -1,29 +1,28 @@
 def make_anti_palindrome(s: str) -> str:
-    n = len(s)
-    m = n // 2
-    cnt = [0] * 26
-    for ch in s:
-        cnt[ord(ch) - 97] += 1
-    if max(cnt) > m:
+    m = len(s) // 2
+    count = {c: 0 for c in sorted(set(s))}
+    for c in s:
+        count[c] += 1
+    if max(count.values(), default=0) > m:
         return "-1"
-    left = sorted(s)[:m]
-    rem = cnt[:]
-    half = [0] * 26
-    for ch in left:
-        rem[ord(ch) - 97] -= 1
-        half[ord(ch) - 97] += 1
-    right = [0] * m
-    # Each open pair takes one letter from the back. A letter whose remaining copies plus open pairs
-    # against it exceed the number of open pairs would block the completion, so skip such choices.
+    letters = sorted(s)
+    front = letters[:m]
+    left_over = dict(count)          # letters still to place in the back
+    facing = {c: 0 for c in count}   # open pairs with this letter in front
+    for c in front:
+        left_over[c] -= 1
+        facing[c] += 1
+    back = [""] * m                  # back[p] faces front[p], so the back reads from p = m - 1 down
     for p in range(m - 1, -1, -1):
-        forbid = ord(left[p]) - 97
-        viol = [d for d in range(26) if rem[d] + half[d] > p]
-        for c in range(26):
-            if rem[c] == 0 or c == forbid:
+        mirror = front[p]
+        # After this pair, p pairs are open. A letter that needs more than p of them has to go here.
+        must_go = [c for c in count if left_over[c] + facing[c] > p]
+        for letter in count:
+            if left_over[letter] == 0 or letter == mirror:
                 continue
-            if all(d == c or d == forbid for d in viol):
-                rem[c] -= 1
-                half[forbid] -= 1
-                right[p] = c
+            if all(c == letter or c == mirror for c in must_go):
+                back[p] = letter
+                left_over[letter] -= 1
+                facing[mirror] -= 1
                 break
-    return "".join(left) + "".join(chr(97 + c) for c in reversed(right))
+    return "".join(front) + "".join(reversed(back))

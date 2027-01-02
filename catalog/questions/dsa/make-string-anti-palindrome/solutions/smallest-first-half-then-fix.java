@@ -1,29 +1,33 @@
 class Solution {
     public String makeAntiPalindrome(String s) {
         int n = s.length(), m = n / 2;
-        int[] cnt = new int[26];
-        for (char ch : s.toCharArray()) cnt[ch - 'a']++;
-        for (int c : cnt) if (c > m) return "-1";
-        char[] sorted = s.toCharArray();
-        Arrays.sort(sorted);
-        int[] rem = cnt.clone();
-        int[] half = new int[26];
-        for (int i = 0; i < m; i++) { rem[sorted[i] - 'a']--; half[sorted[i] - 'a']++; }
-        int[] right = new int[m];
+        int[] count = new int[26];
+        for (char ch : s.toCharArray()) count[ch - 'a']++;
+        for (int c : count) if (c > m) return "-1";
+        char[] letters = s.toCharArray();
+        Arrays.sort(letters);
+        String front = new String(letters, 0, m);
+        int[] leftOver = count.clone();  // letters still to place in the back
+        int[] facing = new int[26];      // open pairs with this letter in front
+        for (char ch : front.toCharArray()) { leftOver[ch - 'a']--; facing[ch - 'a']++; }
+        char[] back = new char[m];       // back[p] faces front[p], so the back reads from p = m - 1 down
         for (int p = m - 1; p >= 0; p--) {
-            int forbid = sorted[p] - 'a';
-            List<Integer> viol = new ArrayList<>();
-            for (int d = 0; d < 26; d++) if (rem[d] + half[d] > p) viol.add(d);
-            for (int c = 0; c < 26; c++) {
-                if (rem[c] == 0 || c == forbid) continue;
+            int mirror = front.charAt(p) - 'a';
+            // After this pair, p pairs are open. A letter that needs more than p of them has to go here.
+            List<Integer> mustGo = new ArrayList<>();
+            for (int c = 0; c < 26; c++) if (leftOver[c] + facing[c] > p) mustGo.add(c);
+            for (int letter = 0; letter < 26; letter++) {
+                if (leftOver[letter] == 0 || letter == mirror) continue;
                 boolean ok = true;
-                for (int d : viol) if (d != c && d != forbid) ok = false;
-                if (ok) { rem[c]--; half[forbid]--; right[p] = c; break; }
+                for (int c : mustGo) if (c != letter && c != mirror) ok = false;
+                if (ok) {
+                    back[p] = (char) ('a' + letter);
+                    leftOver[letter]--;
+                    facing[mirror]--;
+                    break;
+                }
             }
         }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < m; i++) sb.append(sorted[i]);
-        for (int p = m - 1; p >= 0; p--) sb.append((char) ('a' + right[p]));
-        return sb.toString();
+        return front + new StringBuilder(new String(back)).reverse();
     }
 }
