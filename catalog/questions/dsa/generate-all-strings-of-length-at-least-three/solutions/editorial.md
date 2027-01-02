@@ -16,7 +16,7 @@ With `n` letters there are `n^n` strings of the full length, and making each one
 
 ## Extend with unused characters
 
-Look at `xx` in the middle grid. It uses a letter twice, and adding more letters can't mend that. So everything grown from it is lost too.
+Look at `xx` in the grid of two letters. It uses a letter twice, and adding more letters can't mend that. So everything grown from it is lost too.
 
 The better approach never builds it: only add a letter that is still free. We keep one string, and one flag for each letter that says whether it's used. At each place, we go through the letters in order:
 

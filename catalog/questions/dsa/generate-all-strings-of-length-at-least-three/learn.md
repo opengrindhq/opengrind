@@ -10,7 +10,7 @@ A string that uses a character twice can't be mended by adding more. So only eve
 
 1. Show `question`. Which lengths are allowed here, and why are there only six strings?
 2. How could you be sure to miss nothing, with no cleverness at all? Show `try-all`, then step through it.
-3. Look at the middle grid. Can a string that starts with the same letter twice ever count?
+3. Look at the grid of two letters. Can a string that starts with the same letter twice ever count?
 4. So when should we stop working on it? Show `skip-used`, then step through its first step.
 5. We have recorded the first string. What must we take back to reach the second? Step to check.
 6. What would go wrong if we took the letter off the string but still called it used?
