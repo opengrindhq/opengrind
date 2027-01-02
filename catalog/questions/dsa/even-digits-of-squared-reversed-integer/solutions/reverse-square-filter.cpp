@@ -1,21 +1,20 @@
-#include <algorithm>
 #include <string>
 using namespace std;
 
 class Solution {
 public:
     string reverseSquareEvenDigits(int n) {
-        string rev = to_string(n);
-        reverse(rev.begin(), rev.end());
-        long long r = stoll(rev);
-        string s = to_string(r * r);
-        string out;
-        for (char c : s) {
-            if (c == '0' || c == '2' || c == '4' || c == '6' || c == '8') {
-                if (!out.empty()) out += ' ';
-                out += c;
+        string text = to_string(n);
+        string flipped(text.rbegin(), text.rend());
+        long long back = stoll(flipped);  // a number has no leading zeros, so they drop away here
+        string square = to_string(back * back);
+        string kept;
+        for (char digit : square) {
+            if (string("02468").find(digit) != string::npos) {
+                if (!kept.empty()) kept += ' ';
+                kept += digit;
             }
         }
-        return out;
+        return kept;
     }
 };
