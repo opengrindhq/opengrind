@@ -1,59 +1,61 @@
 def distinct_in_ranges(nums: list[int], ops: list[list[int]]) -> list[int]:
     upd_pos: list[int] = []
     upd_val: list[int] = []
-    queries: list[tuple[int, int, int, int]] = []
+    queries: list[tuple[int, int, int, int, int, int]] = []
+    block = max(1, round(len(nums) ** (2 / 3)))
     for op in ops:
         if op[0] == 1:
-            queries.append((op[1] - 1, op[2] - 1, len(upd_pos), len(queries)))
+            i, j = op[1], op[2]
+            queries.append(((i - 1) // block, (j - 1) // block, len(upd_pos), i, j, len(queries)))
         else:
-            upd_pos.append(op[1] - 1)
+            upd_pos.append(op[1])
             upd_val.append(op[2])
-    arr = list(nums)
-    block = max(1, round(len(arr) ** (2 / 3)))
-    queries.sort(key=lambda q: (q[0] // block, q[1] // block, q[2]))
-    freq = [0] * 1000001
+    arr = [0] + nums  # positions start at 1, so slot 0 is unused
+    queries.sort()  # by block of l, then block of r, then updates before
+    freq = [0] * (max(nums + upd_val) + 1)
     distinct = 0
     answers = [0] * len(queries)
-    cl, cr, ct = 0, -1, 0
-    for l, r, t, idx in queries:
-        while ct != t:
-            forward = ct < t
-            k = ct if forward else ct - 1
+    left, right, done = 1, 0, 0
+    for left_block, right_block, t, l, r, idx in queries:
+        while done != t:
+            forward = done < t
+            k = done if forward else done - 1
             p = upd_pos[k]
-            v = upd_val[k]
-            if cl <= p <= cr:
-                freq[arr[p]] -= 1
-                if freq[arr[p]] == 0:
+            new_val = upd_val[k]
+            old = arr[p]
+            arr[p] = new_val
+            upd_val[k] = old
+            if left <= p <= right:
+                if freq[old] == 1:
                     distinct -= 1
-                if freq[v] == 0:
+                freq[old] -= 1
+                if freq[new_val] == 0:
                     distinct += 1
-                freq[v] += 1
-            upd_val[k] = arr[p]
-            arr[p] = v
-            ct = k + 1 if forward else k
-        while cr < r:
-            cr += 1
-            x = arr[cr]
+                freq[new_val] += 1
+            done = k + 1 if forward else k
+        while right < r:
+            x = arr[right + 1]
             if freq[x] == 0:
                 distinct += 1
             freq[x] += 1
-        while cl > l:
-            cl -= 1
-            x = arr[cl]
+            right += 1
+        while left > l:
+            x = arr[left - 1]
             if freq[x] == 0:
                 distinct += 1
             freq[x] += 1
-        while cr > r:
-            x = arr[cr]
-            freq[x] -= 1
-            if freq[x] == 0:
+            left -= 1
+        while right > r:
+            x = arr[right]
+            if freq[x] == 1:
                 distinct -= 1
-            cr -= 1
-        while cl < l:
-            x = arr[cl]
             freq[x] -= 1
-            if freq[x] == 0:
+            right -= 1
+        while left < l:
+            x = arr[left]
+            if freq[x] == 1:
                 distinct -= 1
-            cl += 1
+            freq[x] -= 1
+            left += 1
         answers[idx] = distinct
     return answers
