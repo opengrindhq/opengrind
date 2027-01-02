@@ -1,10 +1,14 @@
-You are given an `N` by `M` table of cells. Rows run from 0 to `N - 1` and columns from 0 to `M - 1`. `grid[r][c]` is 1 when the cell in row `r` and column `c` is walled off, and 0 when it is open. The top-left cell is always open.
+You are given a grid with `N` rows and `M` columns. `grid[r][c]` is 1 when the cell in row `r` and column `c` is a wall, and 0 when it is open. Rows and columns are numbered from 0. The top-left cell is always open.
 
-A route must start in the top-left cell and finish in the bottom-right cell. Each step moves one cell to the east or one cell to the south, and a route may never enter a walled cell.
+A route starts in the top-left cell and ends in the bottom-right cell. Each step moves one cell right or one cell down. A route never enters a wall.
 
-Write a route as the list of cells it passes through, in order from start to finish, with each cell given as a `[row, column]` pair. Compare two routes cell by cell. A cell is smaller than another when its row is smaller, or when the rows match and its column is smaller. At the first position where two routes differ, the route with the smaller cell comes first.
+Write a route as the list of cells it passes through, in order, including the first and the last. Each cell is a `[row, column]` pair.
 
-Return the route that comes first. If no route exists, return `[[-1, -1]]`.
+To compare two routes, find the first position where their cells differ. The route with the smaller cell there comes first. A cell is smaller when its row is smaller, or when the rows are equal and its column is smaller.
+
+<figure data-figure="question"></figure>
+
+Return the route that comes first. If there is no route, return `[[-1, -1]]`. The bottom-right cell may itself be a wall, and then there is no route.
 
 ## Constraints
 
