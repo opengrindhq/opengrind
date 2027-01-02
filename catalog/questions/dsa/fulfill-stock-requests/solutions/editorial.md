@@ -32,7 +32,7 @@ The picture below runs this on the same example. Compare its grid with the one b
 
 The count for an item always equals its starting units minus the units already handed out. It starts that way, and each success takes off exactly one. So a count above 0 means a unit really is left, and 0 means every unit is gone.
 
-Skipping the "store one less" step breaks this. The picture below shows that mistake on one unit of ink, asked for twice. The second request gets a unit that no longer exists.
+Skipping the "store one less" step breaks this. The picture below shows that mistake on one unit of ink, asked for twice. The second request for ink gets a unit that no longer exists.
 
 <figure data-figure="never-lowered"></figure>
 
