@@ -1,0 +1,213 @@
+# The interviewer's notes for the unread indicator, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the unread badges of a chat app. Each chat shows how many messages you haven't read, and the app's icon shows the total. The numbers have to be right, even for someone who reads on two phones. How would you build it?
+clarifications:
+- ask: Is there already a system that saves and delivers the messages?
+  answer: Yes. You own the badges. You may change how it saves a message, if you need to.
+  shows: question
+- ask: What counts as reading a chat?
+  answer: Opening it. Everything up to the newest message the app had is read, and so is anything that appears while it stays open.
+- ask: Do my own messages count for me?
+  answer: No, never. And replying from the lock screen isn't reading, because the chat wasn't open.
+- ask: What about a deleted message that nobody had read yet?
+  answer: It shouldn't count any more.
+- ask: What does the icon show?
+  answer: All the unread messages added up. Muted chats keep their own badge, but don't add to the icon.
+  shows: chat-list
+- ask: How high does the number have to be exact?
+  answer: Up to 99 in each chat. Past that, "99+" is fine, and it adds 99 to the icon.
+- ask: How fast must a badge change?
+  answer: About two seconds when the app is open. A closed app's icon can take ten.
+- ask: How big are the groups?
+  answer: Up to {{group_members}}. A busy one gets {{group_rate}}.
+- ask: How many people use it, and how many chats does each have?
+  answer: About {{daily_people}} a day, each in about {{chats_per_person}}.
+- ask: How much does one database machine take?
+  answer: Assume about {{db_writes}}, or {{db_reads}}, when each one is small.
+- ask: May a badge be wrong for a moment?
+  answer: For a moment, yes. But it must come right by itself, and it must not hide a message for good.
+- ask: Do we show the sender who has read a message?
+  answer: Not now.
+path:
+- phase: Scope, and what counts as reading
+  minutes: 5
+  steps: []
+- phase: 'A first design: counts, and a live badge'
+  minutes: 7
+  steps:
+  - one-counter
+  - live-badge
+- phase: 'Keeping it right: the clear, two phones, a busy group'
+  minutes: 15
+  steps:
+  - read-position
+  - forward-only
+  - busy-group
+  - skip-some
+- phase: Every phone, missed updates and loading the list
+  minutes: 10
+  steps:
+  - every-phone
+  - catch-up
+  - whole-list
+- phase: The icon of a closed app
+  minutes: 8
+  steps:
+  - closed-app
+  - wait-and-send
+probes:
+- step: one-counter
+  first: Someone writes in a group of eight. What changes in your storage, and for whom?
+  push:
+  - What happens when one of them opens the chat?
+  good: Saves something for each person and chat, raises it for everyone but the sender, and clears only the chat that was opened. A count is a fine start. Starting with the last message read is fine too.
+- step: live-badge
+  first: The app is open on the chat list. How does the number go up without the person doing anything?
+  push:
+  - How do you know which server to send it to?
+  good: Keeps a connection open from each app to a server that holds connections, and a table of which server has which phone. Sees that a closed app needs another way.
+- step: read-position
+  first: She opens a chat that shows 5 unread. Walk me through what her phone sends, and what the server does, message by message.
+  push:
+  - Another message is saved while that request is on its way. What does the badge say afterwards?
+  good: The phone says how far it showed, such as "up to 45", and never just "clear". A message that lands first, 46, still counts, so the badge says 1. Subtracting what was on the badge fails when two phones both do it.
+- step: forward-only
+  first: Her second phone was offline, and now sends a report from an hour ago. What do you save?
+  push:
+  - What if the same report arrives three times?
+  good: Keeps the larger number, in one atomic update, so late and repeated reports change nothing and the phone can safely resend. Refuses a report past the chat's newest message, because it could never be undone.
+- step: busy-group
+  first: A group has {{group_members}} and gets {{group_rate}}. What does one message cost you?
+  push:
+  - Which of that work is the same for every member?
+  good: Sees that a write or a count for each member is {{member_updates}}. Numbers a chat's messages without gaps, saves the newest number once in the same transaction as the message, and lets each phone subtract. One write and one note for each message.
+- step: skip-some
+  first: She replies from the lock screen while a message is still unread. What does her badge say?
+  push:
+  - Now that unread message is deleted. What changes, and where?
+  good: Her own reply must not count, and sending must not mark the other message as read. Keeps short lists of numbers to leave out, hers with her, deleted ones with the chat. A delete tells open phones too. Counting real messages on demand is right but brings back the cost.
+- step: every-phone
+  first: She reads on one phone while the other one is open. How does the other one clear?
+  push:
+  - A new message arrives at the same moment. Can the two updates arrive in the wrong order?
+  good: Sends what was saved and never a count, so the phone can keep the larger of each number. Then the order doesn't matter, and a repeat does no harm.
+- step: catch-up
+  first: A phone is in a tunnel for ten minutes. What happens when it comes out?
+  push:
+  - What if an update is lost while the phone stays connected?
+  good: Connects first, then loads the newest numbers and positions for all her chats, and merges. Nothing is queued for it. An open app asks again every few minutes, so a lost update is put right.
+- step: whole-list
+  first: At the evening peak there are {{list_loads}}. What does one of them read?
+  push:
+  - What if the copy you read is behind?
+  good: Works out {{list_lookups}} against what one database answers. Keeps her positions together, split by person, and the newest numbers in memory, split by chat. Says how a stale copy comes right, and gives it an end, such as {{cache_ttl}}.
+- step: closed-app
+  first: Her app is closed on both phones. How does the number on the icon change?
+  push:
+  - Two of those updates are sent close together. Can the older one win?
+  - How do you know which of her phones are closed, and how do you reach them?
+  good: A server works out the whole total fresh, leaving out muted chats, and sends it through the phone maker. Keeps a lasting list of each person's phones with their push addresses, since the list of open connections can't name a closed one. Sends one person's totals in order. Knows a push may be lost, and that the icon is then wrong until the next one or until she opens the app.
+- step: wait-and-send
+  first: Every member of that busy group has the app closed. What do your servers do for each message?
+  push:
+  - Does a single message from her mother now arrive late?
+  - One of those workers freezes, another takes over, and then the first one wakes up. What does it send?
+  good: Sees that a total for each member at each message is {{burst_lookups}}. Handles the first message at once, then waits a few seconds and sends one total for the rest. The check that nothing new came, and the end of the wait, are one atomic step. A worker checks that it still owns the person right before it sends, and admits that a small window is left.
+- step: mark-unread
+  first: She marks a chat as unread. How does that work in your design?
+  push:
+  - A report from before that is still on its way. What does it do?
+  good: Starts a new turn that is compared before the position, so an older report is refused on the server and on both phones.
+- step: long-lists
+  first: Someone deletes 800 spam messages at once. What happens to your badges?
+  good: Stores runs as ranges, keeps only recent deletions, and falls back to a real count that stops at 100 when the list can't tell.
+- step: lost-machine
+  first: The database machine with this chat is lost, and its copy was a second behind. What does she see?
+  good: Lost positions only bring back messages she has read, until her phone reports again. A lost message number could be given out twice and hide a message, so a save waits for a second machine.
+- step: lost-cache
+  first: The machine that answers the newest numbers dies at the peak. What happens next?
+  push:
+  - Now a server holding {{gateway_phones}} connections dies instead. What do those phones do, and what about the ones that never come back?
+  good: A standby takes over, perhaps a moment behind. Without it, one read goes to the database for each chat and the others wait. Phones keep showing their last badge, and never a zero. After a lost connection server, phones come back after a random wait. Its entry runs out, so the phones that stay away count as closed and get their total.
+- step: mentions
+  first: They want a second badge for messages that name you. What do you add?
+  good: A list in her row of the numbers where she's named, written only for the people named, and counted past how far she has read. A mention of everyone goes on the chat once.
+- step: wrong-badge
+  first: How would you find out that badges are wrong?
+  good: A few phones send what they show, and a slow job counts the real messages and compares. Watches how late updates are, and reports past the newest message.
+wrong_roads:
+- says: Set the count to zero when the chat is opened
+  exposes: A message saved just before the clear is wiped out, and she never saw it.
+  shows: clear-race@clear
+- says: Subtract the number that was on the badge
+  exposes: Two phones that both opened the chat subtract it twice.
+- says: Save whatever the last report says
+  exposes: A phone that was offline moves her back, and messages she read are unread again.
+  shows: late-report@late
+- says: Raise a counter for every member, spread over more machines
+  exposes: One busy group is {{member_updates}}, and a crash halfway leaves some members raised twice.
+  shows: group-writes@each
+- says: Treat sending a message as having read the chat
+  exposes: She replied from the lock screen, and the message she hadn't opened disappears from her badge.
+- says: Send each phone its new count
+  exposes: Two counts can cross on the way, and the older one wins.
+  shows: crossing@counts
+- says: Keep a running total for the icon
+  exposes: Every missed or doubled step leaves it wrong for good.
+levels:
+  mid: Keeps a count or a last message read for each person and chat, and updates an open app over a live connection. Once shown a message that lands during a clear, sends how far she read. Keeps the larger number for two phones.
+  senior: Finds the lost message without being shown it. Numbers a chat's messages, saves the newest once, and subtracts, so a busy group costs one write. Leaves out her own and deleted messages. Sends saved numbers to phones and not counts, and reloads everything after a gap.
+  staff: 'Shows that every update is safe to repeat and to arrive late, and names the one place where that fails: the total in a push. Orders and folds those. Says how long each number can be wrong after each failure, sizes the list loads, and says how wrong badges would be found.'
+rubric:
+- dimension: requirements
+  strong: Asks what counts as reading, whether her own messages count, what muted chats do, how exact the number is, and how fast open and closed apps must change.
+  weak: Starts on a counter without asking what reading means, or never mentions the second phone.
+  level:
+    mid: Asks what clears a badge, and how fast.
+    senior: Asks about her own and deleted messages, and muted chats, before designing.
+    staff: Asks which way a badge may be wrong, and for how long.
+- dimension: estimation
+  strong: Works out a busy group's updates against one database, and the lookups of a list load, and lets each decide something.
+  weak: Long arithmetic about storage that changes nothing, or no size for a busy group.
+  level:
+    mid: Multiplies members by messages once asked what a big group costs.
+    senior: Does it unasked, and uses it to drop the write for each member.
+    staff: Also sizes list loads and the totals for closed apps, and says which costs more.
+- dimension: architecture
+  strong: One number saved for the chat and one for each person, live notes through servers that hold connections, newest numbers in memory, and a worker that adds up totals for closed apps.
+  weak: A counter for every member, raised and cleared from several places.
+  level:
+    mid: Reaches a working live badge, with help on the busy group.
+    senior: Splits what belongs to the chat from what belongs to the person, unprompted.
+    staff: Says which store is split by what, and which can be rebuilt.
+- dimension: deepDive
+  strong: Walks one message against one clear, one late report, and two crossing updates, and shows the number after each.
+  weak: Says it's consistent, without trying a case.
+  level:
+    mid: Follows the case once it's given.
+    senior: Brings up the cases alone, and fixes them with one rule.
+    staff: Also covers a crash between two writes, a lost machine, and the order of pushes.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: messages in a chat saved one at a time, a sum that every version of the app must do alike, an icon a few seconds behind.'
+  weak: Presents each choice as free.
+  level:
+    mid: Names the cost of a live connection once asked.
+    senior: Weighs a count for each member against subtraction, with the numbers.
+    staff: Says when copying the newest number to members of small chats would pay off.
+- dimension: communication
+  strong: Starts simple, follows one chat with real numbers, and says what breaks before changing anything.
+  weak: Draws every box first, and can't say what the badge shows at a given moment.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, with one small example throughout.
+    staff: Keeps time, and moves to the closed app's icon before the end.
+notes: >-
+  A candidate may start with a count or with the last message read. Both are fine, so don't correct either.
+  If they start with a count, ask them to walk through opening a chat slowly, and let them find the message that
+  lands in between. Never state it yourself unless they're stuck. If they start with the last message read, go
+  straight to two phones and the busy group. Counting messages on demand is right at small sizes; ask what it costs
+  in a group of {{group_members}}. A counter for each member spread over more machines is not equally good: a crash halfway
+  leaves it wrong for good. Treating a sent message as read and dropping the sender's message from the numbering
+  both fail, so don't accept either. Save time for the closed app, where subtraction isn't free, since
+  many candidates never get there. Judge by what they reached alone. Keep to the phase minutes, and move on
+  when a phase runs out.
