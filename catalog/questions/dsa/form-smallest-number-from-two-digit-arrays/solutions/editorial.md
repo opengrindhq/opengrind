@@ -13,7 +13,7 @@ The picture below runs this on `nums1 = [2, 6, 4]` and `nums2 = [6, 9]`. Each st
 
 It is correct, because the answer uses some digit from each list, and every such choice is tried. Any extra digit would only make the number longer.
 
-The cost is O(n1 × n2) time and O(1) space. With at most 9 digits in each list, that is 81 pairs at most, so it is fast enough here. But most of the grid is wasted work, and the picture shows two ways to skip it.
+The cost is O(n1 × n2) time and O(1) space. With at most 9 digits in each list, that is 81 pairs at most, so it is fast enough here. But most of the grid is wasted work, and there are two ways to skip it.
 
 ## Shared digit first, otherwise the smallest pair
 
