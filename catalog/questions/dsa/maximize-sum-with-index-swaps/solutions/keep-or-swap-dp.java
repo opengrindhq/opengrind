@@ -1,18 +1,28 @@
 class Solution {
     public long maxSum(int[] arr1, int[] arr2) {
+        // best[c]: the best score so far when the last index is kept (c = 0) or swapped (c = 1).
         int n = arr1.length;
-        long[] best = {Math.abs(arr1[0] - arr2[0]), Math.abs(arr1[0] - arr2[0])};
+        long first = Math.abs(arr1[0] - arr2[0]);
+        long[] best = {first, first};
         for (int i = 1; i < n; i++) {
-            long[] next = new long[2];
-            for (int t = 0; t < 2; t++) {
-                int top = t == 0 ? arr1[i] : arr2[i];
-                int bottom = t == 0 ? arr2[i] : arr1[i];
-                long fromKeep = best[0] + Math.abs(top - arr2[i - 1]);
-                long fromSwap = best[1] + Math.abs(top - arr1[i - 1]);
-                next[t] = Math.max(fromKeep, fromSwap) + Math.abs(top - bottom);
+            long kept = best[0];
+            long swapped = best[1];
+            int bottomKept = arr2[i - 1];
+            int bottomSwapped = arr1[i - 1];
+            long gap = Math.abs(arr1[i] - arr2[i]);
+            long[] nextBest = new long[2];
+            for (int choice = 0; choice < 2; choice++) {
+                int top = choice == 0 ? arr1[i] : arr2[i];
+                long linkKept = Math.abs(top - bottomKept);
+                long linkSwapped = Math.abs(top - bottomSwapped);
+                long fromKept = kept + linkKept;
+                long fromSwapped = swapped + linkSwapped;
+                long total = Math.max(fromKept, fromSwapped) + gap;
+                nextBest[choice] = total;
             }
-            best = next;
+            best = nextBest;
         }
-        return Math.max(best[0], best[1]);
+        long result = Math.max(best[0], best[1]);
+        return result;
     }
 }
