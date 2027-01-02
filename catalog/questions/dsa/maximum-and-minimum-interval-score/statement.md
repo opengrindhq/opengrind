@@ -1,10 +1,14 @@
-You are given an array `values` of `N` integers, where `N` is its length.
+You are given an array `values` of `N` integers.
 
 Pick two integers `X` and `Y` with `X <= Y` to make an interval `[X, Y]`. They can be any integers, including ones that are not in the array.
 
-Start a score at 0 and go through the array once. A value inside the interval adds 1 to the score. A value outside the interval subtracts 1.
+The interval gets a score, which starts at 0. Each value from `X` to `Y`, both ends included, adds 1. Every other value subtracts 1. A value that appears more than once counts each time.
 
-Return two numbers: the largest final score that any interval can give, then the smallest.
+The picture shows the fourth example with one possible interval as a band.
+
+<figure data-figure="question"></figure>
+
+Return two numbers: the largest score that any interval can give, then the smallest.
 
 ## Constraints
 
