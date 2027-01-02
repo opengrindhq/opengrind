@@ -12,7 +12,7 @@ The picture below walks a small grid with one wall. Watch cell `1, 1`, just abov
 
 It is a dead end, and the walk finds that out twice: once from above and once from the left. Here that costs one extra visit. In a large blocked area there are many ways into each cell, and every way in searches it again.
 
-In the worst case the work doubles with each step, which is O(2^(N+M)) time. The route and the calls hold at most `N + M - 1` cells, so the space is O(N+M). On the larger tests, 400 by 400, this runs out of time.
+In the worst case the work doubles with each step, which is O(2^(N+M)) time. The route and the calls hold at most `N + M - 1` cells, so the space is O(N+M). On some of the 400 by 400 tests, this runs out of time.
 
 ## Mark what reaches the finish, then walk
 
