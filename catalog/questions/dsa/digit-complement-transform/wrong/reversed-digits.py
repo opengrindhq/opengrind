@@ -1,7 +1,10 @@
 def digit_complement(n: int) -> int:
     # Wrong on purpose: builds the answer from the last digit first, so the digits come out reversed.
-    result = 0
-    while n > 0:
-        result = result * 10 + (9 - n % 10)
-        n //= 10
-    return result
+    rest = n
+    total = 0
+    while rest > 0:
+        digit = rest % 10
+        mapped = 9 - digit
+        total = total * 10 + mapped
+        rest //= 10
+    return total

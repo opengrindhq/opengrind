@@ -1,6 +1,8 @@
-Given a positive integer `n`, change each digit `d` of `n` into `9 - d`. Then return the integer that the new digits form, in the same order as the original digits.
+You are given a positive integer `n`. Change each digit `d` of `n` into `9 - d`, and keep the digits in the same order. Return the integer that the new digits form.
 
-Leading zeros are dropped, so a 9 at the front can disappear: `90` becomes `09`, which is the integer `9`.
+<figure data-figure="question"></figure>
+
+Zeros at the front are dropped. So `90` becomes `09`, which is the integer `9`.
 
 ## Constraints
 
