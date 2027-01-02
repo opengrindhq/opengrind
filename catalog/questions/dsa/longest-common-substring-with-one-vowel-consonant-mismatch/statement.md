@@ -1,8 +1,12 @@
-Two strings `s` and `t` are given. Find the longest substring of `s` that can be matched against a substring of `t` of the same length, where the two substrings agree letter for letter except at most one position.
+You are given two strings, `s` and `t`. A match is a substring of `s` and a substring of `t` with the same length, compared letter by letter. A substring is a run of neighbouring letters.
 
-A single mismatch is allowed only when both letters are vowels or both are consonants. Vowels are `a`, `e`, `i`, `o` and `u`; every other letter is a consonant. A pair such as `a` and `e`, or `b` and `d`, may be the one mismatch. A pair such as `a` and `b` may not appear inside a match at all.
+In a match, every position must hold two equal letters, except for at most one position. At that one position, the letters must be of the same kind: both vowels or both consonants. The vowels are `a`, `e`, `i`, `o` and `u`. Every other letter is a consonant, `y` included.
 
-Return the length of the longest such match. If no pair of letters, one from `s` and one from `t`, is allowed to match (every such pair is a vowel against a consonant), return 0.
+So `a` against `e` may be the one mismatch, and so may `b` against `d`. But `a` against `b` can never be in a match.
+
+Return the length of the longest match. If there is none, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
