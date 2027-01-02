@@ -14,7 +14,8 @@ public:
         while (rest > 0) {
             // The list is in order, so the index only ever moves down while the leftover shrinks.
             while (fibs[i] > rest) i--;
-            rest -= fibs[i];
+            long long taken = fibs[i];
+            rest -= taken;
             count++;
         }
         return count;
