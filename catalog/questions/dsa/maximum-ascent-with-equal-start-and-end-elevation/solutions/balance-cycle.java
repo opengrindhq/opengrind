@@ -1,12 +1,18 @@
 class Solution {
     public int maxAscent(int days, int up, int down) {
-        int g = gcd(up, down);
-        long blockDays = (up + down) / g;
-        long blockGain = (long) up * down / g;
-        return (int) ((days / blockDays) * blockGain);
-    }
-
-    private int gcd(int a, int b) {
-        return b == 0 ? a : gcd(b, a % b);
+        int a = up, b = down;
+        while (b > 0) {
+            int rest = a % b;
+            a = b;
+            b = rest;
+        }
+        int g = a; // the greatest common divisor
+        long ups = down / g;   // ascending days in one block
+        long downs = up / g;   // descending days in one block
+        long blockDays = ups + downs;
+        long blockGain = ups * up;
+        long blocks = days / blockDays;
+        long total = blocks * blockGain;
+        return (int) total;
     }
 }

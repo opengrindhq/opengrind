@@ -2,6 +2,9 @@ def max_ascent(days: int, up: int, down: int) -> int:
     best = 0
     for ups in range(days + 1):
         total = ups * up
-        if total % down == 0 and ups + total // down <= days:
+        downs = total // down
+        rest = total % down  # metres still above the start
+        used = ups + downs
+        if rest == 0 and used <= days:
             best = max(best, total)
     return best
