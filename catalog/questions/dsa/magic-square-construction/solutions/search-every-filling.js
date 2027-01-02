@@ -2,7 +2,6 @@ function magicSquare(n) {
     const total = n * (n * n + 1) / 2;
     const grid = Array.from({ length: Math.max(n, 0) }, () => new Array(n).fill(0));
     const used = new Array(n * n + 1).fill(false);
-    let rowsTried = 0;
 
     function fits(r, c) {
         let row = 0, column = 0, falling = 0, rising = 0;
@@ -22,16 +21,17 @@ function magicSquare(n) {
     }
 
     function place(cell) {
-        if (cell === n * n) return true;
         const r = Math.floor(cell / n), c = cell % n;
         for (let value = 1; value <= n * n; value++) {
             if (used[value]) continue;
             grid[r][c] = value;
             used[value] = true;
             if (fits(r, c)) {
-                const solved = place(cell + 1);
-                if (cell === n - 1) rowsTried++;
-                if (solved) return true;
+                if (c === n - 1) {
+                    const fullRows = r + 1;
+                    if (fullRows === n) return true;
+                }
+                if (place(cell + 1)) return true;
             }
             used[value] = false;
             grid[r][c] = 0;
