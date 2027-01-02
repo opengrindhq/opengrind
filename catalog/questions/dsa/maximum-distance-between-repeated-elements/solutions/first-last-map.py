@@ -1,9 +1,10 @@
 def max_distance(nums: list[int]) -> int:
-    first = {}
+    first: dict[int, int] = {}
     best = 0
-    for i, x in enumerate(nums):
-        if x in first:
-            best = max(best, i - first[x])
-        else:
-            first[x] = i
+    for i, value in enumerate(nums):
+        if value not in first:
+            first[value] = i  # written once, so it stays the earliest copy
+        start = first[value]
+        gap = i - start  # 0 when this is the first copy
+        best = max(best, gap)
     return best
