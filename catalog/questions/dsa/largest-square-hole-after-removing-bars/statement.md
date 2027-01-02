@@ -1,6 +1,12 @@
-A board is cut by horizontal lines and vertical lines into unit squares. There are `n + 2` horizontal lines, numbered from `1` to `n + 2`, and `m + 2` vertical lines, numbered from `1` to `m + 2`. The first and last line in each direction always stay.
+A board is cut by horizontal and vertical lines into unit squares. There are `n + 2` horizontal lines, numbered from `1` to `n + 2`, and `m + 2` vertical lines, numbered from `1` to `m + 2`.
 
-Only the lines listed in `h_bars` (horizontal) and `v_bars` (vertical) may be taken out. You may take out any of them, or none. Once some lines are gone, the unit squares next to each other join into holes: in each direction, a hole spans the space between two neighbouring lines that are left. Return the area of the largest hole that is a square.
+You may take out any of the lines listed in `h_bars` (horizontal) and `v_bars` (vertical), or none of them. Every other line stays. The lists can be in any order, and never hold the first or last line of a direction.
+
+Taking out a line joins the cells on its two sides. A hole is the space between two neighbouring horizontal lines that are left and two neighbouring vertical lines that are left.
+
+Return the area of the largest hole that is a square.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
