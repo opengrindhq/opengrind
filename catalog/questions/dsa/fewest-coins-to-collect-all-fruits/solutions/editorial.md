@@ -37,7 +37,7 @@ So keep a line of the purchases that can still win. Before filling box `f`:
 
 Now costs rise from front to back, so the front is the smallest box in reach. Box `f` is its price plus the front's cost.
 
-The picture below fills the same boxes. Watch the line under them: numbers leave from both ends, and only the front is read.
+The picture below fills the same boxes. Watch the line under them: numbers leave from both ends, and only the front fills a box.
 
 <figure data-figure="line"></figure>
 
