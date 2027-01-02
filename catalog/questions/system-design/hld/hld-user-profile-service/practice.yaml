@@ -1,0 +1,185 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that stores user profiles, with a name, photo, bio and settings, for {{users}}. Other parts of the
+  product read them {{peak_reads}} at peak, usually a screen of people at a time. People edit their own from several devices, and no
+  saved edit may be lost. It runs in three data centers, and must survive losing one.
+plan:
+- part: 'Scope: how fresh, two devices, what must survive'
+  minutes: 5
+- part: One table, and two devices that edit at once
+  minutes: 10
+- part: Far more reads than one database can answer
+  minutes: 12
+- part: A machine dies, or only seems to
+  minutes: 10
+- part: A data center goes dark
+  minutes: 8
+checkpoints:
+- id: old-form
+  case: Priya's laptop opened her form with photo Beach. Her phone saves photo Graduation. The laptop saves bio "Nurse". What
+    photo does she have?
+  passes: Graduation. The laptop sends only the bio, so the photo isn't touched.
+  steps:
+  - changed-fields
+  hints:
+  - What does the laptop send when she taps Save?
+  - She never changed the photo on the laptop.
+  - Send only the changed fields, and set only those columns.
+- id: two-bios
+  case: Both devices hold bio "Nurse" at version 7. The phone saves "Nurse in Pune", then the laptop saves "Nurse and runner".
+    What does Priya see?
+  passes: The phone's edit makes version 8. The laptop's is refused, and Priya is shown both.
+  steps:
+  - version-check
+  hints:
+  - How could the database know the laptop's form is old?
+  - Give the row a number that goes up with every edit.
+  - Apply an edit only if the row is still at the version it started from, in one statement.
+- id: same-moment
+  case: Two edits from version 7 reach the database in the same instant. Can both be applied?
+  passes: No. The check is part of the write, so the second one finds version 8 and changes nothing.
+  steps:
+  - version-check
+  hints:
+  - Where is the version checked, and when?
+  - A gap between the check and the write lets another edit in.
+  - Put the check in the WHERE of the update itself.
+- id: read-gap
+  case: '{{peak_reads}} arrive, and one database answers {{db_reads}}. Which reads reach the database?'
+  passes: Only misses, and people's own views. The cache answers the rest from memory.
+  steps:
+  - cache
+  hints:
+  - How many different people are on all those screens?
+  - The same profiles are read again and again.
+  - Keep copies in memory, and read the database only on a miss.
+- id: own-view
+  case: Priya saves a new bio on her phone, then opens her profile on her laptop. What does the laptop show?
+  passes: The new bio. Reads of her own profile skip the cache and go to the database that takes her edits.
+  steps:
+  - cache
+  hints:
+  - Could the cache near her laptop still hold the old bio?
+  - How often does a person open their own profile?
+  - Send the owner's own reads to the primary. They're few.
+- id: slow-reader
+  case: A server read Priya's old row just before she saved photo Hiking. It reaches the cache after the save. Which photo does
+    Ben see?
+  passes: Hiking. The cache holds version 10, and refuses version 9.
+  steps:
+  - newer-only
+  hints:
+  - What is the slow server about to write?
+  - Arriving last shouldn't be enough to win.
+  - Keep the version with each copy, and take only a newer one, in one step.
+- id: find-priya
+  case: A server gets user 4821. How does it know which database to ask, and what changes when you add a database?
+  passes: A hash picks a partition, and a table names its database. A new database takes over some partitions, and the table changes.
+  steps:
+  - split
+  - fifth-database
+  hints:
+  - What do you know about Priya when the request arrives?
+  - Many small slices are easier to move than people.
+  - Hash the ID to a partition, and look the partition up in a small table.
+- id: disk-dies
+  case: The database says "saved", and a second later its disk is gone. Where is Priya's photo?
+  passes: On at least one standby, in another data center. "Saved" waited for it.
+  steps:
+  - copies
+  hints:
+  - How many machines had the edit when you said "saved"?
+  - A copy made later can miss the last edits.
+  - Wait for one standby before you answer, and promote the one further ahead.
+- id: wakes-up
+  case: A primary freezes, you replace it, and it wakes up and takes an edit. What does Priya hear?
+  passes: An error, never "saved". The standby refuses the old number, and her app tries again with the new primary.
+  steps:
+  - one-primary
+  hints:
+  - Whom does a primary need before it can say "saved"?
+  - Could that standby tell an old primary from a new one?
+  - Number the primaries, and have standbys refuse a lower number than the highest they've seen.
+- id: lost-center
+  case: A data center goes dark at peak. How many reads reach your databases, and can they take them?
+  passes: Hardly more than usual. The other data centers have full caches of their own.
+  steps:
+  - full-caches
+  hints:
+  - Where were the profiles that data center had in memory?
+  - If each was cached in one place, a third of them are gone.
+  - Keep a full cache in every data center.
+- id: other-caches
+  case: Priya saves through data center 1, and the server dies right after. When does Ben, in data center 2, see the photo?
+  passes: Usually within a second. A worker in his data center reads the edit from the database's log.
+  steps:
+  - follow-log
+  hints:
+  - Who still knows about the edit when the server is gone?
+  - The database writes every edit to a log.
+  - Follow that log in each data center, and save your place only after the cache has answered.
+- id: stuck-worker
+  case: The worker that updates one data center's cache hangs. What do people there see, and for how long?
+  passes: Old profiles for about {{stale_limit}}. Then they're sent to a data center that's up to date.
+  steps:
+  - follow-log
+  hints:
+  - A quiet log and a stuck worker look the same. How would you tell them apart?
+  - Have the database write something to the log every second.
+  - If another data center's newest tick is well ahead, send people there until the worker catches up.
+- id: power-back
+  case: A data center lost power, and now it's back. Its databases have caught up. Can all its people return at once?
+  passes: No. Its cache is empty, so up to {{center_reads}} would miss, and the databases take {{db_total}}. They return a few at
+    a time.
+  steps:
+  - follow-log
+  hints:
+  - What did the cache keep through the power cut?
+  - The log brings back only the profiles that were edited.
+  - Send a few people at a time, and let the cache fill.
+- id: star
+  case: '{{star_share}} of all reads are for one star. Does one cache machine take them all?'
+  passes: No, and with a data center gone, not even with a full cache in each. So each server also keeps the star for a second.
+  steps:
+  - hot-profile
+  hints:
+  - How many reads can one cache machine answer?
+  - You already have more than one cache.
+  - Keep the busiest profiles in each server's own memory for a second.
+- id: gone-for-good
+  case: Priya deletes her account. A slow server still holds her old profile. Can it bring her back?
+  passes: No. The delete is an edit with a higher version, and it leaves a marker that older copies can't replace.
+  steps:
+  - delete-account
+  hints:
+  - What does the slow server's write get compared with?
+  - If nothing is there, anything looks new.
+  - Keep a marker with a higher version in place of the profile.
+self_check:
+  mid:
+  - I kept the photo file out of the row.
+  - I sent only the fields that changed.
+  - I put a cache in front of the database, with a time limit on each copy.
+  - I split people by a hash of their ID.
+  - I kept more than one copy of each database.
+  senior:
+  - I checked the version and wrote in one statement.
+  - I stopped a slow server from bringing an old profile back.
+  - I said when "saved" may be said, and why.
+  - I stopped an old primary from taking edits.
+  - I worked out what the databases see when a data center goes.
+  staff:
+  - I updated every cache from the database's log.
+  - I said how a stuck worker is noticed, and what people see meanwhile.
+  - I named what each failure costs the person.
+  - I covered a second region, or moving people to a new database.
+variants:
+- id: shared-page
+  title: A page that many people edit
+  change: A team shares one page, and many people change it at the same time. Edits clash all day, not once in a while. Does refusing
+    the older one still work?
+- id: who-may-see
+  title: Different people see different fields
+  change: Priya shows her birthday to friends only. What can you still keep in the cache, and who checks?
+- id: save-everywhere
+  title: Saving must never stop
+  change: Edits must be accepted even while a data center is being replaced. What do you give up, and what happens to two bios?

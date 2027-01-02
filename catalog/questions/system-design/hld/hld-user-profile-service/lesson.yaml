@@ -1,0 +1,400 @@
+# Sam's lesson for the User Profile Service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-row
+  frame: We're building the service that keeps people's profiles, with a name, a photo, a bio and some settings.
+    Priya fills hers in, and Ben, her friend, opens it. Let's start with the least that works.
+  ask: What's the least we need to store Priya's profile and show it to Ben?
+  answers:
+    right:
+    - One server and one database, with a row per person, found by user ID. The photo file goes in file storage, and the
+      row keeps its name.
+    - A table of profiles keyed by user ID, and a service that reads and writes it.
+    wrong:
+    - says: Keep the photo in the row too
+      breaks: It slows down every read of her name. The photo is far bigger than the rest of the profile, and each read
+        would drag it along.
+    - says: Put a cache in front of the database
+      breaks: It solves nothing yet, since one database answers a small app easily. It also makes a second copy that can
+        go wrong. We add one when the reads force us to.
+  hint: Ben's app knows one thing about Priya, her user ID. What could it look up with that?
+  beats:
+  - say: One server, which we'll call the profile service, and one database. The database has a row for each person, found
+      by user ID. Priya is user 4821.
+    board: map@one-row
+  - say: Here's her row. A name, a photo, a bio, and settings. Settings are private, so only Priya gets them back.
+    board: profile-row
+  - say: The photo is a big file, so it isn't in the row. It goes in object storage, such as S3. That's cheap storage for
+      big files, each found by its name. The row keeps the name.
+    note: 'object storage: big files, found by name'
+  - say: A screen with a list of people sends all their user IDs in one call. The service reads those rows together.
+  - say: To edit, Priya's app loads her profile into a form. When she taps Save, it sends the whole form back. Remember that
+      part. It's about to go wrong.
+  term: object-storage
+- step: changed-fields
+  frame: Priya's laptop has the form open, with photo Beach and bio "Student". On her phone, she changes the photo to Graduation.
+    Then the laptop saves a new bio, "Nurse", and sends its whole form. Her photo is Beach again.
+  ask: The laptop saved a bio and brought back the old photo. What should the laptop have sent?
+  answers:
+    right:
+    - Only the bio. It should send just the fields that changed.
+    - The changed field and nothing else, so the database leaves the photo alone.
+    wrong:
+    - says: Let one device open the form at a time
+      breaks: A laptop left open at home would block her phone all day.
+    - says: Have the service read the row, change the bio, and write the whole row back
+      breaks: The same race moves to our server. A photo saved between its read and its write is undone.
+    - says: A version number, so the laptop's save is refused
+      breaks: It refuses an edit that hurt nobody, if the laptop still sends the whole form. First, stop sending what didn't
+        change. Keep the version number. The next step needs it.
+  hint: Look at what the laptop sent. Which part of it did Priya change?
+  beats:
+  - say: Both devices opened the form with photo Beach. The phone saves Graduation, and the row is right.
+    board: lost-photo@photo
+  - say: Then the laptop sends everything in its form. It sent Beach only because Beach was in there. So the old photo is back.
+    board: lost-photo@form
+  - say: 'That''s a lost update: an edit that''s silently undone by a later one that never saw it.'
+    note: 'lost update: silently undone'
+  - say: So send only what changed. The laptop sends the bio, and the database sets that one column. The photo isn't touched.
+    board: both-kept@bio
+  - say: It also covers an old version of the app. It can't wipe a field it has never heard of, if it sends only what changed.
+  - say: The app has to remember what the form held when it opened, so it knows what changed. That's cheap. But this worked
+      because the two edits touched different fields.
+  term: lost-update
+- step: version-check
+  frame: Now both devices show the bio "Nurse". The phone saves "Nurse in Pune". A minute later, the laptop saves "Nurse and
+    runner". Pune is gone, and nobody told Priya.
+  ask: Both devices change the bio. How does the database know the laptop's edit is out of date?
+  answers:
+    right:
+    - A version number on the row. The edit says which version it started from, and the database refuses it if the row has
+      moved on.
+    - Compare and set. Write only if the version is still the one the laptop read, in one statement.
+    wrong:
+    - says: Compare the times of the two edits and keep the later one
+      breaks: The earlier edit still vanishes silently. And the two devices' clocks may disagree.
+    - says: Read the version first, then write if it matches
+      breaks: Another edit can land between the read and the write. The check has to be part of the write.
+    - says: Lock the profile while a form is open
+      breaks: A laptop that was closed and forgotten holds the lock. Someone must time it out, and until then her phone is
+        blocked.
+  hint: The laptop's form was opened before the phone saved. What could the row carry that would show that?
+  beats:
+  - say: Give each row a version number that goes up by one with every edit. An edit says which version it started from.
+    note: 'version: up by one with every edit'
+  - say: Both devices read version 7. The phone saves from 7, so the row is now at 8.
+    board: two-bios@first-save
+  - say: The laptop also saves from 7. But the row is at 8. So the database refuses, and sends back the current profile.
+    board: two-bios@second-save
+  - say: 'It''s called optimistic locking: let everyone edit, and refuse an edit that started from an older version. The check
+      and the write are one statement, so nothing slips in between.'
+    note: 'optimistic locking: refuse an old start'
+  - say: Now the app decides what to do. If only other fields changed, it sends again from the new version, and Priya notices
+      nothing. If the bio itself changed, it shows her both.
+    board: after-refusal
+  - say: Here the bio changed. She joins them into "Nurse in Pune, and runner", and saves from 8. That makes version 9.
+  - say: A lost reply is safe too. The phone sends its edit again, is refused, finds its own bio already there, and stops.
+      If another device changed the bio in between, she's asked to choose.
+  - say: 'We get {{peak_edits}}, so a second request now and then costs almost nothing.'
+  term: optimistic-locking
+- step: cache
+  frame: Edits are safe in one database. But people scroll through lists and chats full of other people, and every name and
+    photo is a profile read. At peak, that's {{peak_reads}}.
+  ask: We get {{peak_reads}}, and one database answers about {{db_reads}}. Most of them ask for the same people. What do we
+    add?
+  answers:
+    right:
+    - A cache in front of the database. Look there first, and on a miss read the database and keep a copy.
+    - Keep copies of profiles in memory, such as in Redis, with a time limit on each.
+    wrong:
+    - says: A bigger database machine
+      breaks: It would have to be many times bigger. The biggest machines cost the most, and it's still one machine to lose.
+    - says: Copies of the database, to share the reads
+      breaks: It takes {{read_copies}} or more, nearly all repeating the same lookups. A few copies will come back later,
+        for a different reason.
+    - says: Let each app keep the profiles it has seen
+      breaks: It isn't enough. Each person meets new people all day, and we can't correct a copy on someone's phone.
+    - says: Split the people over many databases
+      breaks: It takes {{read_copies}} of them just for the reads, mostly answering the same questions again. We will split,
+        once the cache has taken most of the load.
+  hint: The same people are read again and again. Does every one of those reads need the disk?
+  beats:
+  - say: Here are the two, to scale. Our own servers are easy. They keep nothing, so we run many, behind a load balancer.
+      That's a front door that picks a server for each request.
+    board: read-load@gap
+  - say: The database is the hard part. So keep copies of profiles in memory, in a cache, such as Redis.
+    board: map@cache
+  - say: The server looks in the cache first. If the profile isn't there, that's a miss. It reads the database, puts a copy
+      in the cache, and answers.
+    board: cached-read@first-time
+  - say: The next reader finds it there. That's a hit. This pattern is called cache-aside.
+    board: cached-read@next-time
+    note: 'cache-aside: on a miss, load and keep a copy'
+  - say: We plan for {{hit_share}} of reads to be hits. Each copy is dropped after {{short_life}}, so a wrong one can't last
+      for ever.
+  - say: A screen shows many people, and one miss makes the whole screen wait. Even so, {{screen_miss}} of screens have at
+      least one. So our limit of {{read_promise}} has to cover a database read.
+  - say: Priya's own view is different. Her app asks for her own profile apart from everyone else's, and that skips the cache.
+      So any of her devices shows her edit on its next load.
+    note: her own view skips the cache
+  - say: People open their own profile about twice a day, so that adds only {{own_reads}}. The cost is that there are now two
+      copies of her profile, and only one hears about her edit.
+  term: cache-aside
+- step: newer-only
+  frame: Priya saves a new photo, called Hiking. Ben could go on seeing Graduation for {{short_life}}, and he should see the
+    new one within seconds. The obvious fix is to delete her cached copy on every save.
+  ask: We delete the cached profile after each save. How can the old photo still come back?
+  answers:
+    right:
+    - A slow server read the old row before the save, and writes it into the cache after the delete.
+    - A miss that started before the save finishes after it, and puts the old profile back.
+    wrong:
+    - says: It can't, the delete removes it
+      breaks: A server that read the old row before the save can write it back after the delete.
+      shows: late-copy@put-back
+    - says: Delete it a second time, a moment later
+      breaks: One server slower than that moment still wins. It catches most of them, not all.
+    - says: Only if the delete fails
+      breaks: That's one way, and we'd try again. But the old photo can come back even when every call works.
+    - says: Let each copy live for only a few seconds
+      breaks: Most reads of all but the busiest profiles would then miss, and land on the database.
+  hint: Ben's server had a miss just before Priya saved. What is it holding, and what will it do with it?
+  beats:
+  - say: Ben's server misses, and reads her old row. Then it stalls. Meanwhile Priya saves Hiking, and her server deletes
+      the cached copy.
+    board: late-copy@crossing
+  - say: Now Ben's server wakes up, and puts Graduation in the cache. Nothing will correct it until it runs out.
+    board: late-copy@put-back
+  - say: We already have the tool for this. Keep the version number with the cached copy.
+  - say: After a save, the server puts the new profile in the cache itself, as version 10. And the cache takes a copy only
+      if it's newer than the one it holds.
+    board: older-refused@newest
+    note: the cache takes only newer versions
+  - say: Ben's server arrives with version 9, and is turned away. While the cache still holds 10, it doesn't matter who comes
+      last.
+    board: older-refused@turned-away
+  - say: Getting an old copy out of the cache once the real thing has changed is called cache invalidation. It's where most
+      caches go wrong.
+    note: cache invalidation
+  - say: Two rare gaps are left. A server can die after the save, before it tells the cache. We close that one later.
+  - say: And a cache machine can restart empty just before a slow server arrives. So a server never caches a row it read more
+      than a second ago. That makes the gap tiny, though not zero.
+    board: map@newer-only
+  term: cache-invalidation
+- step: split
+  frame: The cache is honest now. But even so, {{miss_reads}} miss it at peak, and all of them land on one database. It should
+    answer {{db_reads}} at most.
+  ask: The cache misses {{miss_reads}}, more than one database should take. How do we share them out, and still find Priya?
+  answers:
+    right:
+    - Split people over several databases by a hash of the user ID.
+    - Hash the ID to one of many partitions, and keep a small table of which database holds each.
+    wrong:
+    - says: Hash the ID and take the remainder by the number of databases
+      breaks: It falls down when we add a fifth database. Most people would have to move.
+    - says: Put each new person on the emptiest database
+      breaks: Then we'd have to store and look up where every single person lives.
+    - says: Split by ranges of user ID
+      breaks: The newest people are often the most active, and they'd all share one range. So one database does most of the
+        work.
+    - says: Add copies of the one database to answer the misses
+      breaks: A copy runs a moment behind, so a miss can load an old profile. And one failure still stops everyone's edits.
+  hint: We always look up by user ID. What could turn that ID into a place, the same way every time?
+  beats:
+  - say: There's the third bar. The misses alone are more than one database should take. So we split the people over {{databases}}.
+    board: read-load@misses
+  - say: Take Priya's ID, and hash it. A hash turns an ID into a number that looks random, so neighbours end up far apart.
+      That number picks one of {{partitions}}.
+    board: pick-database@slice
+    note: 'partition: a slice of the people'
+  - say: A small table says which database holds each partition. Priya is in 37, and 37 is on database C. Every server keeps
+      a copy of the table.
+    board: pick-database@where
+  - say: 'That''s hash partitioning. All of her profile is in one database, so the version check works as before.'
+    note: 'hash partitioning: the ID picks the place'
+  - say: Each database now answers about {{miss_share}} for misses, and a few hundred for people's own profiles. That's about
+      a third of what it can.
+    board: map@split
+  - say: A screen of people asks the databases it needs at the same time. It waits for the slowest one, not for the sum.
+  - say: The cost is anything that isn't by user ID. Finding @priya has no one place to look. And now database C holds the
+      only saved copy of her profile.
+  term: hash-partitioning
+- step: copies
+  frame: Database C saves photo Hiking, and tells Priya "saved". A moment later, its disk fails. There was a copy on another
+    machine, but it was running just behind. It still says Graduation.
+  ask: When may database C tell Priya her photo is saved?
+  answers:
+    right:
+    - Only once another machine has the edit too.
+    - When at least one of its copies has confirmed the edit.
+    wrong:
+    - says: As soon as it's on database C's own disk
+      breaks: If that disk dies next, the edit we promised is gone.
+      shows: copied-later@asked
+    - says: Once all three copies have it
+      breaks: One copy down for an upgrade would stop every save. Nothing is lost, but it costs too much.
+    - says: The cache has it, so it's safe
+      breaks: The cache is memory. It can drop any copy at any time, and a restart empties it. It was never the saved copy.
+  hint: The promise was made by one disk. What would have to be true for it to survive that disk?
+  beats:
+  - say: If database C answers first and copies after, the edit can die with its disk. Then the copy says Graduation.
+    board: copied-later@asked
+  - say: So keep three copies of each database, one in each data center. One is the primary, and takes the edits. The other
+      two are standbys, and copy it.
+    board: three-centers@placed
+    note: one primary, two standbys
+  - say: The primary sends the edit to both standbys. It says "saved" as soon as either one has it.
+    board: wait-for-one@waits
+  - say: 'That''s synchronous replication: a save counts only once a second machine has it too.'
+    note: 'synchronous replication: two machines, then "saved"'
+  - say: Until a standby has the edit, the primary shows it to nobody. Otherwise a cache could keep a version 10 that dies with
+      the primary. The next real version 10 would then be refused, because it isn't newer.
+    note: nobody sees an edit before a standby has it
+  - say: If the primary dies, we compare the two standbys, and promote the one that's further ahead. Every saved edit reached at least one of the two,
+      and they copy in order. So that one has them all.
+    board: wait-for-one@dies
+  - say: The primaries are spread out, so losing a data center takes one or two of them. Our servers and the cache are spread
+      the same way, a third in each.
+    board: three-centers@gone
+  - say: It costs three times the disks, and about {{copy_wait}} more on every save. And if two of the three copies are gone,
+      saves stop until one returns, because a standby left alone may be the one that's behind.
+    board: map@copies
+  term: synchronous-replication
+- step: one-primary
+  frame: Replay Priya's save, with a new failure. The primary of database C isn't dead, only frozen for half a minute. We promote
+    a standby. Then the old one wakes up, still believes it's in charge, and takes her photo.
+  ask: A frozen primary wakes up after we've replaced it, and takes an edit. How do we make sure it can't say "saved"?
+  answers:
+    right:
+    - Number the primaries. The standbys refuse anything from a lower number, and without a standby it can't say "saved".
+    - It needs a standby to confirm, and the standbys already follow the new primary, so they refuse the old one.
+    wrong:
+    - says: Have it check whether it's still the primary before each edit
+      breaks: It can freeze right after the check, and wake up to finish the edit.
+    - says: Have each standby watch the primary and take over when it goes quiet
+      breaks: If the network between them breaks, both can take over.
+    - says: Wait longer before replacing a primary
+      breaks: Saves stop for longer each time one really dies. And a freeze can always last longer than the wait.
+  hint: The old primary can't say "saved" alone. Who does it need, and what could they know?
+  beats:
+  - say: First, one small service decides who is primary. We'll call it the coordinator. It runs on three machines, and acts
+      only when two agree, so a broken network can't leave two sides both deciding. etcd is an example.
+    board: map@one-primary
+    note: 'coordinator: says who is primary'
+  - say: A primary checks in with it every few seconds. Each check-in gives it a lease, the right to lead for a few seconds
+      more. If it's silent until that runs out, the coordinator names a new one, and tells our servers. From its last word to a new one taking edits is about {{takeover}}.
+  - say: Each new primary gets a number, one higher than the last. The old one was 5, and the new one is 6. Before it takes
+      an edit, it tells the other standby its number, and collects any edit it lacks.
+    board: old-primary@takes-over
+  - say: The old one wakes up, and sends Priya's edit marked 5. The standby has seen 6, so it refuses. And without a standby,
+      the old primary can't say "saved".
+    board: old-primary@refused
+  - say: 'That number is a fencing token: it goes up with each new primary, so messages from an old one can be refused.'
+    note: 'fencing token: refuse the old number'
+  - say: Priya's app gets an error, keeps the edit, and sends it again. The new primary takes it. The old one drops the edit
+      it never confirmed, and becomes a standby.
+    board: old-primary@again
+  - say: Reads need a rule too. A server that hasn't heard of the change may still ask the old primary. So a primary reads the
+      row, then checks its lease, and answers only if it still holds.
+    note: 'the number guards edits, the lease guards reads'
+  - say: For those {{takeover}}, people on that database can't save. Their profiles still load, mostly from the cache. One
+      that isn't cached comes from a standby. It may be a moment old, so we don't put it in the cache. Priya's own view comes
+      from there too, so for a few seconds she may miss an edit she's just made.
+  term: fencing-token
+- step: full-caches
+  frame: Now a whole data center goes dark. A third of the cache goes with it, so a third of the cached profiles are gone. All
+    of those reads turn to the databases.
+  ask: One data center goes, and a third of the cache with it. The databases get {{lost_cache_reads}}, and can take {{db_total}}.
+    What would you change beforehand?
+  answers:
+    right:
+    - Keep a full cache in every data center, so the other two already hold the popular profiles.
+    - Don't share one cache across data centers. Give each its own.
+    wrong:
+    - says: Nothing, the cache fills itself again
+      breaks: The databases get more than twice what they can take. Requests queue, time out and are sent again. The cache
+        fills far too slowly, if at all.
+      shows: lost-cache@gone
+    - says: Start spare cache machines when it happens
+      breaks: They start empty, so every read still goes to a database.
+    - says: Let the standbys answer the misses too
+      breaks: The copies that are left answer {{copies_left}}, which is still too few. And one that's a moment behind can
+        put an old profile in an empty cache, where nothing newer is there to refuse it.
+      shows: lost-cache@copies
+    - says: Run more databases
+      breaks: We'd need more than twice as many, and they'd sit idle on every normal day. It's safe, but it costs far more
+        than memory.
+  hint: The trouble is that those profiles were cached in one place only. Where else could they be?
+  beats:
+  - say: Here's what the databases see. On a normal peak it's small. With a third of the cache gone, it's more than twice what
+      the primaries can answer.
+    board: lost-cache@gone
+  - say: 'This is a cold cache: one that''s empty or nearly so, and sends most reads on to the databases.'
+    note: 'cold cache: most reads miss'
+  - say: So don't keep one cache in thirds.
+    board: cache-layout@gone
+  - say: Give each data center a full cache of its own. A server reads the cache beside it. When a data center goes, its people
+      move to the other two, and those caches already hold the popular profiles.
+    board: cache-layout@full
+  - say: It costs three times the memory, which is small here. And each cache loads every profile for itself, so more reads
+      miss. At worst that's {{three_share}} on each database, about half of what it can take.
+    board: map@full-caches
+  - say: There's a new problem, though. A save updates only the cache beside the server that handled it. The other two still
+      hold Priya's old photo.
+  term: cold-cache
+- step: follow-log
+  frame: Priya saved photo Hiking through data center 1. Ben's requests go to data center 2, whose cache still says Graduation.
+    And if her server dies right after the save, no cache is told at all.
+  ask: Priya saves in data center 1. How does the cache in data center 2 find out, even if the server that saved it dies?
+  answers:
+    right:
+    - Each data center reads the database's log of changes, and updates its own cache from it.
+    - The database already writes every edit to a log. A worker beside each cache follows that.
+    wrong:
+    - says: The server that saved it tells all three caches
+      breaks: If it dies after the save, nobody tells them.
+    - says: Keep copies for only a few seconds
+      breaks: Most reads of all but the busiest profiles would then miss, and land on the databases.
+    - says: The server puts a message on a queue, and the caches read that
+      breaks: It can die between the save and the message. Then the edit is saved and the message never sent. We need something
+        written together with the save.
+  hint: The server can die. What already has a record of every saved edit, in order?
+  beats:
+  - say: The database already writes every edit to a log, a list of changes that only grows. The standbys copy that log. Let
+      the caches follow it too.
+    board: log-to-caches@before
+  - say: In each data center, a small worker reads the logs of all four databases. We'll call it the refresher. It puts each
+      edited profile in its own cache, with its version and without the settings.
+    board: log-to-caches@after
+    note: 'refresher: reads the log, fills its cache'
+  - say: Learning about each change from the database's own log is called change data capture.
+    note: change data capture
+  - say: It saves its place in the log only after the cache has answered for that edit. So a crash may repeat an edit, which
+      does no harm. It never skips one.
+  - say: It reads only edits that are on two copies, so no cache shows one that a failover undoes. And the database refuses
+      any change that doesn't raise the version, so even a support tool's fix goes through.
+  - say: What if a refresher hangs? Each database adds a tick to its log every second, which says only "still here". If another data
+      center's newest tick is ahead by more than {{stale_limit}}, people are sent there until this one catches up.
+    note: 'a tick every second shows a stuck refresher'
+  - say: A cache machine that was cut off has missed edits, so it comes back empty. And logs are kept for {{log_days}}, so a
+      data center that was away for longer empties its whole cache.
+  - say: A power cut empties it too, and the log refills only profiles that were edited. If everyone came back at once, up to
+      {{center_reads}} would miss. The databases take {{db_total}}. So people return a few at a time, while the cache fills.
+    note: 'empty cache: people return a few at a time'
+  - say: Ben sees the photo a moment late, usually under a second. And copies can now live for {{long_life}}, so far fewer
+      reads miss.
+    board: map@follow-log
+  term: change-data-capture
+recap:
+- say: Here's the whole system. We followed one edit, and asked at each step where it could vanish.
+  board: map
+- say: Two devices gave us changed fields and a version number. The read rate gave us a cache, and the misses gave us four
+    databases.
+- say: Here's Priya's photo, end to end. The save is checked, copied to a standby, and only then called saved. The log brings
+    it to every cache.
+  board: flow-edit
+- say: And here's a lost data center. The other two take its people with full caches, and database C has a new primary in
+    about {{takeover}}. If its cache comes back empty, its people return a few at a time.
+  board: flow-loss
+- say: If you remember one thing, make it the version number. It settled two devices, kept old photos out of the cache, and
+    let the log repeat itself safely.

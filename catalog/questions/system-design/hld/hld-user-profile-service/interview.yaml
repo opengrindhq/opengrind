@@ -1,0 +1,237 @@
+# The interviewer's notes for the User Profile Service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the service that stores user profiles, with a name, a photo, a bio and settings. The rest of the
+  product reads profiles all day, and people change their own once in a while. How would you store them, and serve them?
+clarifications:
+- ask: How do other parts of the product read profiles?
+  answer: By user ID, and usually many at once. A screen with a list of people asks for all of them in one call, {{screen_people}}
+    or so.
+  shows: question
+- ask: If two devices change the same thing, what should happen?
+  answer: Neither edit may disappear without the person knowing. Asking them to choose is fine.
+- ask: How soon must other people see an edit?
+  answer: Within a few seconds. The person who made it must see it at once.
+- ask: Where do we run?
+  answer: Three data centers in one region, a few milliseconds apart. A second region can come later.
+- ask: What has to survive a failure?
+  answer: Any one machine or any one data center may go. Once we've said "saved", the edit must survive that.
+- ask: May saving stop for a moment during a failure?
+  answer: For some people, for some seconds, yes. Reading should carry on.
+- ask: How many people, and how many reads and edits?
+  answer: '{{users}}. About {{peak_reads}} at peak, and only {{peak_edits}}.'
+- ask: How big is a profile?
+  answer: About {{profile_bytes}}, without the photo file. All of them together are {{all_bytes}}.
+- ask: How fast must a read be?
+  answer: A screen of people in under {{read_promise}}, 99 times in 100, measured from when the request reaches us.
+- ask: What can one database answer?
+  answer: Plan for {{db_reads}}, so there is room for a bad day.
+- ask: Who may see the settings?
+  answer: Only their owner. Everyone may see the name, the photo and the bio.
+- ask: Do we handle sign-in, search or friends?
+  answer: No. Another service tells us who is asking, and the others hold a user ID and ask us for the rest.
+path:
+- phase: 'Scope: how fresh, two devices, what must survive'
+  minutes: 5
+  steps: []
+- phase: 'A first design, and two devices editing at once'
+  minutes: 8
+  steps:
+  - one-row
+  - changed-fields
+  - version-check
+- phase: 'Reads at scale: copies in memory, and more databases'
+  minutes: 12
+  steps:
+  - cache
+  - newer-only
+  - split
+- phase: 'A machine fails: what "saved" means'
+  minutes: 10
+  steps:
+  - copies
+  - one-primary
+- phase: 'A data center fails, and every copy hears about an edit'
+  minutes: 10
+  steps:
+  - full-caches
+  - follow-log
+probes:
+- step: changed-fields
+  first: Priya's phone saves a new photo. Her laptop, with a form opened earlier, saves a new bio. What does her profile say
+    now?
+  push:
+  - What exactly does the laptop send you?
+  - An old version of the app doesn't know about a field you added last month. What does its save do to that field?
+  good: Sees that a whole form sent back puts the old photo back, and sends only the changed fields. Does it in one statement
+    on the database, not by reading the row, changing it and writing it all back.
+- step: version-check
+  first: Now both devices change the bio. What should happen, and who finds out?
+  push:
+  - Two saves reach you at the same moment. Walk me through both.
+  - The phone's save worked, but the reply got lost. It sends the save again. What happens?
+  good: Puts a version on the row and applies an edit only if the version still matches, in the same statement as the write.
+    Retries silently when only other fields changed, and shows the person both when the same field did. A repeated save finds
+    its own value already there and stops.
+- step: cache
+  first: You get {{peak_reads}}. What does one database do with that?
+  push:
+  - How often does a screen of {{screen_people}} people still need a database?
+  - Priya saves her bio and reloads the page. What does she see?
+  good: Compares the peak with {{db_reads}} for one database, and keeps copies in memory, filled on a miss, with a time limit.
+    Sends a person's own view to the database, and knows that is only about {{own_reads}}. Works out that at {{hit_share}}
+    hits, {{screen_miss}} of screens still hold a miss.
+- step: newer-only
+  first: Priya saves a new photo. What happens to the copy you hold in memory?
+  push:
+  - A server read her old row just before the save, and then stalled. What does it do when it wakes up?
+  - Two servers update that copy at the same moment. Who wins?
+  good: Finds that a slow reader can put the old profile back after a delete. Keeps the version with the copy, and takes a
+    new one only if it's newer, in one step inside the cache. May say that deleting twice only makes it rarer.
+- step: split
+  first: Some reads still miss. Where do they go, and is that too many?
+  push:
+  - How does a server find Priya's row?
+  - Next year you add one more database. Who has to move?
+  good: Compares {{miss_reads}} with {{db_reads}}. Splits people by a hash of their ID into many slices, with a small table
+    of which database holds each, so a new database takes a few slices. Says that all of one person's profile stays in one place.
+- step: copies
+  first: You tell Priya "saved". A second later, that machine's disk is gone. Where is her edit?
+  push:
+  - How long does your save wait, and for whom?
+  - One of your copies is down for an upgrade. Can people still save?
+  good: Waits for one of two copies, each in another data center, before saying "saved". Promotes the copy that is further
+    ahead, and says why it has every saved edit. Knows that with two of three gone, saves stop. May add that nobody should see
+    an edit before a copy has it, or a cache could keep one that is then lost.
+- step: one-primary
+  first: The machine that takes the edits stops answering, and you replace it. Half a minute later it comes back. What then?
+  push:
+  - It was frozen in the middle of an edit, and now it finishes it. What does the person hear?
+  - Who decides that a machine is dead, and what if they're wrong?
+  good: One small service, run on three machines, names the machine in charge, with a number that goes up. The copies refuse
+    anything with a lower number, and since "saved" needs a copy, the old machine can't say it. Says saves on that database
+    stop for about {{takeover}}, and that reads carry on. Best of all, sees that the old machine could still answer reads, and
+    lets it answer only while the service has lately confirmed that it leads.
+- step: full-caches
+  first: A whole data center goes dark at the busiest hour. What do your databases see in the next minute?
+  push:
+  - Does it get better by itself?
+  - You have copies of every database. Can't they help?
+  good: Works out that a shared cache losing a third sends {{lost_cache_reads}} to databases that take {{db_total}}. Keeps
+    a full cache in each data center. Sees that the copies left take only {{copies_left}}, and can fill an empty cache with
+    an old profile. Starting more databases is safe but idle every normal day.
+- step: follow-log
+  first: Priya saves in one data center, and Ben reads in another. When does he see it?
+  push:
+  - The server that handled her save dies right after it. Does Ben ever see it?
+  - Something that updates your copies gets stuck for an hour. Who notices?
+  - A support tool fixes a bio directly in the database. Does your cache hear?
+  good: Reads the database's own log in each data center and updates the cache beside it, saving its place only after the cache
+    has answered. Notices a stuck reader by a tick in the log, and sends people to a data center that
+    is more than {{stale_limit}} fresher. Logs are kept for {{log_days}}, and a reader further behind than that empties its cache.
+    Lets people back to an empty cache a few at a time, since all at once would send {{center_reads}} to databases that take {{db_total}}.
+- step: hot-profile
+  first: One star gets {{star_share}} of all your reads for an hour. What breaks?
+  push:
+  - The star's copy runs out right then. What happens?
+  good: Compares {{star_reads}} with {{cache_reads}} for one cache machine. A full cache in each data center brings it to {{star_center}}.
+    With a data center gone, that machine gets {{star_machine}} with its other reads, which doesn't fit. So keeps the busiest profiles in each server for a second, and lets one request load a missing copy while the others wait.
+- step: second-region
+  first: We open a region on another continent. What changes?
+  push:
+  - Priya travels there and edits her profile. Where does that edit go?
+  good: Copies and caches in the far region for reads, and one home region per person for edits and for their
+    own view. Says what losing the home
+    region costs, either slower saves or the last second of edits.
+- step: handles
+  first: People want unique handles, like @priya. How do you keep them unique?
+  good: A second table split by the handle, where the handle is the key. Claims the handle first, then points the profile at
+    it, and cleans up a claim that stopped halfway, without letting a slow server put the freed name on a profile.
+- step: fifth-database
+  first: How do you add a database without stopping the service?
+  good: Moves slices one at a time. Copies the rows, follows the log, holds saves to that slice for about a second, and changes
+    the table. A server with the old table is told to ask for the new one.
+- step: delete-account
+  first: Priya deletes her account. How could her profile come back?
+  good: A server or a cache with an old copy could write it back. Treats the delete as an edit with a higher version that leaves
+    a marker, so every older copy is refused.
+wrong_roads:
+- says: Send the whole form back on every save
+  exposes: A device with an old form puts old values back in fields the person never touched.
+  shows: lost-photo
+- says: Keep whichever edit has the later clock time
+  exposes: The earlier edit vanishes and nobody is told, and two devices' clocks may disagree.
+- says: Delete the cached copy after a save, and nothing more
+  exposes: A slow server can write the old profile back after the delete.
+  shows: late-copy
+- says: Say "saved" once the first machine has it, and copy it to the others later
+  exposes: The last edits die with that machine, after the person was told they were safe.
+  shows: copied-later
+- says: Share one cache across the three data centers
+  exposes: Losing one data center sends {{lost_cache_reads}} to databases that can take {{db_total}}.
+  shows: lost-cache
+- says: The server that handled the save tells every cache
+  exposes: If it dies after the save, no cache is told, and nobody notices.
+levels:
+  mid: Stores a row per person, and keeps photos apart. Sends only changed fields, and adds a version check once shown two devices
+    editing one bio. Puts a cache in front with a time limit, splits people by a hash of their ID, and keeps copies of each
+    database.
+  senior: Raises the two devices without being asked. Finds that a slow reader can bring an old photo back, and fixes it with
+    the version. Says when "saved" may be said, and what an old primary can do. Works out what the databases see when a data
+    center takes its cache with it.
+  staff: 'Uses one idea, the version, across devices, caches and the log. Drives every cache from the database''s log, and says
+    how a stuck reader is noticed and what people see meanwhile. Names what each failure costs the person: seconds without saving,
+    a moment of an old photo. Covers a second region, or moving people to a new database.'
+rubric:
+- dimension: requirements
+  strong: Asks what two devices should do, how soon others see an edit, and what must survive. Separates the owner's view from
+    everyone else's.
+  weak: Starts drawing boxes without asking how fresh a profile must be, or what may be lost.
+  level:
+    mid: Asks how many people and reads, and how fresh a profile must be.
+    senior: Asks what should happen when two edits clash, and what "saved" promises.
+    staff: Also asks whether saving may stop during a failure, and trades it against losing edits.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: reads against one database, misses against one database, and what is left
+    when a data center goes.'
+  weak: Sizes the disks at length, when every profile fits on one.
+  level:
+    mid: Compares the peak reads with one database.
+    senior: Sizes the misses, and sees that size isn't why we split.
+    staff: Works out the load on the databases when part of the cache is lost, and how many screens hold a miss.
+- dimension: architecture
+  strong: A service, a full cache in each data center, people split over databases with copies in every data center, one place
+    that names who takes edits, and caches fed from the log.
+  weak: One database and one cache, with no answer for a failed machine.
+  level:
+    mid: Reaches a cache, a split by user ID and copies, with help on how they stay in step.
+    senior: Keeps each person's profile whole in one database, and spreads copies over the data centers.
+    staff: Feeds every cache from the log, and ties each part to a need.
+- dimension: deepDive
+  strong: Walks a race step by step, such as the slow reader against a save, or the old primary that wakes up, and closes it.
+  weak: Says "we invalidate the cache" or "we fail over", and can't say what happens in between.
+  level:
+    mid: Follows a race once it's laid out, and sees why the check must be part of the write.
+    senior: Finds the slow reader alone, and closes it with the version.
+    staff: Finds what is still open after each fix, and says how long it lasts.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a wait on every save, memory for three caches, seconds without saving during a failover.'
+  weak: Presents every choice as free, or claims nothing is ever lost or stale.
+  level:
+    mid: Names the cost of the cache once asked.
+    senior: Weighs waiting for one copy against waiting for both.
+    staff: Says what they'd accept losing in a second region, and why.
+- dimension: communication
+  strong: Follows one edit through the system, and says what fails before each change.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Uses one example throughout, and names what breaks before each fix.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, tell the next part of the story, such as "her laptop was still open", and
+  ask what the profile says now. The good answers above are for judging, not for saying. Listen for the slow reader: most candidates
+  delete the cached copy and stop. Don''t hint that the delete is the flaw; ask them to walk through two servers. If they say the
+  standbys can answer misses, let them, until the data center goes; then ask how many reads arrive and how many they can take. Two
+  ideas that both fail there: waiting for the cache to fill, and starting empty cache machines. Running more databases is safe,
+  so accept it, and ask what it costs on a normal day. A candidate who picks a store where any copy takes edits is fine if they say
+  what happens to two bios. Judge by what they reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, so the lost data center always gets asked.'
