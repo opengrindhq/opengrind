@@ -10,7 +10,7 @@ A whole block already holds every equal letter beside it, so its neighbours need
 
 1. Show `question`. Which blocks do you see, and how long is each?
 2. You find k equal letters side by side. What else must you check before you say true?
-3. Show `every-window`, then step through it. Why does each window fail?
+3. Show `every-window`, then step through it. Why does each window before the last one fail?
 4. The first two windows read the same block. What one fact about that block would have settled both?
 5. You read the letters one at a time. At which moment do you know how long a block is?
 6. The block started at `start`, and the first different letter is at `i`. How long is the block?
