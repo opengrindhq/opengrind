@@ -1,7 +1,13 @@
-Given an array `arr` of `N` integers and a value `x`, return the index of the last position where `x` appears in `arr`. The array may contain repeated values. Positions are counted from 0. If `x` does not appear in `arr`, return -1.
+You are given a list of integers `arr` and an integer `x`. Return the position of the last number in `arr` that equals `x`. Positions are counted from 0.
+
+If `x` is not in `arr`, return -1.
+
+The list can be in any order, and values may repeat.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= N <= 1000`, where N is the length of `arr`
+- `1 <= arr.length <= 1000`
 - `1 <= arr[i] <= 10^9`
 - `1 <= x <= 10^9`
