@@ -20,7 +20,7 @@ With only 1s so far, a sum is one more than its index. From the 0 on, each sum e
 
 ## Traps
 
-- **Dropping a middle that matches.** Ask: "Could the position you just checked be the 0 itself?" Let them run `example-1`, then show `dropped-middle` and step through it.
+- **Dropping a middle that matches.** Ask: "Could the position you just checked be the 0 itself?" Let them run `example-1`, then show dropped-middle and step through it.
 - **Stopping at any match.** Ask: "Could an earlier sum equal its index too?" Let them run `zero-at-two-of-eight`.
 - **Looking for two equal neighbours.** Ask what the sums look like when the 0 comes first. Let them run `fake-first`.
 
