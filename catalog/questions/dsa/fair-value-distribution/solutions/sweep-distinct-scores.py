@@ -2,17 +2,21 @@ from collections import Counter
 
 
 def assign_rewards(points: list[int], values: list[int]) -> list[int]:
-    need = Counter(points)
+    groups = sorted(Counter(points).items())
     pool = sorted(Counter(values).items())
-    prev = -1
     chosen = {}
+    prev = -1
     j = 0
-    for score in sorted(need):
-        while j < len(pool) and (pool[j][0] <= prev or pool[j][1] < need[score]):
+    for score, players in groups:
+        while j < len(pool):
+            value, copies = pool[j]
+            if value > prev and copies >= players:
+                break
             j += 1
         if j == len(pool):
             return []
-        prev = pool[j][0]
-        chosen[score] = prev
+        prev = value
+        chosen[score] = value
         j += 1
-    return [chosen[p] for p in points]
+    result = [chosen[p] for p in points]
+    return result
