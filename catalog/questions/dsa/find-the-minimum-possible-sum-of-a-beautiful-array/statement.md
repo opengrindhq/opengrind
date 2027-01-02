@@ -1,12 +1,14 @@
-You are given two positive whole numbers, `n` and `target`.
+You are given two positive integers, `n` and `target`.
 
 Build an array `nums` that follows these rules:
 
 - It has exactly `n` entries.
-- Every entry is a different positive whole number.
-- No two different positions hold entries that add up to `target`.
+- Every entry is a different positive integer.
+- No two entries at different positions add up to `target`.
 
-Return the smallest possible sum of the entries of such an array, taken modulo `10^9 + 7`.
+Such an array always exists. Return the smallest possible sum of its entries, modulo `10^9 + 7`. Find the smallest sum first, then take the remainder.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
