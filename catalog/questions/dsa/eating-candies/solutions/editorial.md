@@ -4,7 +4,7 @@ The rules fix every move, so there is nothing to choose. The hard part is how fa
 
 The simplest way is to try counts in order. Take one candy from the mover's end and add it up. If that isn't enough, try two candies, then three, each time starting the sum from zero.
 
-The picture below plays `[3, 1, 3, 2, 4, 1, 1, 2]`. Each row of the grid is one try, and each tinted box is one addition. Watch how often the end candies are added again.
+The picture below plays `[3, 1, 3, 2, 4, 1, 1, 2]`. Each row of the grid is a size of try, from one candy to three. Each tinted box is one addition. Watch how often the end candies are added again.
 
 <figure data-figure="count-again"></figure>
 
@@ -24,7 +24,7 @@ Keep three things:
 
 The left player takes the candy at `lo` and moves `lo` right. The right player takes the candy at `hi` and moves `hi` left. When `taken` is larger than `last`, the turn ends and `taken` becomes the new `last`.
 
-The picture below plays the same row. Compare the two bars: the move goes on until the lower one is longer.
+The picture below plays the same row. Compare the two bars: the move goes on until the lower one is longer, or no candy is left.
 
 <figure data-figure="one-total"></figure>
 
