@@ -1,10 +1,18 @@
-Produce a square board with `2^n` rows and `2^n` columns, given `n`. Place the integers 0 through `4^n - 1` into its cells, one per cell, so that the board follows the layering below.
+You are given an integer `n`. Fill a square grid of `2^n` rows and `2^n` columns with the integers from `0` to `4^n - 1`, using each one exactly once.
 
-Cut the board into four equal corner regions: upper-left, upper-right, lower-left and lower-right. The board is valid when the values in the upper-right region are all below the values in the lower-right region, those are all below the values in the lower-left region, and those are all below the values in the upper-left region.
+Cut the grid into four equal quarters. Their values must follow this order:
 
-Each region must also obey the same layering on its own four equal parts, repeating down to single cells.
+1. Every value in the top-right quarter is smaller than every value in the bottom-right quarter.
+2. Every value in the bottom-right quarter is smaller than every value in the bottom-left quarter.
+3. Every value in the bottom-left quarter is smaller than every value in the top-left quarter.
 
-Return the board as a list of rows, top row first. The layering determines the board uniquely, so return that one.
+Each quarter must follow the same rule on its own four quarters, and so on down to single cells. A single cell always follows the rule.
+
+Return the grid as a list of rows, top row first. Exactly one grid follows the rule for each `n`.
+
+The picture below shows the finished grid for `n = 2`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
