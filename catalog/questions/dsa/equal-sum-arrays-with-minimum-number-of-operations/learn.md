@@ -23,7 +23,7 @@ One change can close only as much of the gap as its value has room to move. The 
 
 - **Changing values in the order listed.** Ask: "You spent a whole operation. How much of the gap did it close?" Let them run `order-trap`.
 - **Not checking which sum is smaller.** Ask: "What is the gap if nums1 has the bigger sum?" Let them run `sixes-against-one`.
-- **Changing only one of the arrays.** Ask: "Can the other array help too?" Let them run `small-side-pair`.
+- **Changing only one of the arrays.** Ask: "Can the other array help too?" Let them run `gap-needs-four`.
 - **Returning the count when the changes run out.** Ask: "Is the gap closed when the loop ends?" Let them run `too-few-sixes`.
 
 ## Prerequisites
