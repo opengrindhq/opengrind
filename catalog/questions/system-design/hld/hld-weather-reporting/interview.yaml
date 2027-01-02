@@ -1,0 +1,220 @@
+# The interviewer's notes for Weather Reporting, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a weather service for one country. It shows current conditions and a short forecast for
+  any place, from the readings of a few thousand weather stations. Most people check a few big cities, but anyone
+  may look up any village. How would you build it?
+clarifications:
+- ask: How current must current conditions be?
+  answer: A change at a working station should show on the page within {{promise_min}}.
+- ask: How many stations are there, and how often do they report?
+  answer: '{{stations}}, each sending one reading a minute. Each has its own clock, and keeps its last few days of
+    readings in its own memory.'
+  shows: question
+- ask: How many people use it?
+  answer: About {{page_loads}} in an ordinary busy hour.
+- ask: How big is a storm?
+  answer: About {{storm_loads}}, and it climbs within two minutes. Many of those ask for one city.
+- ask: Do most people ask for the same places?
+  answer: Yes. On an ordinary day the biggest city gets about {{city_share}} of the loads.
+- ask: Do we run the physics of the forecast?
+  answer: No. The national weather centre publishes a file every six hours. We correct it with our own readings,
+    every hour. One run takes about {{forecast_run_min}}.
+- ask: How far ahead does the forecast go?
+  answer: 48 hours, and 7 days.
+- ask: How local must an answer be?
+  answer: A few kilometres is fine. Nobody expects a different answer for each street.
+- ask: How much can one database take?
+  answer: About {{db_writes}} and {{db_reads}}, for small ones.
+- ask: During a storm, is an older answer better than no answer?
+  answer: Yes, if the page says how old it is. Never show old weather as if it were now.
+- ask: Do we send storm warnings to phones?
+  answer: Not now. And one country is enough.
+- ask: How big is the country?
+  answer: '{{country_km2}}.'
+path:
+- phase: Scope, and the sizes
+  minutes: 5
+  steps: []
+- phase: Readings, and an answer for any place
+  minutes: 9
+  steps: [nearest, readings, blend]
+- phase: Sharing answers between people
+  minutes: 8
+  steps: [popular, squares]
+- phase: The forecast, and changing to a new one
+  minutes: 8
+  steps: [forecast, switch]
+- phase: 'The storm: more readers, a silent station, a broken part'
+  minutes: 15
+  steps: [every-square, surge, silent, last-good]
+probes:
+- step: nearest
+  first: Someone types the name of a small village. Walk me through what happens.
+  good: Turns the name into a point, finds the nearest station by checking the distance to each, and shows its latest
+    reading. Sees that a few thousand distances need no special index.
+- step: readings
+  first: How do you store what the stations send?
+  push:
+  - What does a station do when it gets no reply?
+  - A reading arrives ten minutes late. What changes?
+  good: Works out {{readings_rate}} and keeps one database. Keeps every reading by station and time, and a latest
+    row that only moves to a newer time. A repeat has the same station and time, so it's stored once.
+- step: blend
+  first: The village has no station of its own. What do you show there?
+  push:
+  - The closest station is on top of a mountain. Is its temperature any use?
+  - Why not trust that one station, once you've allowed for the height?
+  good: Takes about {{blend_count}} nearby, moves each temperature to the place's height at about 6 degrees for
+    each 1,000 metres, and averages them, near ones counting more. Marks the result as an estimate, rougher for
+    rain and wind.
+- step: popular
+  first: Port Ansel's page is opened {{city_loads_minute}}. What does your database do about that?
+  push:
+  - Would your database cope without that change, on an ordinary day?
+  good: Keeps the finished answer in memory for about a minute. Says honestly that one database could carry the ordinary
+    day's {{page_reads}}, and that this removes repeated work and makes room for a storm. Runs several web servers
+    behind a load balancer.
+- step: squares
+  first: Two neighbours share their location. Their phones send slightly different points. What happens?
+  push:
+  - How many different answers can your service be asked for?
+  - How did you choose that size?
+  good: Cuts the country into squares of a few kilometres and keeps one answer for each, about {{squares}} at {{square_km}}
+    on a side. Ties the size to how far apart stations stand, about {{station_gap_km}}.
+- step: forecast
+  first: When does your forecast get worked out?
+  push:
+  - The weather centre's file is late today. What then?
+  good: Runs a job each hour for every square, before anyone asks. Uses the last file again with newer readings when
+    the next one is late. Accepts a forecast a little over an hour old.
+- step: switch
+  first: The 14:00 run dies when it's half done. What do people see?
+  push:
+  - That run was only slow. It finishes after the 15:00 run. Now what?
+  - Who finds out that no new forecast came?
+  good: People keep seeing the last complete run. Each run writes its own full set, and one record moves to it once it's
+    complete, only to a higher number, in one step. One database transaction is also right here, if they add the number
+    check. Someone is told when no new run is in place by half past.
+- step: every-square
+  first: It's the middle of the storm, and Port Ansel's saved answer runs out. What happens in the next second?
+  push:
+  - And if the database is having a slow evening?
+  - What does a page load ask of your database after that change?
+  good: 'Sees {{miss_pile}} go to the database, harmless at its usual speed. If each answer takes {{slow_rebuild_s}}, {{slow_pile}} wait, and take {{pile_clear_s}} to clear, while new readings and every other square wait behind them. Builds every square each minute, so a load never reaches the database. Copying every station''s latest reading to each web server and blending there is right too. One rebuild with the old answer served meanwhile is acceptable, if they say what a quiet square
+    would show.'
+- step: surge
+  first: Loads go from {{page_loads}} to {{storm_loads}} in two minutes. What carries that?
+  push:
+  - A new server takes {{server_start_min}} to start. Does that change your answer?
+  - Twice as many people come. How many more requests do your servers get?
+  - What about people who type a name?
+  good: Puts copies near readers, kept for a minute for each square. Works out that squares alone send at most {{origin_bound}},
+    whatever the crowd. Knows name searches aren't bounded that way, and lets common names be kept for a day. Adds up
+    the waits, {{freshness_s}} at worst, against the promise.
+- step: silent
+  first: A station in the city loses power at 18:10. It's now 18:20. What does the city's page say?
+  push:
+  - How do you tell a station with no wind from one with no power?
+  - Whose clock decides that a reading is old?
+  good: Leaves out a reading older than about {{silent_after_min}}, uses the next nearest stations, and falls back to the
+    forecast for the hour if none is fresh within {{search_km}}. Judges age by the service's own clock, after correcting
+    each station's.
+- step: last-good
+  first: At 18:30 your database stops. What do people see at 18:31?
+  push:
+  - The second copy fails as well. What do they see at 19:15?
+  - A station was told its reading is saved, one second before the crash. Is it?
+  good: The 18:29 answer, labelled with its time, from what is already saved outside the database. A standby takes over
+    within {{takeover_s}}. After {{hide_after_min}} the old conditions are hidden and the forecast for the hour shows.
+    A station gets its answer only once both copies have the row, and only a copy with every row may take over, so the reading is safe.
+- step: bad-readings
+  first: A healthy, connected station says it's 60 degrees in October. Do you show it?
+  push:
+  - How do you know a message came from one of your stations?
+  good: Checks the value against what's possible and against the neighbours at the same height. Flags it and keeps it, and
+    leaves it out of answers. Knows a real front can hit one station first. Each station signs with its own key.
+- step: no-cdn
+  first: Whatever sits between readers and your servers goes down mid-storm. What now?
+  good: The servers take {{site_loads}}, about {{site_share}} of the storm. Turns the rest away early, phones keep their
+    last answer and retry after a random, growing wait, and busy squares are served from each server's own memory.
+- step: second-site
+  first: The building your service runs in floods. What happens to it?
+  good: A second site gets every reading and builds its own answers all the time, with its own current records. Readers are
+    moved to it, and there's nothing to start up.
+wrong_roads:
+- says: Put a log and a sharded store in front of the readings
+  exposes: The stations send {{readings_rate}}, and one database takes {{db_writes}}. It runs, but it solves nothing we have.
+- says: Show the nearest station's reading
+  exposes: The nearest station to Tarn is a mountain top, 7 degrees colder.
+  shows: tarn@readings
+- says: Save an answer for each exact location
+  exposes: Two phones almost never send the same point, so nothing is shared.
+  shows: neighbours@points
+- says: Work out a forecast when someone opens the page
+  exposes: One run takes about {{forecast_run_min}}, and one square needs nearly all of it.
+- says: Write the new forecast over the old one
+  exposes: A run that stops halfway leaves two forecasts mixed on the map.
+  shows: half-run@over-the-old
+- says: Start more servers when the storm comes
+  exposes: They take {{server_start_min}} to start, and the crowd is there in two.
+- says: Show each station's last reading, whatever its age
+  exposes: A station with no power looks like a calm evening.
+  shows: wind@both
+levels:
+  mid: Stores every reading on one database, shows an answer for any place, and saves finished answers for about a minute.
+    Runs the forecast on a schedule. Says what people see when something fails, once asked.
+  senior: Keeps one answer per square without a push, and sizes the list. Switches to a new forecast all at once. Sees what
+    happens when a saved answer runs out in a storm, and builds answers ahead. Leaves out silent stations.
+  staff: Shows that a crowd adds almost no work, and where that stops being true, such as typed names. Adds up every wait
+    against the promise. Designs each failure with what the reader sees, whose clock judges age, and which readings could
+    be lost.
+rubric:
+- dimension: requirements
+  strong: Asks how current, how local, who makes the forecast, and whether an old answer beats none.
+  weak: Starts drawing with no idea of how fresh or how local an answer must be.
+  level:
+    mid: Asks how current the answers must be and how many people come.
+    senior: Also asks how local, and what to show when something is down.
+    staff: Turns the answers into rules, such as never showing old weather as if it were now.
+- dimension: estimation
+  strong: Works out readings and page loads early, and says which of the two is small. Later sizes the list of squares.
+  weak: Calls thousands of stations a big write load without working it out.
+  level:
+    mid: Works out the readings a second and compares them with one database.
+    senior: Sizes the squares and one full set of answers without being asked.
+    staff: Works out the most that can reach our servers in a storm, and the worst age of an answer.
+- dimension: architecture
+  strong: A collector and one database for readings, jobs that build every square's answer, and copies in memory and near readers.
+  weak: Every page load reads stations from the database and does the sum.
+  level:
+    mid: Separates taking readings from serving pages, and saves finished answers.
+    senior: Builds answers ahead for every square, so loads never reach the database.
+    staff: Uses one pattern, a full set and a single switch, for both conditions and forecasts.
+- dimension: deepDive
+  strong: Explains the height correction, the switch to a complete forecast, and how a silent station is found.
+  weak: Says "average the stations" or "use the latest forecast" and can't say when that's wrong.
+  level:
+    mid: Sees why a mountain station misleads once given the heights.
+    senior: Designs the switch so a dead or late run can't show.
+    staff: Handles clocks, repeats and late readings as one problem, with one rule for each.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a minute of age, squares nobody opens, an estimate that isn''t a measurement.'
+  weak: Presents saved answers as free, or as something the ordinary day couldn't do without.
+  level:
+    mid: Names the age of a saved answer as its cost.
+    senior: Compares building every square with rebuilding on request, and says when each wins.
+    staff: Says what would change the design, such as smaller squares or a hundred times more readings.
+- dimension: communication
+  strong: Starts with one village and one reading, and gives the reason before each new part.
+  weak: Names products first, and can't say what each is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads from one problem to the next without being pulled.
+    staff: Keeps time for the storm, and says what was left out.
+notes: 'Never hand over a fix. When a candidate is stuck, ask about what Mira or Port Ansel would see. Let the writes be small:
+  a candidate who proposes a log has not failed, but ask what it solves at this rate, and move on. The height of a station
+  is a fact you may give when asked: the village is at 500 metres, the nearest station at 1,500, and the next one is at sea
+  level. Two answers to the forecast switch are right: a full set with one record, or one transaction. Ask the transaction
+  candidate how they would go back to yesterday''s run. For a saved answer that runs out, three answers are right: building ahead, blending on each web server from its own copy of the readings, or one rebuild while the old answer is served. Keeping answers for longer, and making everyone wait, both
+  leave a problem. Save at least a third of the time for the storm, and give each of its three parts a turn. Judge by what
+  the candidate reached alone: a step reached only after a nudge counts a level lower.'

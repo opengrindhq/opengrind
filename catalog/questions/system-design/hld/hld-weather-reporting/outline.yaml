@@ -1,0 +1,689 @@
+# Weather reporting: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an
+# id in figures.yaml (map:<step> is the growing map's stage for that step).
+outline: 1
+question: hld-weather-reporting
+
+hard: >-
+  Anyone can ask about any point in the country, but stations stand at only a few
+  thousand of them. So most answers must be worked out, and shared, or every load
+  repeats the work. Then a storm hits everything at once: readers arrive in a
+  rush, the stations in its path go silent, and the weather changes fastest just
+  when an old answer does the most harm.
+
+way_in:
+  main: grow-by-requirement
+  also: [grow-by-pressure]
+  why: >-
+    The question asks for four things in a natural order: collect readings, show
+    current conditions, refresh forecasts, survive a storm. So we first build a
+    small service that is right on an ordinary morning, one requirement at a time.
+    Then one storm tests it. First the readers surge, then a station goes silent,
+    then a part of ours fails. Each storm step has a cause a newcomer can picture.
+    The idea that makes the question click sits in the middle: weather belongs to a
+    place, not to a person. Cut the country into squares, and "any location"
+    becomes a fixed list of answers. That list is small enough to build ahead of
+    time, so a surge adds readers and almost no new work. The number of writes is
+    also small, and we say so early, because many people spend this interview
+    scaling the part that was never under load.
+
+example:
+  story: >-
+    Mira lives in Tarn, a hill village with no weather station. We follow what her
+    phone shows. The two nearest stations are Ridge, high above the village, and
+    Harbour, down on the coast in the city of Port Ansel. On an ordinary morning
+    she checks the temperature. That evening a storm reaches Port Ansel. The whole
+    country looks the city up, and Harbour loses power.
+  small: >-
+    Tarn is 500 m up. Ridge is 4 km away, 1,500 m up, and reads 8 degrees. Harbour
+    is 8 km away, at sea level, and reads 20. Air usually cools about 6 degrees for
+    each 1,000 m of height. At Tarn's height, Ridge's 8 becomes 14 and Harbour's 20
+    becomes 17. Ridge is twice as near, so it counts twice: (14 + 14 + 17) / 3 is
+    15 degrees. The nearest station alone said 8.
+  values:
+    reader: Mira
+    village: Tarn
+    city: Port Ansel
+    stations: [Ridge, Harbour, Airport]
+    morning: '08:00'
+    storm: '18:00'
+
+scope:
+  asks:
+    - you: How current must "current conditions" be?
+      them: A change at a working station should show on the page within {{promise_min}}.
+    - you: How often does a station report?
+      them: Once a minute. Each has its own clock, and keeps its last few days of readings in its own memory.
+    - you: Do we run the physics of the forecast ourselves?
+      them: No. The national weather centre publishes a forecast file every six hours. We correct it with our newest readings each hour.
+    - you: How local must an answer be?
+      them: A few kilometres is fine. Nobody expects a different answer for each street.
+    - you: During a storm, is an older answer better than no answer?
+      them: Yes, if the page says how old it is. Never show old weather as if it were now.
+  must:
+    - Collect and keep the readings of every station.
+    - Show current conditions for any place in the country, with or without a station.
+    - Show a forecast for the next 48 hours and 7 days, refreshed every hour.
+    - Keep answering during a storm.
+  well:
+    - '{{page_loads}} in an ordinary busy hour, and {{storm_loads}} in a storm.'
+    - A change at a working station shows within {{promise_min}}.
+    - An answer that is old or estimated says so.
+  not_now:
+    - Storm warnings pushed to phones. That is a notification system, with its own promises.
+    - The physics of forecasting, and radar pictures.
+    - Other countries. The same design runs once per country.
+
+numbers_that_matter:
+  - n: readings_rate
+    decides: 'One database can take every reading. The writes are not the hard part.'
+  - n: page_loads
+    decides: 'More than one web server takes, and most of what one database can read. So repeated work is worth removing.'
+  - n: storm_loads
+    decides: 'The design must not do more work when more people ask.'
+
+steps:
+  - id: nearest
+    title: Show the weather at any place
+    reason:
+      kind: requirement
+      says: 'Mira types "Tarn" and wants the temperature there now.'
+    idea: >-
+      One web server and one database. Each station sends its reading, and the
+      database keeps one row per station with the latest. A table of places turns
+      "Tarn" into a point, a latitude and a longitude. The server holds the list of
+      stations in memory, checks the distance to each, and shows the reading of the
+      nearest one. A few thousand distances take well under a millisecond, so this
+      needs no special index.
+    moves: [simplest-design]
+    cost: The page repeats what one station says, however far away that station is.
+    leaves_open: Each new reading replaces the last, so the past is gone.
+    numbers: [stations]
+    term: null
+    pictures: [map:nearest, first-load]
+    ask: What's the simplest way to show Mira the temperature in Tarn?
+    wrong:
+      - says: 'Build a geospatial index over the stations first'
+        works_at_a_cost: 'it gives the right answer, but it is one more thing to run, and checking every distance is already instant for a few thousand fixed points'
+    exit: How does a typed place name become a reading on the page?
+
+  - id: readings
+    title: Collect and keep every reading
+    reason:
+      kind: example
+      says: >-
+        At 08:00 Ridge's new reading replaces its 07:59 one. The forecast will need
+        the whole day, and it isn't there. And a reading held up on the way arrives
+        late, and replaces a newer one.
+    idea: >-
+      Add one row per reading, in a table kept by station and time. A collector, a
+      small service of its own, takes the readings, so a surge of page loads can't
+      use up the stations' server. It answers a station only once the row is saved. A
+      station that gets no answer sends the reading again. The station and the time
+      together name the row, so a reading sent twice is stored once. The latest row
+      changes only if the new reading is newer. At {{readings_rate}}, one database
+      has plenty of room, so we add no log and no shards.
+    moves: [options-with-verdicts, real-sql, deciding-number]
+    options:
+      - try: 'A log, such as Kafka, in front of a database split over many machines'
+        verdict: 'works at a cost'
+        why: 'it holds the readings safely, but it is built for far higher rates, and the stations already keep what we have not answered'
+      - try: 'One table by station and time, on one database'
+        verdict: 'our pick'
+    cost: The table grows all year. We split it by day, so an old day can be moved to cheap files in one go.
+    leaves_open: We have every reading, but only from places where a station stands. Tarn has none.
+    numbers: [readings_rate, db_writes]
+    term: time-series
+    pictures: [map:readings, two-tables]
+    ask: The stations send {{readings_rate}} in total, and one database takes about {{db_writes}}. How should we store them?
+    wrong:
+      - says: 'A log and a sharded store, because there are thousands of stations'
+        works_at_a_cost: 'it runs, but one database already has dozens of times the room we need'
+      - says: 'Keep only the latest reading'
+        breaks: 'the forecast needs the last day, and a late reading would replace a newer one'
+    exit: Ridge sends the same reading twice, and then an older one. What does each do to the two tables?
+
+  - id: blend
+    title: Answer for a village with no station
+    reason:
+      kind: example
+      says: >-
+        The nearest station to Tarn is Ridge, and it reads 8 degrees. In Tarn it is
+        15. Ridge stands 1,000 m higher. Corrected for height it says 14, but that
+        rests on one station. If Ridge sits in a cloud, or its sensor sticks, Tarn is
+        wrong and nothing shows it.
+    idea: >-
+      Estimate the place from the stations around it. Take the nearest
+      {{blend_count}}. Move each temperature to the height of the place, since air
+      usually cools about 6 degrees for each 1,000 m. Then average them, and let a
+      near station count for more. The page marks the result as an estimate.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      With the two nearest stations, to keep the sum small. Ridge reads 8 at 1,500 m;
+      at Tarn's 500 m that is 14. Harbour reads 20 at sea level; at 500 m that is 17.
+      Ridge is 4 km away and Harbour 8 km, so Ridge counts twice: (14 + 14 + 17) / 3
+      is 15 degrees.
+    why_enough: >-
+      Four stations usually stand on more than one side of a place, so one station in
+      a cloud can't decide alone. A fifth is further away still, and would change the
+      answer little.
+    cost: >-
+      An estimate is not a measurement. It is good for temperature, and rougher for
+      rain and wind, which can change over a few kilometres. On still, clear nights
+      cold air sinks, and a valley can be colder than the hill above it.
+    leaves_open: Every page load now reads several stations and does the sum again, even when nothing has changed.
+    numbers: [blend_count]
+    term: interpolation
+    pictures: ['tarn:blended', map:blend]
+    ask: The nearest station to Tarn says 8 degrees, and Mira's own thermometer says 15. What went wrong, and how do we do better?
+    wrong:
+      - says: 'Always show the nearest station'
+        breaks: 'Ridge is nearest, and it is 1,000 m higher, so it reads 7 degrees too cold for Tarn'
+      - says: 'Correct the nearest station for height, and stop there'
+        breaks: 'it gives 14 today, but everything hangs on one sensor: when Ridge sits in a cloud, Tarn is wrong'
+      - says: 'Put a station in every village'
+        works_at_a_cost: 'it gives the best answer there, but it costs hardware and care at thousands of places'
+    exit: Why does Tarn show 15 degrees when Ridge, its nearest station, reads 8?
+
+  - id: popular
+    title: Serve the popular cities from memory
+    reason:
+      kind: number
+      n: page_reads
+      against: db_reads
+      says: >-
+        The busy hour brings {{page_loads}}. Web servers are easy to add. The database
+        is not, and two reads for each load is {{page_reads}}, most of the {{db_reads}}
+        it can answer. Port Ansel's page alone is opened {{city_loads_minute}}, and its
+        stations report once a minute.
+    idea: >-
+      One web server takes about {{server_loads}}, so {{web_servers}} run behind a load
+      balancer, which shares the loads out. They keep nothing of a reader's, so any of
+      them can answer. What they all lean on is the database. So keep the finished
+      answer in a cache, a store that holds its data in memory, such as Redis. The key
+      is the city's name. A load looks there first. If the answer is missing, the
+      server works it out and saves it for {{cache_ttl_s}}. After that it expires, and
+      the next load works it out again. This is a trade, not a rescue: one database
+      could carry an ordinary day. We stop repeating work, and make room for the storm.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Add copies of the database to share the reads'
+        verdict: 'works at a cost'
+        why: 'one machine is enough on an ordinary day, and a storm needs {{storm_copies}}, all of them repeating the same sums'
+      - try: 'Keep each finished answer for a minute'
+        verdict: 'our pick'
+    cost: An answer can be {{cache_ttl_s}} older than the newest reading. That is inside what was asked for.
+    leaves_open: This helps people who ask for a city by name. Mira's phone doesn't always send a name. It can send a point.
+    numbers: [page_loads, server_loads, web_servers, page_reads, db_reads, city_loads_minute, cache_ttl_s, storm_copies]
+    term: cache
+    pictures: [map:popular, city-minute]
+    ask: Port Ansel's page is opened {{city_loads_minute}}, and its weather changes once a minute. What should we stop doing?
+    wrong:
+      - says: 'Add copies of the database'
+        works_at_a_cost: 'it carries the load by repeating the same work on more machines'
+      - says: 'Keep answers for an hour'
+        breaks: 'the page would be up to an hour behind, and we agreed on {{promise_min}}'
+    exit: How often is Port Ansel's answer worked out now, and what does that cost the reader?
+
+  - id: squares
+    title: Share one answer between neighbours
+    reason:
+      kind: example
+      says: 'Mira''s phone sends its point to five decimal places. Her neighbour, 200 m away, sends a different one. The weather is the same, yet neither can use the other''s saved answer.'
+    idea: >-
+      Cut the country into squares, {{square_km}} on a side, and keep one answer per
+      square. The phone counts how many squares east and north of the
+      country's corner it stands, which is the square's id, and asks for that square. Mira and her neighbour now ask for the same thing. A typed
+      name is looked up once: the answer is the square at its centre, and the phone
+      keeps it beside the name. "Any location" has become a fixed list of
+      {{squares}}. The phone also no longer has to send us its exact position.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Save an answer for each exact point'
+        verdict: breaks
+        why: 'two people almost never send the same point, so almost every load misses'
+      - try: 'Use the nearest named town'
+        verdict: 'works at a cost'
+        why: 'fine in a city, but in the hills the nearest town can be far away and much lower'
+      - try: 'One answer per square'
+        verdict: 'our pick'
+    why_enough: >-
+      Stations stand about {{station_gap_km}} apart, so smaller squares would mostly
+      repeat the same estimate. The exception is steep ground, where height changes
+      within a square. A deep dive comes back to it.
+    cost: Everyone in a square sees one answer, worked out for its average height. A hiker above Tarn sees the village's temperature.
+    leaves_open: Current conditions now work for anyone, anywhere. The page still says nothing about tomorrow.
+    numbers: [square_km, squares, station_gap_km]
+    term: grid-cell
+    pictures: ['neighbours:squares', map:squares]
+    ask: Mira and her neighbour stand 200 m apart, and their phones send different points. How can they share one saved answer?
+    wrong:
+      - says: 'Use the exact point as the key'
+        breaks: 'almost no two phones send the same point, so nothing is shared'
+      - says: 'Use the nearest town as the key'
+        works_at_a_cost: 'it shares well in cities, but is wrong in the hills, where the nearest town is far off and lower'
+    exit: Why does a country full of possible points need only {{squares}}?
+
+  - id: forecast
+    title: Refresh the forecast on a schedule
+    reason:
+      kind: requirement
+      says: 'The page must show the next 48 hours and 7 days. That takes the centre''s whole file and a day of readings from every station, so it takes minutes, far too long for a page load.'
+    idea: >-
+      Work it out before anyone asks. A forecast job starts every hour. It reads the
+      weather centre's newest file and our last day of readings, corrects the file
+      where it has been wrong, and saves a row for every square in a forecast table in
+      our database. A run takes about {{forecast_run_min}}. Working out an answer now
+      also reads the square's forecast row, and the two are saved together. If the
+      centre's next file is late, the job uses the last one again with newer readings.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Work out a square''s forecast when someone first asks'
+        verdict: breaks
+        why: 'the first reader would wait minutes, since the correction compares the whole file with every station'
+      - try: 'Run one job for every square, each hour'
+        verdict: 'our pick'
+    cost: A forecast can be a little over an hour old, and we work out squares nobody opens. A forecast changes slowly, so that is a fair trade.
+    leaves_open: The job writes squares one by one, over the old ones. What if it stops halfway?
+    numbers: [forecast_run_min]
+    term: batch-job
+    pictures: [map:forecast, forecast-hour]
+    ask: One forecast run takes about {{forecast_run_min}}. When should it run, and for which squares?
+    wrong:
+      - says: 'When a reader opens the page'
+        breaks: 'that reader waits minutes'
+      - says: 'After every new reading'
+        breaks: 'readings never stop coming, and a run takes minutes, so runs would pile up'
+    exit: What does a page load do for the forecast, and what did the job do before it?
+
+  - id: switch
+    title: Switch to a new forecast all at once
+    reason:
+      kind: example
+      says: 'The 14:00 run dies halfway through the squares. Tarn now says rain at four o''clock. The next village still has the 13:00 forecast, which says dry. And nobody has been told.'
+    idea: >-
+      Never write over the forecast people are reading. Each run writes a new
+      snapshot, one complete set of answers for every square, under the run's own
+      number, the hour it was due. When all squares are there and the values are possible ones, one small record,
+      "current run", moves to it in a single step. For now the snapshots and the record
+      are rows in our database, and a server reads the record first. Until it moves,
+      everyone reads the last good run. The record moves only forward: a 14:00 run that
+      finishes after the 15:00 run is refused. If no new run is in place by half past,
+      the people on call are told.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Run it again quickly, over the same rows'
+        verdict: breaks
+        why: 'until it finishes, half the country has one forecast and half another, and the second run can stop too'
+      - try: 'Save every square in one database transaction'
+        verdict: 'works at a cost'
+        why: 'readers see the old rows until it commits, so this is right too; but the old run is gone the moment it does'
+      - try: 'A snapshot for each run, and one record that says which is current'
+        verdict: 'our pick'
+    cost: We store two or three forecasts at a time, and a reader sees nothing of a run until all of it is done.
+    leaves_open: The ordinary day works. Then, at 18:00, the storm reaches Port Ansel.
+    numbers: []
+    term: snapshot
+    pictures: ['half-run:switched', map:switch]
+    ask: The 14:00 run stops halfway. What should readers see, and how do we make sure of it?
+    wrong:
+      - says: 'Run it again quickly'
+        breaks: 'until it finishes, half the country has one forecast and half another, and the second run can stop too'
+      - says: 'Save all squares in one database transaction'
+        works_at_a_cost: 'it is a right answer: readers never see half a run. But the last good run is gone once it commits, so there is no one-step way back from a bad forecast'
+    exit: The 14:00 run finishes after the 15:00 run. What happens to it, and why?
+
+  - id: every-square
+    title: Build every answer before it's asked for
+    reason:
+      kind: number
+      n: pile_clear_s
+      against: cache_ttl_s
+      says: >-
+        In the storm, {{city_storm_loads}} ask for Port Ansel. Once a minute its saved
+        answer expires, and {{miss_pile}} find nothing before the first rebuild is back.
+        A healthy database clears them in a moment. If it slows to {{slow_rebuild_s}} a
+        rebuild, {{slow_pile}} pile up, and clearing them takes {{pile_clear_s}}. Every
+        other square and every new reading waits behind them.
+    idea: >-
+      Treat current conditions as we treat the forecast. Once a minute, a builder
+      reads the latest reading of every station, works out every square, and
+      publishes a new snapshot. Both kinds of snapshot now live in the cache, each with
+      its own current record there, and the cache lets a run move a record only to a higher number, in one step. A
+      run's number is the minute or hour it was due, by the cache's clock. Saved answers no longer expire on a timer. They are replaced, and an
+      old snapshot goes only once a newer one is in place. Place names hardly ever
+      change, so each web server holds that table in its own memory. A page load now
+      never works anything out and never touches the database. This is cheap only
+      because the list is short: {{squares}}, a few stations each, a few seconds of
+      sums. The whole country, with its forecasts, is {{snapshot_bytes}}, and fits in
+      one machine's memory a few times over.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Let one load rebuild the answer while the rest wait'
+        verdict: 'works at a cost'
+        why: 'the database gets one query, not hundreds, but the whole city waits on it, and waits longer if the database is slow'
+      - try: 'Serve the old answer while one load rebuilds it'
+        verdict: 'works at a cost'
+        why: 'good for a busy square, but a quiet one may hand out an answer from hours ago'
+      - try: 'Copy every station''s latest row to each web server, and blend there'
+        verdict: 'works at a cost'
+        why: 'loads stay off the database, but servers can disagree for a minute'
+      - try: 'Build every square each minute'
+        verdict: 'our pick'
+    cost: Most squares are built and never opened. For a whole planet of small squares we would have to think again.
+    leaves_open: The database is safe. But every load still comes to our web servers and our cache.
+    numbers: [city_storm_loads, miss_pile, db_connections, slow_rebuild_s, slow_pile, pile_clear_s, squares, snapshot_bytes]
+    term: cache-stampede
+    pictures: [pile, each-minute, map:every-square]
+    ask: Port Ansel's saved answer expires in the middle of the storm, and {{miss_pile}} go to the database together. How do we stop that from happening?
+    wrong:
+      - says: 'Keep the answer for longer'
+        breaks: 'the same pile forms, only less often, and the page is older in a storm'
+      - says: 'Let one load rebuild it while the others wait'
+        works_at_a_cost: 'the database is safe, but a slow query makes the whole city wait'
+    exit: Why can't a page load reach the database any more, however many people come?
+
+  - id: surge
+    title: Take the storm's surge of readers
+    reason:
+      kind: number
+      n: storm_loads
+      against: page_loads
+      says: 'Loads climb from {{page_loads}} to {{storm_loads}} in the two minutes after the evening news. That needs {{storm_servers}}, and we run {{web_servers}}. A new one takes {{server_start_min}} to start.'
+    idea: >-
+      Put a CDN in front, many servers around the country that keep copies of our
+      answers close to readers. An answer depends only on the square, so everyone in
+      Port Ansel asks for the same address, and the CDN can answer it for
+      {{cdn_ttl_s}}. When a copy runs out, the CDN sends us one request and holds the
+      others until it returns. Its servers ask one shared layer of the CDN before they
+      ask us. So we see each square about once a minute: {{origin_bound}} at most, if
+      somebody looks at every square in the country. More readers don't raise that. A
+      name search is a second address, "the square of port ansel". It changes almost
+      never, so the CDN keeps it for a day. Only a name nobody typed that day reaches
+      us: {{odd_names}} in the storm, if that is 1 load in 100.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add web servers when the load climbs'
+        verdict: 'works at a cost'
+        why: 'they can carry it once they run, but the surge arrives first'
+      - try: 'Keep enough servers for a storm all year'
+        verdict: 'works at a cost'
+        why: 'it is simple and it works, but nearly all of them sit idle on most days'
+      - try: 'Let a CDN answer repeated squares'
+        verdict: 'our pick'
+    cost: >-
+      One more wait. A change at a station now passes the station's minute, the
+      network, the builder and the CDN: {{freshness_s}} at worst, still inside the
+      promise of {{promise_min}}. And we depend on the CDN; a deep dive takes it away.
+    leaves_open: Readers are served. But what are we serving? At 18:10 Harbour lost power.
+    numbers: [storm_loads, storm_servers, web_servers, server_start_min, cdn_ttl_s, origin_bound, odd_names, freshness_s]
+    term: cdn
+    pictures: [one-request, surge-load, freshness, map:surge]
+    ask: Loads jump to {{storm_loads}} in two minutes. What can answer them without more work from us?
+    wrong:
+      - says: 'Add servers automatically'
+        works_at_a_cost: 'the new servers start after the surge has already arrived'
+      - says: 'Give the CDN each phone''s exact point'
+        breaks: 'every address is different, so the CDN has no copy to give and passes the load on to us'
+    exit: Twice as many people look at the squares. How many more square requests can reach our servers, and why?
+
+  - id: silent
+    title: Notice when a station goes silent
+    reason:
+      kind: example
+      says: 'Harbour''s last reading, at 18:10, was wind at 30 km/h. Its row still says so at 18:20. Airport, further from the centre, reads 95. Blended, Port Ansel''s page says 43 km/h, in the worst wind of the year.'
+    idea: >-
+      A reading has an age, and an old one is not used for "now". When the builder
+      takes the nearest {{blend_count}}, it skips any whose last reading is more than
+      {{silent_after_min}} old, and takes the next nearest instead. If none within
+      {{search_km}} is fresh, the square shows the forecast for this hour, and says it
+      is the forecast. One clock judges the age: ours. Each message carries the
+      station's own time as it leaves, so the collector sees how far that clock is off,
+      and corrects it. Every answer carries the time of its oldest reading. When
+      Harbour's power returns it sends what it kept. Those rows go to the history at
+      the time they were measured, and only its newest becomes the latest.
+    moves: [wrong-answer-failing, tiny-example, deciding-number]
+    worked: >-
+      With the two nearest stations. Harbour is 2 km from the centre and Airport 8 km,
+      so Harbour counts four times: (4 x 30 + 95) / 5 is 43 km/h. Skip Harbour, and
+      Airport's 95 is what remains, marked as an estimate.
+    why_enough: >-
+      Too short, and one lost message drops a good station. Too long, and the page
+      shows calm in a storm. {{silent_after_min}} is five missed readings in a row,
+      which a brief drop in the link rarely causes.
+    cost: For up to {{silent_after_min}} the last reading still counts. After that the answer rests on stations further away, so it is rougher.
+    leaves_open: The stations can fail. So can our own machines, and in the same storm.
+    numbers: [silent_after_min, search_km, blend_count]
+    term: staleness
+    pictures: ['wind:skipped', map:silent]
+    ask: Harbour lost power at 18:10, and its last reading says 30 km/h. It is 18:20. What should Port Ansel's page show?
+    wrong:
+      - says: 'The last reading we have'
+        breaks: 'it says 30 km/h while the wind at Airport is 95, and nobody can tell it is old'
+      - says: 'An error for Port Ansel'
+        breaks: 'the city loses its page during the storm, though other stations nearby still report'
+    exit: How does the builder know that Harbour is silent and not just calm?
+
+  - id: last-good
+    title: Keep answering when our own parts fail
+    reason:
+      kind: example
+      says: 'At 18:30 the database''s machine stops. The builder has nothing new to read, in the busiest hour of the year.'
+    idea: >-
+      Every layer keeps the last good answer it has, with its time, and hands it on. The
+      18:29 snapshot stays in the cache, because only a newer one removes it. Each
+      snapshot is also saved to files, so a cache that starts empty is filled again. If
+      our servers don't answer, the CDN gives its old copy of any square somebody opened
+      lately. If nothing answers, the phone shows what it saved. Behind them, every part
+      that kept state or worked alone gets a second one: a standby database, a second
+      cache, a second collector, a spare builder. A watcher moves us to the standby
+      within {{takeover_s}}. An old answer is labelled "as of 18:29". After
+      {{hide_after_min}} the phone hides it, and shows the forecast for this hour.
+    moves: [break-it, numbered-flow]
+    cost: >-
+      People may see older weather, and are told so. We run a second copy of most parts.
+      And each reading waits for the standby: the collector answers a station only once
+      both databases have the row, so no answered reading is lost in a takeover. At this
+      rate that wait costs nothing anyone sees. If the standby itself is down, one
+      copy must do until it is back and has every row. The stations' own memory and a nightly
+      copy in files stand behind that one.
+    leaves_open: A whole data centre can still go dark. A deep dive covers that.
+    numbers: [takeover_s, hide_after_min]
+    term: graceful-degradation
+    pictures: [layers, outage, map:last-good]
+    ask: At 18:30 the database stops. What do people in Port Ansel see at 18:31, and at 19:15 if its standby fails too?
+    wrong:
+      - says: 'An error until the database is back'
+        breaks: 'the 18:29 answer is sitting in the cache, and it''s far more useful than an error'
+      - says: 'Keep showing the last answer for as long as it takes'
+        breaks: 'after an hour of storm the old answer is wrong, and someone may trust it'
+    exit: Name the parts that still hold Port Ansel's answer when the database is down, from the phone inward.
+
+final:
+  picture: map:last-good
+  flows:
+    - id: flow-reading
+      title: One reading, from Ridge to the snapshot
+      lines:
+        - At 08:00 Ridge measures 8 degrees and sends it to the collector.
+        - The collector saves the row in the database and its standby, moves Ridge's latest reading forward, and answers the station.
+        - At the next minute, the builder reads every station's latest, and skips the silent ones.
+        - It works out every square. Tarn's comes to 15 degrees.
+        - It writes a new snapshot to the cache, moves the current record to it, and saves a copy to files.
+    - id: flow-load
+      title: Mira opens the page
+      lines:
+        - Her phone turns its point into Tarn's square and asks the CDN for it.
+        - The CDN has a copy less than a minute old, and answers.
+        - If it has none, it asks a web server, once for everyone waiting.
+        - The web server reads both current records, then the square's conditions and forecast, from the cache.
+        - The phone shows 15 degrees, marked as an estimate, with the time of the readings.
+    - id: flow-forecast
+      title: The forecast each hour
+      lines:
+        - On the hour, a forecast job starts, with that hour as its run number.
+        - It reads the weather centre's newest file and our last day of readings.
+        - It writes a new snapshot of every square to the cache, and a copy to files, under the run's number.
+        - When all of it is there and its values are possible ones, the cache moves the forecast's current record to it, if the number is higher.
+  stored: stores
+
+recap:
+  picture: map:last-good
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: place-search
+    title: 'Finding a place by name'
+    covers: 'the table of names, matching while someone types, two places with one name, and why searches are bounded by the names people type and not by the squares'
+  - id: bad-readings
+    title: 'A station that reports nonsense'
+    covers: 'a sensor stuck at 60 degrees: a range check, then a check against its neighbours; flagging a reading and keeping it, not deleting it; a real sharp change that looks wrong; how a station proves it is ours; a clock that runs fast'
+    pictures: [odd-station]
+  - id: square-size
+    title: 'How big should a square be?'
+    covers: '1 km against 5 km: the count, the memory and the build time; steep ground, and correcting for the phone''s own height; why squares of equal degrees get narrow further north'
+    pictures: [square-sizes]
+  - id: old-readings
+    title: 'Keeping years of readings'
+    covers: 'a table per day, a nightly copy to files, dropping old days, an hourly summary with lowest, highest and average, and how much a year takes'
+  - id: storm-refresh
+    title: 'Refreshing faster in a storm'
+    covers: 'why an hour is long when the front moves; a short-range run every ten minutes for the squares near the storm only; how it joins the hourly snapshot; stations sending more often, and what that does to the load'
+  - id: no-cdn
+    title: 'If the CDN goes away mid-storm'
+    covers: 'the full surge reaching our servers; serving from each server''s own memory; turning some loads away early and the phone keeping its last answer; phones waiting a random, growing time before they retry; made-up square ids that would dodge the CDN''s copies'
+    pictures: [without-cdn]
+  - id: second-site
+    title: 'Losing a whole data centre'
+    covers: 'a second site that gets every reading and builds its own snapshots, stations that know both addresses, switching readers over, and why each site keeps its own current records'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'what changes with a hundred times more readings, blending squares on each web server and when that wins, and pushing updates to open pages'
+
+pictures:
+  - id: question
+    shows: 'Stations that send readings, Mira asking about Tarn, and what she should get back'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [nearest, readings, blend, popular, squares, forecast, switch, every-square, surge, silent, last-good]
+    note: 'blend, squares, switch and silent change only what a part does or is asked. The arrow from the web servers to the database leaves at every-square, when the builder takes over reading it.'
+  - id: first-load
+    shows: 'Tarn''s name becomes a point, then the nearest station, then a reading'
+    kind: 'sequence'
+    look: sketch
+    where: nearest
+  - id: two-tables
+    shows: 'The history and the latest row, as a repeat and a late reading come in'
+    kind: 'strips, step-through'
+    look: sketch
+    where: readings
+  - id: tarn
+    shows: 'Ridge, Tarn and Harbour on a hillside: what each reads, at Tarn''s height, then blended'
+    kind: 'hand-made hillside drawing, three stages'
+    look: sketch
+    where: blend
+    stages: [readings, same-height, blended]
+  - id: city-minute
+    shows: 'One minute of Port Ansel''s page loads: each doing the sum, then sharing one answer'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: popular
+  - id: neighbours
+    shows: 'Two phones at two points, then both inside one square'
+    kind: 'grid over a small map, two stages'
+    look: sketch
+    where: squares
+    stages: [points, squares]
+  - id: forecast-hour
+    shows: 'Two hours: each run works for a few minutes, and its forecast serves until the next is in'
+    kind: 'bands on a time axis'
+    look: clean
+    where: forecast
+  - id: half-run
+    shows: 'The 14:00 run stopping halfway: written over the old one, then as its own snapshot'
+    kind: 'rows of squares with a pointer, staged'
+    look: sketch
+    where: switch
+    stages: [over-the-old, own-copy, switched]
+  - id: pile
+    shows: 'The queries a database works on at once, against the loads waiting when it is healthy and when it is slow'
+    kind: 'bar chart to scale'
+    look: clean
+    where: every-square
+  - id: each-minute
+    shows: 'What the builder does in one minute: every station in, every square out, one record moved'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: every-square
+  - id: one-request
+    shows: 'Many phones asking for one square, and the single request that reaches us'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: surge
+  - id: surge-load
+    shows: 'Requests a second: an ordinary busy hour, the storm, and what reaches us behind the CDN'
+    kind: 'bar chart to scale'
+    look: clean
+    where: surge
+  - id: freshness
+    shows: 'A change at a station on its way to the page, one wait after another'
+    kind: 'bands on a number axis, against the promise'
+    look: clean
+    where: surge
+  - id: wind
+    shows: 'Port Ansel''s wind at 18:20 from Harbour and Airport, then with Harbour skipped'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: silent
+    stages: [both, skipped]
+  - id: layers
+    shows: 'Each place that still holds Port Ansel''s 18:29 answer when the database stops'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: last-good
+  - id: outage
+    shows: 'The database and its standby both down: what the page shows, minute by minute'
+    kind: 'bands on a time axis'
+    look: clean
+    where: last-good
+  - id: flow-reading
+    shows: 'One reading, from Ridge to the snapshot'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-load
+    shows: 'Mira opens the page'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-forecast
+    shows: 'The forecast each hour'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: odd-station
+    shows: 'One station at 60 degrees among neighbours near 15'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: square-sizes
+    shows: 'Squares of 5 km and of 1 km: how much memory one full set takes'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: without-cdn
+    shows: 'The surge with the CDN gone: what is served, what is turned away, what the phone shows'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
