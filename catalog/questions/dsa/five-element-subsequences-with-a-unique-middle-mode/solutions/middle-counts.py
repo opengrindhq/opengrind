@@ -1,50 +1,51 @@
+from collections import Counter
+
 MOD = 10**9 + 7
 
 
 def subsequences_with_middle_mode(nums: list[int]) -> int:
     n = len(nums)
-    values = sorted(set(nums))
-    index = {v: i for i, v in enumerate(values)}
-    a = [index[v] for v in nums]
-    d = len(values)
-    total = [0] * d
-    for v in a:
-        total[v] += 1
-    # Fix the middle pick at position j. Two picks come from the left (left[] counts those values) and two from the right.
-    left = [0] * d
+    total = Counter(nums)
+    left = {v: 0 for v in total}  # how many of each value stand before position j
+    pairs = [k * (k - 1) // 2 for k in range(n + 1)]  # ways to pick two of k things
+    equal_left = 0  # pairs of equal numbers on the left side
+    equal_right = sum(pairs[c] for c in total.values())  # and on the right side
     answer = 0
+    # Fix the middle pick at position j. Two picks come from its left and two from its right.
     for j in range(n):
-        x = a[j]
-        lx = left[x]
-        rx = total[x] - lx - 1
-        nl = j - lx
-        nr = (n - 1 - j) - rx
-        # Over values other than x: the pairs of equal values on each side, and the sums that count pairs of
-        # picks with two different values, which the one-copy case needs.
-        s2l = 0
-        s2r = 0
-        a1 = 0
-        b1 = 0
-        for v in range(d):
-            if v == x:
-                continue
-            lv = left[v]
-            rv = total[v] - lv
-            pl = lv * (lv - 1) // 2
-            pr = rv * (rv - 1) // 2
-            s2l += pl
-            s2r += pr
-            a1 += lv * ((nr - rv) * (nr - rv - 1) // 2 + pr)
-            b1 += rv * ((nl - lv) * (nl - lv - 1) // 2 + pl)
-        pair_l = lx * (lx - 1) // 2
-        pair_r = rx * (rx - 1) // 2
-        pick2_l = nl * (nl - 1) // 2
-        pick2_r = nr * (nr - 1) // 2
-        count = pair_l * pair_r  # all four picks equal x
-        count += pair_l * rx * nr + lx * nl * pair_r  # three picks equal x: one other value
-        count += pair_l * pick2_r + pick2_l * pair_r + lx * nl * rx * nr  # two picks equal x: any other two values
-        # exactly one pick equals x: the other three must all be different values
-        count += lx * (a1 - s2r * nl) + rx * (b1 - s2l * nr)
+        middle = nums[j]
+        after = n - 1 - j
+        same_left = left[middle]
+        same_right = total[middle] - same_left - 1
+        other_left = j - same_left
+        other_right = after - same_right
+        equal_right -= same_right  # position j has left the right side
+
+        # Three or more copies of the middle value: the other picks can be anything.
+        three = (pairs[same_left] * pairs[other_right] + pairs[other_left] * pairs[same_right]
+                 + same_left * other_left * same_right * other_right)
+        four = pairs[same_left] * same_right * other_right + same_left * other_left * pairs[same_right]
+        more_copies = three + four + pairs[same_left] * pairs[same_right]
+
+        # Exactly two copies: one value v from one side, and two different values, neither of them v, from the other.
+        two_copies = 0
+        if j >= 2 and after >= 2 and same_left + same_right > 0:
+            # Pairs of equal numbers on each side, without the middle value.
+            other_equal_left = equal_left - pairs[same_left]
+            other_equal_right = equal_right - pairs[same_right]
+            different_left = 0
+            different_right = 0
+            for v in total:
+                if v != middle:
+                    on_left = left[v]
+                    on_right = total[v] - on_left
+                    # All pairs without v, less the equal ones.
+                    different_right += on_left * (pairs[other_right - on_right] - (other_equal_right - pairs[on_right]))
+                    different_left += on_right * (pairs[other_left - on_left] - (other_equal_left - pairs[on_left]))
+            two_copies = same_left * different_right + same_right * different_left
+
+        count = more_copies + two_copies
         answer += count
-        left[x] += 1
+        equal_left += same_left  # position j joins the left side
+        left[middle] += 1
     return answer % MOD
