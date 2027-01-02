@@ -23,7 +23,7 @@ A subtraction leaves the gcd of the two coordinates unchanged. A doubling keeps 
 
 - **Asking for no shared factor at all.** Ask which two moves reach `(2, 2)`. Let them run `equal-even`.
 - **Asking for an even shared factor.** Ask what is left of 6 once its 2 is gone. Let them run `equal-six`.
-- **Searching with no good limit.** The search works on small targets. Let them run `limit-with-one` and see it run out of time.
+- **Searching move by move.** It works on small targets, even with a good limit. Let them run `limit-with-one` and see it run out of time.
 
 ## Prerequisites
 

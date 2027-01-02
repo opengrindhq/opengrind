@@ -32,7 +32,7 @@ What if the walk stops at two equal odd numbers above 1? The picture below start
 
 Halving and adding both leave whole pieces of 3. That holds for any undo in any order, not only the ones we picked. So no route joins `(1, 1)` and `(9, 6)`.
 
-Each addition and halving together cut the gap between the two numbers in half. So at most about 30 pairs pass before an extra halving. That gives O(log² m) time, a few hundred undos at most near a billion, and O(1) space.
+Each addition and halving together cut the gap between the two numbers in half. So at most about 30 pairs pass before an extra halving. That gives O(log² m) time, a few thousand undos at most near a billion, and O(1) space.
 
 ## Check the shared factor is a power of two
 
