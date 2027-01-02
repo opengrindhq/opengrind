@@ -1,8 +1,14 @@
 function transferChainEnds(transfers) {
-    const senders = new Set(transfers.map(t => t[0]));
-    const receivers = new Set(transfers.map(t => t[1]));
+    const senders = new Set();
+    const receivers = new Set();
+    for (const t of transfers) {
+        senders.add(t[0]);
+        receivers.add(t[1]);
+    }
     let start = -1, end = -1;
-    for (const s of senders) if (!receivers.has(s)) start = s;
-    for (const r of receivers) if (!senders.has(r)) end = r;
+    for (const s of senders)
+        if (!receivers.has(s)) start = s;
+    for (const r of receivers)
+        if (!senders.has(r)) end = r;
     return [start, end];
 }
