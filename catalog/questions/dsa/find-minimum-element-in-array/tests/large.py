@@ -11,3 +11,7 @@ def rising_row(rng):
 
 def constant_row(rng):
     return {'nums': [-1_000_000_000] * N}
+
+
+def falling_row(rng):
+    return {'nums': [1_000_000_000 - i * 20_000 for i in range(N)]}
