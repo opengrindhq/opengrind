@@ -47,7 +47,7 @@ A base that comes later can't hold one we have counted. It starts later, or it s
 
 **Counting copies as one mountain.** On `[[2, 2], [2, 2], [5, 1]]` that returns 2. The twins hide each other, so the answer is 1.
 
-**Ignoring copies altogether.** In the picture above, the twins are not counted, but they still hide the mountain at `(12, 1)`. If the furthest right end doesn't move for them, the sweep counts that mountain and returns 3.
+**Skipping copies entirely.** In the sweep's picture, the twins are not counted, but they still hide the mountain at `(12, 1)`. If the furthest right end doesn't move for them, the sweep counts that mountain and returns 3.
 
 ### Cost
 
