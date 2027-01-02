@@ -28,19 +28,22 @@ function minReverseOperations(n, p, banned, k) {
     const order = [p];
     for (let head = 0; head < order.length; head++) {
         const q = order[head];
+        const moves = dist[q] + 1;
         const lo = Math.max(0, q - k + 1);
         const hi = Math.min(q, n - k);
         const par = (((k - 1 - q) % 2) + 2) % 2;
         const first = 2 * lo + k - 1 - q;
         const last = 2 * hi + k - 1 - q;
+        const firstIdx = (first - par) / 2;
         const lastIdx = (last - par) / 2;
-        let j = findFree(par, (first - par) / 2);
+        let j = findFree(par, firstIdx);
         while (j <= lastIdx) {
             const cell = 2 * j + par;
-            dist[cell] = dist[q] + 1;
+            dist[cell] = moves;
             order.push(cell);
             take(cell);
-            j = findFree(par, j + 1);
+            const after = j + 1;
+            j = findFree(par, after);
         }
     }
     return dist;

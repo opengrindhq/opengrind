@@ -36,19 +36,22 @@ public:
         vector<int> order = {p};
         for (size_t head = 0; head < order.size(); head++) {
             int q = order[head];
+            int moves = dist[q] + 1;
             int lo = max(0, q - k + 1);
             int hi = min(q, n - k);
             int par = ((k - 1 - q) % 2 + 2) % 2;
             int first = 2 * lo + k - 1 - q;
             int last = 2 * hi + k - 1 - q;
+            int firstIdx = (first - par) / 2;
             int lastIdx = (last - par) / 2;
-            int j = findFree(par, (first - par) / 2);
+            int j = findFree(par, firstIdx);
             while (j <= lastIdx) {
                 int cell = 2 * j + par;
-                dist[cell] = dist[q] + 1;
+                dist[cell] = moves;
                 order.push_back(cell);
                 take(cell);
-                j = findFree(par, j + 1);
+                int after = j + 1;
+                j = findFree(par, after);
             }
         }
         return dist;
