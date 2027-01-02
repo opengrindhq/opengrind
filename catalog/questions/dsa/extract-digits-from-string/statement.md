@@ -1,4 +1,6 @@
-Given a string `s`, build a new string from only its digit characters, the ones from '0' through '9'. Keep them in their original order. Letters, symbols and spaces are left out. If `s` has no digits, return an empty string.
+Given a string `s`, return a new string made of only its digit characters, `0` through `9`. Keep them in their original order, including repeated digits and zeros at the front. Leave out every other character: letters, symbols and whitespace. If `s` has no digits, return an empty string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

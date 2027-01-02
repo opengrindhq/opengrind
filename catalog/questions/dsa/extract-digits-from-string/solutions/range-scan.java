@@ -1,9 +1,9 @@
 class Solution {
     public String extractDigits(String s) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder out = new StringBuilder();
         for (char c : s.toCharArray()) {
-            if (c >= '0' && c <= '9') sb.append(c);
+            if (c >= '0' && c <= '9') out.append(c);
         }
-        return sb.toString();
+        return out.toString();
     }
 }
