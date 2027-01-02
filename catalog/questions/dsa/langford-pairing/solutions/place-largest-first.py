@@ -7,11 +7,12 @@ def langford(n: int) -> list[int]:
         if k == 0:
             return True
         for start in range(2 * n - k - 1):
-            if slots[start] == 0 and slots[start + k + 1] == 0:
-                slots[start] = slots[start + k + 1] = k
+            second = start + k + 1
+            if slots[start] == 0 and slots[second] == 0:
+                slots[start] = slots[second] = k
                 if place(k - 1):
                     return True
-                slots[start] = slots[start + k + 1] = 0
+                slots[start] = slots[second] = 0
         return False
 
     return slots if place(n) else [-1]
