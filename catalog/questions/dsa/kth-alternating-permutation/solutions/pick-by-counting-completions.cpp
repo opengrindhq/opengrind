@@ -35,7 +35,9 @@ public:
                 int x = remaining[idx];
                 int parity = x % 2;
                 if (parity == previous) continue;
-                long long count = arrangements(oddsLeft - parity, evensLeft - (1 - parity), parity == 0);
+                // Put x here: these numbers are left, and the next one must have the other parity.
+                int oddsAfter = oddsLeft - parity, evensAfter = evensLeft - (1 - parity);
+                long long count = arrangements(oddsAfter, evensAfter, parity == 0); // ways to finish after x
                 if (k <= count) {
                     result.push_back(x);
                     remaining.erase(remaining.begin() + idx);
@@ -47,7 +49,7 @@ public:
                     }
                     break;
                 }
-                k -= count;
+                k -= count; // pass every permutation that has x here
             }
         }
         return result;
