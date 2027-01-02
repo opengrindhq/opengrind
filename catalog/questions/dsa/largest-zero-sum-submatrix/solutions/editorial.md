@@ -1,6 +1,6 @@
 ## Every run of every row pair
 
-A block can start at any row, end at any row, and the same goes for columns. Negative values make it harder. A block that sums to 5 can reach 0 again when it grows, so we can't stop early.
+A block can start at any row, end at any row, and the same goes for columns. Negative values make it harder. A block that sums to 5 can come back to 0 when it grows, so we can't stop early.
 
 First, make the grid simpler. Fix a top row and a bottom row. Every block between those two edges uses the whole of each column between them. So add each column up into one number.
 
