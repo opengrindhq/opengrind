@@ -1,4 +1,13 @@
-You are given an array of integers, `nums`. A single move lets you choose any position and add 1 to its value or subtract 1 from it. Find the fewest moves needed so that the array ends up sorted in one direction: either every value is at least as large as the one before it, or every value is at most as large as the one before it.
+You are given an array of integers, `nums`. In one move you pick a position and add 1 to its value or subtract 1 from it.
+
+Return the fewest moves that make the array go one way only. That means one of these holds:
+
+- **Non-decreasing:** no value is smaller than the one before it.
+- **Non-increasing:** no value is larger than the one before it.
+
+Equal neighbours are fine either way. The order of the positions never changes, and values may become negative.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
