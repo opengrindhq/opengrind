@@ -51,7 +51,7 @@ With more `AA` than `BB`, every `AA` except the last uses up one `BB`. So we can
 
 ### The trap: equal counts
 
-When `x` equals `y`, the pairs already use every `AA` and every `BB`. There is no extra piece to add.
+When `x` equals `y`, the pairs already use every `AA` and every `BB`. There is no extra piece to add. The picture below counts the second example.
 
 <figure data-figure="count-equal"></figure>
 
