@@ -33,8 +33,9 @@ class Solution {
             int lo = 0, hi = Math.min(longest, n - i);
             while (lo < hi) {
                 int mid = (lo + hi + 1) / 2;
-                long a = ((h1[i + mid] - h1[i] * pw1[mid]) % P1 + P1) % P1;
-                long b = ((h2[i + mid] - h2[i] * pw2[mid]) % P2 + P2) % P2;
+                int stop = i + mid;  // where a piece of mid letters ends
+                long a = ((h1[stop] - h1[i] * pw1[mid]) % P1 + P1) % P1;
+                long b = ((h2[stop] - h2[i] * pw2[mid]) % P2 + P2) % P2;
                 if (known.contains(a * P2 + b)) {
                     lo = mid;
                 } else {
@@ -50,7 +51,8 @@ class Solution {
         PriorityQueue<int[]> heap = new PriorityQueue<>((x, y) -> x[0] - y[0]);
         for (int j = 1; j <= n; j++) {
             int i = j - 1;
-            if (best[i] >= 0 && reach[i] > 0) heap.add(new int[] {best[i], i + reach[i]});
+            int end = i + reach[i];
+            if (best[i] >= 0 && reach[i] > 0) heap.add(new int[] {best[i], end});
             while (!heap.isEmpty() && heap.peek()[1] < j) heap.poll();
             if (!heap.isEmpty()) best[j] = heap.peek()[0] + 1;
         }
