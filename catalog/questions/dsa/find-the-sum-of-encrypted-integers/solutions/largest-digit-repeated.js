@@ -1,13 +1,17 @@
 function sumOfEncryptedInt(nums) {
     let total = 0;
     for (const x of nums) {
-        const digits = String(x);
         let largest = 0;
-        for (const c of digits) {
-            largest = Math.max(largest, Number(c));
+        let ones = 0;
+        let rest = x;
+        while (rest > 0) {
+            const digit = rest % 10;
+            rest = Math.floor(rest / 10);
+            largest = Math.max(largest, digit);
+            ones = ones * 10 + 1;
         }
-        const ones = Number("1".repeat(digits.length));
-        total += largest * ones;
+        const encrypted = largest * ones;
+        total += encrypted;
     }
     return total;
 }

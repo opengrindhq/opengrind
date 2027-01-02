@@ -3,5 +3,7 @@ def sum_of_encrypted_int(nums: list[int]) -> int:
     total = 0
     for x in nums:
         digits = str(x)
-        total += max(int(d) for d in digits) * len(digits)
+        largest = max(int(d) for d in digits)
+        for d in digits:
+            total += largest
     return total

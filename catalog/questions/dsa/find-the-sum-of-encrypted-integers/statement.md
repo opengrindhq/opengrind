@@ -1,6 +1,8 @@
-You get an array of positive integers `nums`. Encrypt each number by replacing every one of its digits with the largest digit that the number contains.
+You are given a list of positive integers `nums`. To encrypt a number, replace every one of its digits with the largest digit in that number. For example, `523` becomes `555`, and a number with one digit stays the same.
 
-Return the sum of the encrypted numbers.
+Return the sum of all the encrypted numbers.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
