@@ -40,7 +40,7 @@ The picture below runs this on 101, with every number up to it laid out. Three s
 
 Every zero we write sits in one place of one number, and that number has some part above it. So each zero falls in exactly one block of one place, and each block is counted once.
 
-Two slips come up often. Using `high × p` counts the block with nothing above, so `n = 25` gives 13 instead of 2. Using `low` in place of `low + 1` forgets the number whose lower part is all zeros. Then `n = 10` gives 0, and its only zero is lost.
+Two slips come up often. Using `high × p` counts the block with nothing above, so `n = 25` gives 3 instead of 2. Using `low` in place of `low + 1` forgets the number whose lower part is all zeros. Then `n = 10` gives 0, and its only zero is lost.
 
 ### Cost
 

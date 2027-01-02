@@ -23,7 +23,7 @@ A 0 in a place is written only when something stands above it. So the part of `n
 ## Traps
 
 - **Adding one per number instead of one per zero.** Ask how much 100 adds. Let them run `trap-two-hundred`.
-- **Counting the row with nothing above.** Taking the whole part above, without subtracting one, counts zeros nobody writes. Let them run `example-1`: the total comes out as 13, not 2.
+- **Counting the row with nothing above.** Taking the whole part above, without subtracting one, counts zeros nobody writes. Let them run `example-1`: the total comes out as 3, not 2.
 - **Treating the last block as whole.** When the digit of n is 0, the part below it cuts the block. Let them run `example-3`: the total comes out as 20, not 12.
 - **Forgetting the plus one in the last block.** The lower part can be all zeros, and that counts. Let them run `ten`: the total comes out as 0, not 1.
 
