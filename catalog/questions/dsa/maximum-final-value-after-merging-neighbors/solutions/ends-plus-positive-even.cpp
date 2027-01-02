@@ -5,10 +5,13 @@ using namespace std;
 class Solution {
 public:
     int maxFinal(vector<int>& values) {
-        int n = values.size();
-        int total = values[0] + values[n - 1];
-        for (int i = 2; i < n - 2; i += 2) {
-            total += max(0, values[i]);
+        int last = (int)values.size() - 1;
+        int total = 0;
+        for (int i = 0; i <= last; i += 2) {
+            // An end can't be removed, so it always counts. Any other value counts only if it helps.
+            bool isEnd = i == 0 || i == last;
+            int gain = isEnd ? values[i] : max(0, values[i]);
+            total += gain;
         }
         return total;
     }
