@@ -1,8 +1,10 @@
-You own a set of coins. Coin `i` is worth `coins[i]`. You may pick any subset of the coins, including the empty subset, and add up their values. A whole number is makeable when some subset adds up to it.
+You have some coins. Coin `i` is worth `coins[i]`. The coins come in any order, and two coins can have the same value.
 
-Find the largest count `m` such that every whole number from 0 up to `m - 1` is makeable, and return `m`.
+Pick any of the coins, each at most once, and add up their values. An amount is **makeable** when some choice of coins adds up to it. Picking no coins makes 0, so 0 is always makeable.
 
-Zero is always makeable, from the empty subset. Two coins can share a value.
+Find the largest `m` such that every whole number from 0 to `m - 1` is makeable. Return `m`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

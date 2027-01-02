@@ -5,10 +5,10 @@ using namespace std;
 class Solution {
 public:
     int getMaximumConsecutive(vector<int>& coins) {
-        vector<int> sortedCoins(coins);
-        sort(sortedCoins.begin(), sortedCoins.end());
+        vector<int> ordered(coins);
+        sort(ordered.begin(), ordered.end());
         long long reach = 1;  // every amount below reach is makeable
-        for (int c : sortedCoins) {
+        for (int c : ordered) {
             if (c > reach) break;
             reach += c;
         }
