@@ -40,7 +40,7 @@ At every round, `result` times all the bricks still left has the same remainder 
 
 **Mixing up the two moduli.** The inner power goes with 10 and the outer one with `m`. Using `m` for both returns an empty list on `example-4`, where the answer is `[0]`.
 
-**Forgetting a modulus of 1.** Dividing by 1 always leaves 0. Starting `result` at `1 % mod` covers it, even if an exponent could be 0.
+**A modulus of 1.** Dividing by 1 always leaves 0. Every exponent here is at least 1, so the first multiplication already gives 0. Starting `result` at `1 % mod` would also cover an exponent of 0.
 
 ### Cost
 
