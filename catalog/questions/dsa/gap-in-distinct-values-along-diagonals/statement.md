@@ -1,10 +1,15 @@
-You are given a grid with `m` rows and `n` columns. A diagonal here is a line of cells that starts in the top row or the left column and steps one row down and one column right until it reaches the edge of the grid.
+You are given a grid of integers with `m` rows and `n` columns. Values may repeat.
 
-For a cell `(r, c)`, the cells of its diagonal that lie above and to the left of it form one side, and the cells below and to the right of it form the other side. The cell itself is not counted on either side.
+A diagonal runs from cell to cell, one row down and one column right each time, until it reaches the edge of the grid. Every cell lies on exactly one diagonal, and splits it into two sides:
 
-Let `up` be the number of distinct values on the side above and to the left, and let `down` be the number of distinct values on the side below and to the right. The answer for the cell is the absolute difference of `up` and `down`.
+- `up` is the number of distinct values above and to the left of the cell, on its diagonal.
+- `down` is the number of distinct values below and to the right of the cell, on its diagonal.
 
-Return the grid of answers, with the same size as the input.
+The cell itself is on neither side. A side with no cells has 0 distinct values.
+
+<figure data-figure="question"></figure>
+
+The answer for a cell is the absolute difference of `up` and `down`. Return the grid of answers, the same size as the input.
 
 ## Constraints
 
