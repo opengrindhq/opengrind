@@ -15,11 +15,13 @@ function kthSmallestPath(destination, k) {
     let rest = k;
     let out = '';
     while (h + v > 0) {
-        if (h > 0 && rest <= choose[h - 1 + v][v]) {
+        // The block: open routes with H next. After that H, h - 1 right steps and v down steps are left.
+        const block = h > 0 ? choose[h - 1 + v][v] : 0;
+        if (rest <= block) {
             out += 'H';
             h--;
         } else {
-            if (h > 0) rest -= choose[h - 1 + v][v];
+            rest -= block;
             out += 'V';
             v--;
         }

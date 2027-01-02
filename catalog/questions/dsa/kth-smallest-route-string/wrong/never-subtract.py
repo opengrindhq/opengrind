@@ -2,12 +2,13 @@ from math import comb
 
 
 def kth_smallest_path(destination: list[int], k: int) -> str:
-    # Wrong on purpose: counts the routes that start with H using all remaining steps, and never
-    # subtracts the routes that were skipped.
+    # Wrong on purpose: the block counts every open route, those with V next too, and k never drops
+    # by the routes that were skipped.
     h, v = destination
     out = []
     while h + v > 0:
-        if h > 0 and k <= comb(h + v, v):
+        block = comb(h + v, v)
+        if h > 0 and k <= block:
             out.append("H")
             h -= 1
         else:

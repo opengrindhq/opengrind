@@ -11,11 +11,13 @@ class Solution {
         long rest = k;
         StringBuilder out = new StringBuilder();
         while (h + v > 0) {
-            if (h > 0 && rest <= choose[h - 1 + v][v]) {
+            // The block: open routes with H next. After that H, h - 1 right steps and v down steps are left.
+            long block = h > 0 ? choose[h - 1 + v][v] : 0;
+            if (rest <= block) {
                 out.append('H');
                 h--;
             } else {
-                if (h > 0) rest -= choose[h - 1 + v][v];
+                rest -= block;
                 out.append('V');
                 v--;
             }
