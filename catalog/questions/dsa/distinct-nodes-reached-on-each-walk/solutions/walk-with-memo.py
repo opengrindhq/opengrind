@@ -22,6 +22,7 @@ def count_visited_nodes(edges):
             end = idx
         # The rest of the walk leads somewhere already known, one step further on.
         for v in reversed(path[:end]):
-            answer[v] = answer[edges[v]] + 1
+            after = edges[v]
+            answer[v] = answer[after] + 1
             state[v] = 2
     return answer
