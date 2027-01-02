@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that counts what listeners do in a music app. {{events_rate}} come in. For any of {{names}}, a dashboard can ask how many
+  events there were in the last minute, hour and day. There are {{reads_rate}}. Answers are at most five seconds behind on a normal day and within
+  1%, even when events come late or twice.
+plan:
+- part: 'Scope: what moves, how fresh, how exact'
+  minutes: 5
+- part: One window that moves, on one server
+  minutes: 11
+- part: Many events and many looks
+  minutes: 9
+- part: Lost, repeated and late events
+  minutes: 15
+- part: A server that dies
+  minutes: 5
+checkpoints:
+- id: falls-alone
+  case: Nobody taps Tip for ten seconds, and the count of the last minute was 14. Can it change, and what in your design changes it?
+  passes: Yes. The oldest counts are taken out every second, whether or not anyone taps.
+  steps: [count-rows, running-totals]
+  hints:
+  - What did the last minute cover ten seconds ago, and what does it cover now?
+  - Something has to run even when no event comes.
+  - Every second, add the newest count and take out the oldest, for every name.
+- id: busy-day
+  case: Play had {{play_day_rows}} in the last day. How much do you read to say so?
+  passes: A fixed number of small counts at most, or one total. Not one row for each event.
+  steps: [time-buckets, running-totals]
+  hints:
+  - How many seconds does a day have?
+  - Two taps in the same second can share one number.
+  - Keep a count for each second, or each minute, and add those.
+- id: half-past
+  case: It's 10:06:30. Which seconds does your count of the last minute cover?
+  passes: Sixty seconds in a row, ending a few seconds ago at most. Not 30, and not 90.
+  steps: [bucket-size, watermark]
+  hints:
+  - Where can your window start and end?
+  - A count for a whole minute can't be cut in half.
+  - Use one-second counts for the last minute.
+- id: use-again
+  case: A slot in memory is needed for a new second. What must happen to the old count in it first?
+  passes: It is taken out of every total that still holds it. Only then is the slot emptied.
+  steps: [in-memory]
+  hints:
+  - Which windows still hold that count?
+  - Once it's emptied, nobody knows what it was.
+  - Take it out of the total, then empty the slot, then use it again.
+- id: fifth-of-all
+  case: Play is {{play_rate}}, and one server counts {{worker_rate}}. Does any server in your design get all of Play?
+  passes: No. Play's events are spread over all the servers, and the parts are added up.
+  steps: [many-workers, resent-tap]
+  hints:
+  - What decides which server an event goes to?
+  - Counts from two servers can simply be added.
+  - Choose the server by the event's own id, not by its name.
+- id: slow-server
+  case: One counting server answers slowly for a minute. What does a dashboard notice?
+  passes: At most that part of the count is a little older, and the answer says so. It doesn't wait.
+  steps: [publish]
+  hints:
+  - Does a look have to ask every server?
+  - The totals only change once a second.
+  - Work out one row for each name once a second, and read that. Use the newest totals you have from a silent server.
+- id: after-yes
+  case: The phone hears yes, and a moment later the server that took its tap loses power. Is the tap counted?
+  passes: Yes. It was saved on at least two machines before the yes, and another server reads it.
+  steps: [log]
+  hints:
+  - Where was the tap when the phone heard yes?
+  - Memory doesn't survive a power cut.
+  - Save the event in a log with copies, and only then say yes.
+- id: same-tap-twice
+  case: Nils taps at 10:05:21, and his phone sends the tap twice. What does the count for that second gain?
+  passes: One. Both copies carry the same id and reach the same server, which drops the second.
+  steps: [resent-tap]
+  hints:
+  - What is the same about the two copies?
+  - A server can only recognise an id it has seen itself.
+  - Pick the server from the id, and have it remember the ids it counted.
+- id: tunnel-tap
+  case: A tap from 10:05:42 arrives at 10:08:00. Which of the three totals change, and what happens to them at 11:05:42?
+  passes: The hour and the day go up by 1, and the minute doesn't. At about 11:05:42 the hour takes out exactly what it put in.
+  steps: [late-tap]
+  hints:
+  - Which windows still cover 10:05:42 when the tap arrives?
+  - Whatever a total takes out later, it must have put in.
+  - Change the second's count and the totals that cover it, in one go.
+- id: newest-second
+  case: A tap takes about {{trip_s}} to reach you. How far off is your count of the last minute because of that?
+  passes: Under 1%. The window ends a couple of seconds ago, when nearly all its taps are in.
+  steps: [watermark]
+  hints:
+  - How full is the second that just ended?
+  - One second is more than 1% of a minute.
+  - Add a second to the totals only {{wait_s}} after it ended.
+- id: behind-not-low
+  case: A counting server pauses for ten seconds, then goes on. Does its count drop?
+  passes: No. It shows an older minute for a while, and then catches up.
+  steps: [watermark, second-done]
+  hints:
+  - Which clock tells it that a second is over?
+  - Its own clock ran on while it read nothing.
+  - Let the times on the events it reads decide when a second is done.
+- id: forgotten-id
+  case: The copy of a tap from 10:05:42 arrives at 10:30:00. Do you still know its id? Is it counted twice?
+  passes: It isn't counted, though the id may be forgotten. It is refused for being more than {{cutoff_min}} late.
+  steps: [forget-ids]
+  hints:
+  - How long would you have to remember every id to catch this one?
+  - What if such a late event was never counted at all?
+  - Refuse events later than a limit, and keep ids a little longer than that limit.
+- id: dead-server
+  case: A counting server dies with a sixteenth of every count in memory. Which events are counted twice or not at all afterwards?
+  passes: None. A spare loads the last save and reads on from the place saved with it.
+  steps: [restart]
+  hints:
+  - What do you have to know, besides the counts?
+  - Counts from one moment and a place from another don't fit together.
+  - Save the counts, the ids and the place in the log together.
+- id: made-up-names
+  case: Someone sends events with {{many_names}} made-up names. What happens to your memory?
+  passes: Nothing. Names nobody registered are counted together as one.
+  steps: [sizing]
+  hints:
+  - What does one new name cost on every server?
+  - Who decides which names exist?
+  - Keep a list of allowed names, and count the rest under one name.
+self_check:
+  mid:
+  - I asked what "the last hour" means, how fresh and how exact.
+  - I counted by second, and added those counts up for a window.
+  - I shared the events over many servers and added their parts.
+  - I put a late event in the second it happened.
+  senior:
+  - I moved each window by adding the newest count and taking out the oldest.
+  - I saved each event before telling the phone yes.
+  - I chose the server by the event's id, and checked what that does to Play.
+  - I followed a late event for an hour and got every total right.
+  - I waited a moment before closing a second, and said why that long.
+  staff:
+  - I tied how long I remember ids to how late an event may be, on one clock.
+  - I saved counts, ids and place together, and said what people see meanwhile.
+  - I added up how old an answer can be.
+  - I covered a stuck server that wakes up, and adding servers.
+  - I said which choices were trades, and what each one costs.
+variants:
+- id: any-window
+  title: Any window people choose
+  change: Let a dashboard ask for any window up to an hour, such as the last 17 minutes. What do you keep, and what does a late event cost now?
+- id: different-people
+  title: How many different people
+  change: Count how many different listeners tapped in the last hour, not how many taps there were. Which step stops working?
+- id: limit-a-listener
+  title: At most ten tips a minute
+  change: Use the same counts to stop a listener after ten tips in a minute. What changes when a count decides something at once?

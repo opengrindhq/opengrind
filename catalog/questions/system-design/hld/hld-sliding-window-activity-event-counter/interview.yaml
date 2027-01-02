@@ -1,0 +1,217 @@
+# The interviewer's notes for Activity Event Counter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A music app wants to count what its listeners do. For any event, such as a tap on Play, a team should see how many there were
+  in the last minute, the last hour and the last day. How would you build that?
+clarifications:
+- ask: What exactly do we count?
+  answer: Events by name, such as Play or Tip. One event is one tap, view or click. There are about {{names}}.
+  shows: question
+- ask: Is the last hour the hour ending now, or since the clock struck?
+  answer: The hour ending now. It keeps moving. The same for the minute and the day.
+- ask: How many events come in?
+  answer: About {{events_rate}}, steady all day.
+- ask: Is that spread evenly over the names?
+  answer: No. Play alone is {{play_rate}}.
+- ask: How often are the counts read?
+  answer: About {{reads_rate}}, each for one name.
+- ask: How far behind may an answer be?
+  answer: A few seconds. Five at most on a normal day.
+- ask: How exact must it be?
+  answer: Within 1%. Nobody is billed from these. But a count that drifts away and stays wrong is a bug.
+- ask: Can the same event come twice, or late?
+  answer: Both. A phone resends when it gets no answer, and it holds events while it's offline.
+- ask: Do we count how many different people tapped?
+  answer: Not now. Only how many events there were.
+- ask: Can people choose their own window?
+  answer: Not now. Only the minute, the hour and the day.
+- ask: How much can one server do?
+  answer: Say one server receives and counts about {{worker_rate}}. One database takes about {{db_writes}}, and reads about {{db_row_reads}}.
+- ask: What should happen when a server dies?
+  answer: Counting goes on. It's fine if part of a count is older for a minute or so, as long as the answer says so.
+path:
+- phase: 'Scope: which windows, how fresh, how exact'
+  minutes: 5
+  steps: []
+- phase: One window that moves, on one server
+  minutes: 11
+  steps: [count-rows, time-buckets, bucket-size, running-totals]
+- phase: A million events a second, and many looks
+  minutes: 9
+  steps: [in-memory, many-workers, publish]
+- phase: Lost, repeated and late events
+  minutes: 15
+  steps: [log, resent-tap, late-tap, watermark, forget-ids]
+- phase: A server that dies
+  minutes: 5
+  steps: [restart]
+probes:
+- step: count-rows
+  first: Start small. One button, a few taps a minute. How do you show the count for the last hour?
+  push:
+  - Nobody taps for a while. What should the number do, and what makes it do that?
+  good: Keeps each tap with its time and counts the ones inside the window. Says the count falls because the question starts later each
+    time, with no event to cause it.
+- step: bucket-size
+  first: How fine do your counts have to be for each of the three windows?
+  push:
+  - Someone asks for the last minute at thirty seconds past. What exactly does your answer cover?
+  good: Uses one-second counts for the minute and the hour, and one-minute counts for the day, {{buckets_kept}} a name. Says the day can
+    reach up to a minute too far back, {{day_edge_share}} if taps are even, inside the 1%.
+- step: running-totals
+  first: A second passes. What does your system do to the count of the last hour?
+  push:
+  - What must you still have kept for that to work?
+  - How would you notice that a total has gone wrong?
+  good: Adds the newest second and takes out the oldest, every second, also with no traffic. Keeps the small counts until they have left
+    every window. Knows an error in a total stays, and can check it by adding up from the start.
+- step: in-memory
+  first: How many writes a second does that make, and where do they go?
+  push:
+  - How do you stop that memory from growing?
+  good: '{{bucket_adds}}, far past the {{db_writes}} of one database, so the counts live in memory, in a fixed number of slots used in turn.
+    About {{buckets_bytes}} for all names. Takes a slot''s count out of the total before using the slot again.'
+- step: many-workers
+  first: One server can't take all the events. How do you share them out?
+  push:
+  - One name is a fifth of everything. What does that do to your plan?
+  good: Lets any server count any event and adds the partial counts, or splits by something other than the name. Sees that Play alone,
+    {{play_rate}}, is more than one server's {{worker_rate}}. Runs more servers than the ten that just keep up.
+- step: publish
+  first: A dashboard asks for Tip. Walk me through what happens.
+  push:
+  - One of your counting servers is slow today. What does the dashboard see?
+  good: Either asks every server and names the cost, waiting for the slowest and failing with a dead one, or works each answer out once
+    a second and reads one stored row. Calls it a trade, since {{publish_rows}} are then written for {{reads_rate}}.
+- step: log
+  first: You've told the phone its event arrived. What makes that true?
+  push:
+  - The server holding it loses power a moment later. Then what?
+  good: Saves the event on more than one machine before answering, in something the counting servers can read again. Says a reply after
+    counting in memory isn't enough.
+- step: resent-tap
+  first: A phone gets no answer and sends the event again. What does your count say?
+  push:
+  - How do the two copies come to meet?
+  - And what does your answer do to the busiest name?
+  good: Gives each event an id on the phone, sends the same id to the same server, and checks, remembers and adds as one step. Sees that
+    splitting by name makes copies meet but puts all of Play on one server.
+- step: late-tap
+  first: An event from two minutes ago arrives now. What changes?
+  push:
+  - Follow that event for the next hour. Does anything go wrong?
+  good: Puts it in the second it happened, and adds it to the hour and the day but not the minute, all in one go. Shows that changing the
+    small count but not the hour leaves the hour one too low later.
+- step: watermark
+  first: When do you decide that a second is finished?
+  push:
+  - How did you pick that wait?
+  - One counting server falls ten seconds behind. What does its count look like?
+  good: Waits {{wait_s}}, because {{on_time_share}} of events are in by then, so at most {{still_missing}} are missing. Goes by times in
+    the stream, not the server's own clock, so a slow server shows an older count and not a lower one. Adds the delays up to about {{fresh_s}}.
+- step: forget-ids
+  first: How long do you remember that you've seen an event?
+  push:
+  - A copy arrives just after you've forgotten it. What happens?
+  good: Refuses events more than {{cutoff_min}} late, and keeps ids a little longer than that, by the same clock. {{ids_kept_bytes}} a server,
+    against {{ids_day_bytes}} for a day. Keeps the refused events somewhere.
+- step: restart
+  first: A counting server dies and another takes its place. How does the new one get the counts right?
+  push:
+  - What exactly is saved together, and why together?
+  - What do people see in the meantime?
+  good: Saves counts, ids and the place in the stream as one save every {{checkpoint_s}}, loads the last one and reads on. About
+    {{catch_up_s}} in all. Meanwhile the dead server's last totals are used, and the answer says part of it is older.
+- step: second-done
+  first: One of the servers that takes events in goes quiet. What happens to every count?
+  good: Sees that waiting for it would stop all counts. Leaves it out once it is a few seconds behind the others, and treats its events
+    as late when they come.
+- step: phone-clocks
+  first: A phone's clock is an hour slow. Where do its events go?
+  good: Has the phone send its clock with each batch, and shifts the events by the gap to our own time. Knows two copies can be shifted a
+    little differently, so ids are kept a bit longer.
+- step: old-worker
+  first: The server you replaced was only stuck, and now it carries on. What happens?
+  good: Gives each takeover a higher number, and has every store and the server that adds the parts refuse anything with a lower one.
+- step: more-workers
+  first: Traffic grows, and you add counting servers. Can anything be counted twice?
+  good: Sees that an id may now go to a different server than its first copy did. Uses the new split only for ids made after a set moment,
+    with the time inside the id, so both copies follow the same split. The counts needn't move.
+- step: sizing
+  first: Someone starts sending events with made-up names. What happens to your memory?
+  good: It grows with every name on every server, {{many_names_bytes}} each at {{many_names}}. Allows only known names, keeps short lists for
+    quiet ones, or splits names over groups of servers.
+wrong_roads:
+- says: Keep one counter per name and reset it every hour
+  exposes: Just after the reset, the last hour holds only a minute or so of events.
+- says: Save each event in a database and count rows for every look
+  exposes: The last day of Play is {{play_day_rows}}, read again for every look.
+- says: Give each name its own counting server
+  exposes: Play alone is {{play_rate}}, and one server counts about {{worker_rate}}.
+  shows: event-load
+- says: Count each event in the second it arrives
+  exposes: When a full train leaves a tunnel, the count jumps, though nobody tapped any faster.
+- says: Let old counts expire in a store such as Redis, and keep a total beside them
+  exposes: When an old count expires, nothing takes it out of the total, so the total only goes up.
+- says: Use a Bloom filter to remember ids
+  exposes: It sometimes says an event was seen when it wasn't, so a few real events are dropped. That can work inside the 1%, if the candidate
+    sizes it and says when it is emptied.
+levels:
+  mid: Counts by second and adds the counts up for a window, and sees that a busy name makes counting rows too slow. Shares the events over
+    many servers and adds their parts. Gives each event an id once asked about repeats, and puts a late event in the second it happened.
+  senior: Moves each window with an add and a take-out, and says what must be kept for that. Saves events before answering the phone. Sends the
+    same id to the same server and sees what that does to the busiest name. Follows a late event for an hour and shows which totals must change.
+    Waits a moment before closing a second, and says why that long.
+  staff: Ties the wait, the limit on lateness and the memory for ids into one rule, on one clock, and adds up how old an answer can be. Saves
+    counts, ids and place together, and says what people see while a server is replaced. Covers a stuck server that wakes up, a quiet intake
+    server, adding servers without counting twice, and how a wrong total would be noticed and put right.
+rubric:
+- dimension: requirements
+  strong: Asks whether the windows move, how fresh and how exact the counts must be, and whether events come late or twice.
+  weak: Starts on a counter per name, and never asks what the last hour means or what can go wrong with an event.
+  level:
+    mid: Asks which windows, and how fresh.
+    senior: Asks how exact, and whether events can come late or twice, before designing.
+    staff: Also settles what an answer should say when part of it is old.
+- dimension: estimation
+  strong: Works a sum only where it decides something, such as the writes against one database, the busiest name against one server, and the
+    memory for ids.
+  weak: Never compares the events with what one server takes, or works long sums that decide nothing.
+  level:
+    mid: Sees that a million events a second is more than one server takes.
+    senior: Compares the busiest name with one server, and sizes the memory for the counts.
+    staff: Sizes the ids for a chosen lateness, and adds up the delay along the whole path.
+- dimension: architecture
+  strong: A saved stream split by event id, servers that count in memory, a steady write of finished answers, and saved state with spares.
+  weak: A database written for every event and counted for every look.
+  level:
+    mid: Reaches many counting servers whose parts are added, with help on where events are saved.
+    senior: Saves events first, splits by id, and keeps looks away from the counting.
+    staff: Adds the saved state, the spares and the files for very late events, each for a reason.
+- dimension: deepDive
+  strong: Shows with small numbers what goes in and what comes out, for a normal second, a repeated event and a late one.
+  weak: Names a technique for late events without saying what happens to each total.
+  level:
+    mid: Explains why a count falls with no event, once asked.
+    senior: Shows that a late event changes its own second and only the totals that still cover it.
+    staff: Explains why ids are safe to forget at the lateness limit, and why the limit must use the same clock.
+- dimension: tradeoffs
+  strong: Names what each choice costs, such as age for the wait, memory for the lateness, and steady writes for finished answers.
+  weak: Presents every choice as free, or as forced by the numbers when it isn't.
+  level:
+    mid: Names the cost of waiting, once asked.
+    senior: Weighs asking every server against finished answers, and picks one with a reason.
+    staff: Says which choices the numbers force and which are trades, and what would change them.
+- dimension: communication
+  strong: Starts with a few small counts on the board, and comes back to them for every new problem.
+  weak: Draws the final system first, and can't say why a part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Says what breaks before each change.
+    staff: Keeps time, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what happens to one event, or what the count does in the next second. The good answers
+  above are for judging, not for saying. Get the window right on one server before load. A candidate who draws queues first and can''t say why a
+  count falls hasn''t started. Listen for the late event: most change the small count and forget the hour. Let them find it by following that event
+  for an hour. Asking every counting server for each look and working answers out once a second could both work here; listen for the price of each.
+  The same goes for a stream processor: fine, if they can say what it does with a late event. A wait anywhere from one to three seconds is fine with
+  a reason. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move
+  on when one runs out.'

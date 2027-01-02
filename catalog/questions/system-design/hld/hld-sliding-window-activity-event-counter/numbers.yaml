@@ -1,0 +1,188 @@
+# Activity Event Counter's numbers. All the given ones are assumptions, and the page says so. Each shows only
+# where it decides something; the outline names which step shows which.
+given:
+  - {id: events_rate, label: 'Events a second, steady all day', value: 1000000, unit: events a second}
+  - {id: play_rate, label: 'Events a second for Play, the busiest name', value: 200000, unit: events a second}
+  - {id: names, label: 'Different names we count', value: 50000, unit: names}
+  - {id: reads_rate, label: 'Looks a second, each asking for one name', value: 20000, unit: looks a second}
+  - {id: db_row_reads, label: 'Rows a second one database reads', value: 1000000, unit: rows a second}
+  - {id: db_writes, label: 'Writes a second one database takes', value: 10000, unit: writes a second}
+  - {id: worker_rate, label: 'Events a second one server can receive and count', value: 100000, unit: events a second}
+  - {id: workers, label: 'Workers, each with one part of the events', value: 16}
+  - {id: tick_s, label: 'How often the totals move and a new row is written', value: 1, unit: seconds}
+  - {id: bucket_bytes, label: 'Memory for one bucket', value: 8, unit: bytes}
+  - {id: id_bytes, label: 'Memory for one remembered id', value: 40, unit: bytes}
+  - {id: part_bytes, label: 'One name''s three totals in a worker''s message', value: 32, unit: bytes}
+  - {id: cache_rate, label: 'Rows a second one cache server takes', value: 200000, unit: rows a second}
+  - {id: slow_share, label: 'Share of asks that one worker answers slowly', value: 1, unit: '%'}
+  - {id: trip_s, label: 'How long a tap takes to reach us, on average', value: 1, unit: seconds}
+  - {id: wait_s, label: 'How long after a second ends before we add it up', value: 2, unit: seconds}
+  - {id: on_time_share, label: 'Share of taps that reach us within that wait', value: 99.5, unit: '%'}
+  - {id: gather_s, label: 'Longest the publisher waits for the last worker', value: 1, unit: seconds}
+  - {id: quiet_s, label: 'How far behind an intake server''s time may fall', value: 5, unit: seconds}
+  - {id: cutoff_min, label: 'How late an event may be and still count', value: 10, unit: minutes}
+  - {id: spare_min, label: 'How much longer an id is kept', value: 1, unit: minutes}
+  - {id: very_late_share, label: 'Share of events later than that', value: 0.1, unit: '%'}
+  - {id: checkpoint_s, label: 'How often a worker saves', value: 10, unit: seconds}
+  - {id: detect_s, label: 'How long a worker is silent before a spare takes over', value: 10, unit: seconds}
+  - {id: load_rate, label: 'How fast a spare loads saved memory', value: 500000000, unit: bytes/s}
+  - {id: event_bytes, label: 'One event in the log', value: 200, unit: bytes}
+  - {id: log_copies, label: 'Copies the log keeps', value: 3, unit: copies}
+  - {id: many_names, label: 'Names, if anyone could make one up', value: 1000000, unit: names}
+
+sums:
+  - id: play_day_rows
+    label: Rows for Play's last day
+    formula: play_rate * DAY
+    unit: rows
+    how: '{{play_rate}} for the {{day_seconds}} of a day.'
+  - id: day_seconds
+    label: Seconds in a day
+    formula: DAY
+    unit: seconds
+    how: '24 hours of 3,600 seconds.'
+  - id: buckets_kept
+    label: Buckets kept for one name
+    formula: HOUR + DAY / 60
+    unit: buckets
+    how: 'A bucket for each second of an hour, and one for each minute of a day.'
+  - id: all_seconds_times
+    label: One-second buckets for a whole day, against those
+    formula: round(DAY / buckets_kept)
+    unit: times
+    how: '{{day_seconds}} in a day, against {{buckets_kept}}.'
+  - id: day_edge_share
+    label: One minute's share of a day
+    formula: 100 * 60 / DAY
+    unit: '%'
+    how: 'One minute out of 1,440.'
+  - id: rows_read_rate
+    label: Buckets read a second if each look adds them up
+    formula: reads_rate * buckets_kept
+    unit: rows a second
+    how: '{{reads_rate}}, each adding up {{buckets_kept}}.'
+  - id: db_copies
+    label: Copies of the database that takes
+    formula: ceil(rows_read_rate / db_row_reads)
+    unit: copies
+    how: '{{rows_read_rate}}, at {{db_row_reads}} each.'
+  - id: bucket_adds
+    label: Writes a second if the buckets are in a database
+    formula: 2 * events_rate
+    unit: writes a second
+    how: '{{events_rate}}, each adding 1 to its second and its minute.'
+  - id: write_dbs
+    label: Databases that takes
+    formula: ceil(bucket_adds / db_writes)
+    unit: databases
+    how: '{{bucket_adds}}, at {{db_writes}} each.'
+  - id: name_bytes
+    label: Memory for one name's buckets
+    formula: buckets_kept * bucket_bytes
+    unit: bytes
+    how: '{{buckets_kept}} of {{bucket_bytes}} each.'
+  - id: buckets_bytes
+    label: Memory for every name's buckets
+    formula: names * name_bytes
+    unit: bytes
+    how: '{{names}}, at {{name_bytes}} each. Each worker holds this much.'
+  - id: least_workers
+    label: Workers needed just to keep up
+    formula: ceil(events_rate / worker_rate)
+    unit: workers
+    how: '{{events_rate}}, at {{worker_rate}} each.'
+  - id: worker_share
+    label: What each worker takes
+    formula: events_rate / workers
+    unit: events a second
+    how: '{{events_rate}} over {{workers}} workers.'
+  - id: slow_looks
+    label: Looks that wait for a slow worker, if each asks them all
+    formula: round(100 * (1 - (1 - slow_share / 100) ** workers))
+    unit: '%'
+    how: 'All {{workers}} must be quick, and each is slow {{slow_share}} of the time.'
+  - id: publish_rows
+    label: Rows the publisher writes
+    formula: names / tick_s
+    unit: rows a second
+    how: 'One row for each of {{names}}, every second.'
+  - id: publish_bytes
+    label: Totals arriving at the publisher
+    formula: names * workers * part_bytes / tick_s
+    unit: bytes/s
+    how: '{{names}} from each of {{workers}} workers, {{part_bytes}} each, every second.'
+  - id: event_dbs
+    label: Databases to save every event as a row
+    formula: ceil(events_rate / db_writes)
+    unit: databases
+    how: '{{events_rate}}, at {{db_writes}} each.'
+  - id: minute_low
+    label: What the last minute misses if it ends now
+    formula: 100 * trip_s / 60
+    unit: '%'
+    how: 'About {{trip_s}} of taps is on its way, out of 60.'
+  - id: still_missing
+    label: Most that can be missing after the wait
+    formula: 100 - on_time_share
+    unit: '%'
+    how: 'Everything but the {{on_time_share}} that is in by then.'
+  - id: fresh_s
+    label: How far behind the waits alone put an answer
+    formula: wait_s + gather_s + tick_s
+    unit: seconds
+    how: '{{wait_s}} of waiting, {{gather_s}} to gather the parts, {{tick_s}} until the next row. Saving and sending add a fraction of a second.'
+  - id: ids_kept_bytes
+    label: Ids one worker keeps
+    formula: worker_share * (cutoff_min + spare_min) * 60 * id_bytes
+    unit: bytes
+    how: '{{worker_share}}, for {{cutoff_min}} and {{spare_min}} to spare, at {{id_bytes}} each.'
+  - id: ids_hour_bytes
+    label: The same, if an event could be an hour late
+    formula: worker_share * (60 + spare_min) * 60 * id_bytes
+    unit: bytes
+    how: 'The same sum with an hour in place of {{cutoff_min}}.'
+  - id: ids_day_bytes
+    label: A day of ids on one worker
+    formula: worker_share * DAY * id_bytes
+    unit: bytes
+    how: '{{worker_share}}, for a day, at {{id_bytes}} each.'
+  - id: state_bytes
+    label: What a spare has to load
+    formula: buckets_bytes + ids_kept_bytes
+    unit: bytes
+    how: '{{buckets_bytes}} of buckets and {{ids_kept_bytes}} of ids.'
+  - id: load_s
+    label: Time to load it
+    formula: round(state_bytes / load_rate)
+    unit: seconds
+    how: '{{state_bytes}} at {{load_rate}}.'
+  - id: missed_events
+    label: Events waiting when the spare starts to read
+    formula: worker_share * (checkpoint_s + detect_s + load_s)
+    unit: events
+    how: '{{worker_share}}, since the last save, until the silence is noticed, and while loading.'
+  - id: drain_s
+    label: Time to catch up with them
+    formula: round(missed_events / (worker_rate - worker_share))
+    unit: seconds
+    how: 'A worker counts {{worker_rate}}, and {{worker_share}} keep coming. The rest eats into the {{missed_events}}.'
+  - id: catch_up_s
+    label: From a worker's death to a spare that is up to date
+    formula: detect_s + load_s + drain_s
+    unit: seconds
+    how: '{{detect_s}} to notice, {{load_s}} to load, {{drain_s}} to catch up.'
+  - id: reread_hours
+    label: Catching up by reading a whole day of the log
+    formula: worker_share * DAY / (worker_rate - worker_share) / HOUR
+    unit: hours
+    how: 'A day of {{worker_share}}, read at what is left of {{worker_rate}}.'
+  - id: log_day_bytes
+    label: A day of events in the log
+    formula: events_rate * DAY * event_bytes * log_copies
+    unit: bytes
+    how: '{{events_rate}} for a day, {{event_bytes}} each, {{log_copies}}.'
+  - id: many_names_bytes
+    label: Buckets on each worker with that many names
+    formula: many_names * name_bytes
+    unit: bytes
+    how: '{{many_names}}, at {{name_bytes}} each.'
