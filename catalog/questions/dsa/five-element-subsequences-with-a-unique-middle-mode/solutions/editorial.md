@@ -52,12 +52,12 @@ The wins are 6, 0, 2 and 2 for the four positions that can be a middle. The answ
 
 ### Why nothing is missed
 
-Each choice has one middle, and one number of copies of its value. So it falls in exactly one group of one middle. Each group is counted in full, less only the choices that tie.
+Each choice has one middle, and one number of copies of its value. So it falls in exactly one group of one middle. Each group is counted in full, less only the choices where another value ties or beats the middle one.
 
 The easy mistake is to check `v` and forget the equal pair. On `tie-trap`, `[1, 2, 2, 3, 3]`, that returns 1. The two 3s tie with the two 2s, so the answer is 0.
 
 ### Cost
 
-For each of the `n` middles, we go over the different values twice. There are at most `n` of them, so this is O(n²) time. The counts for each value take O(n) space.
+For each of the `n` middles, we go over the different values once, keeping a sum for each side. There are at most `n` of them, so this is O(n²) time. The counts for each value take O(n) space.
 
 The total can pass 8 trillion before the modulo. Keep it in a 64-bit integer.
