@@ -18,14 +18,17 @@ class Solution {
     }
 
     private double solve(int done, int a, int b) {
-        if (done == n && a == 0 && b == 0) return 0.0;
-        if ((a == 0 && b == 0) || a + b > n - done) return Double.POSITIVE_INFINITY;
+        if (a + b == 0) return done == n ? 0.0 : Double.POSITIVE_INFINITY;
         if (seen[done][a][b]) return memo[done][a][b];
         double best = Double.POSITIVE_INFINITY;
-        for (int k = 0; k <= a; k++) {
-            int leaves = a - k;
-            if (done + leaves > n) continue;
-            best = Math.min(best, rest[done + leaves] + solve(done + leaves, b + k, k));
+        int room = n - done - a - b;  // each split adds one position, and n is enough
+        for (int k = 0; k <= Math.min(a, room); k++) {
+            // k positions split into an A child and a B child; the other a - k become symbols.
+            int finished = done + a - k;
+            double waiting = rest[finished];  // everyone unfinished pays for the next unit
+            int later = b + k;
+            double after = solve(finished, later, k);
+            best = Math.min(best, waiting + after);
         }
         seen[done][a][b] = true;
         memo[done][a][b] = best;

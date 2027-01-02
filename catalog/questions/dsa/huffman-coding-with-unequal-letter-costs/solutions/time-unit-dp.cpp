@@ -23,15 +23,18 @@ private:
 
     double solve(int done, int a, int b) {
         const double inf = numeric_limits<double>::infinity();
-        if (done == n && a == 0 && b == 0) return 0.0;
-        if ((a == 0 && b == 0) || a + b > n - done) return inf;
+        if (a + b == 0) return done == n ? 0.0 : inf;
         int key = (done * (n + 1) + a) * (n + 1) + b;
         if (memo[key] >= 0) return memo[key];
         double best = inf;
-        for (int k = 0; k <= a; k++) {
-            int leaves = a - k;
-            if (done + leaves > n) continue;
-            best = min(best, rest[done + leaves] + solve(done + leaves, b + k, k));
+        int room = n - done - a - b;  // each split adds one position, and n is enough
+        for (int k = 0; k <= min(a, room); k++) {
+            // k positions split into an A child and a B child; the other a - k become symbols.
+            int finished = done + a - k;
+            double waiting = rest[finished];  // everyone unfinished pays for the next unit
+            int later = b + k;
+            double after = solve(finished, later, k);
+            best = min(best, waiting + after);
         }
         memo[key] = best;
         return best;
