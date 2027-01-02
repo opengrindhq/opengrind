@@ -1,12 +1,13 @@
 function findTheArrayConcVal(nums) {
+  let left = 0, right = nums.length - 1;
   let total = 0;
-  let left = 0;
-  let right = nums.length - 1;
   while (left < right) {
-    total += Number(String(nums[left]) + String(nums[right]));
+    const front = String(nums[left]), back = String(nums[right]);
+    const joined = front + back;
+    total += Number(joined);
     left++;
     right--;
   }
-  if (left === right) total += nums[left];
+  if (left === right) total += nums[left]; // one number is left, with no partner
   return total;
 }

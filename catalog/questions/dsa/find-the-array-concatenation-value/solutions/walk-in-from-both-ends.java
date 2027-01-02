@@ -1,14 +1,15 @@
 class Solution {
     public long findTheArrayConcVal(int[] nums) {
+        int left = 0, right = nums.length - 1;
         long total = 0;
-        int left = 0;
-        int right = nums.length - 1;
         while (left < right) {
-            total += Long.parseLong(nums[left] + "" + nums[right]);
+            String front = String.valueOf(nums[left]), back = String.valueOf(nums[right]);
+            String joined = front + back;
+            total += Long.parseLong(joined);
             left++;
             right--;
         }
-        if (left == right) total += nums[left];
+        if (left == right) total += nums[left];  // one number is left, with no partner
         return total;
     }
 }
