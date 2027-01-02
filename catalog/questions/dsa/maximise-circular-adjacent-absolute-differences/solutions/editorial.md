@@ -2,7 +2,7 @@
 
 Any two numbers can be made neighbours, but each number has only two places beside it. A pair that makes one large gap may leave small gaps for the rest.
 
-The plain way is to try every order. Turning the circle doesn't change its total, so one number can stay at the top while the others move. For each order, add up the gaps and keep the largest total.
+The plain way is to try every order. Turning the circle doesn't change its total, so one number can stay first while the others move. For each order, add up the gaps and keep the largest total.
 
 The picture below does this for the fourth example, `[4, 7, 1, 2]`. Watch the list of orders grow: the totals are 12 or 16.
 

@@ -10,7 +10,7 @@ A gap adds its larger end and takes away its smaller end. Each value is in two g
 
 1. Show `question`. Which pairs are neighbours here? What about the last number and the first?
 2. How would you find the best order with no cleverness at all? Show `every-order`, then step through it.
-3. Why can one number stay at the top? How many orders would ten numbers have?
+3. Why can one number stay first? How many orders would ten numbers have?
 4. Write the gap between 5 and 1 without the absolute value sign. Which number is added, and which is taken away?
 5. How many gaps does each number belong to?
 6. Which numbers would you like added both times? What must their neighbours be like?
