@@ -24,7 +24,7 @@ Cells that mirror each other are set together. After any number of groups, only 
 
 - **Taking the cheaper value for every group.** Ask how many 1s the grid then holds. Let them run `single-one`.
 - **Counting a middle cell twice.** A cell in a middle row or column is its own mirror there. Ask how many cells `[[1, 0, 1]]` has in each group. Let them run `example-3`.
-- **Fixing the count at the end.** Taking the cheaper values, then flipping the leftover 1s off one by one, breaks the mirrors and can cost too much. Let them run `example-4`.
+- **Fixing the count at the end.** Flipping leftover 1s off one by one breaks the mirrors. It can also cost too much: with 0s on a tie it pays 5 on `example-4`, where 3 is enough.
 - **Clearing everything to 0.** It is always allowed, but not always cheapest. Let them run `all-ones-2x2`.
 
 ## Prerequisites
