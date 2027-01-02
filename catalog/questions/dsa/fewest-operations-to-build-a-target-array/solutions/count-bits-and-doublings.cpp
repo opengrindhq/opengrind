@@ -7,14 +7,16 @@ public:
     int minOperations(vector<int>& nums) {
         int adds = 0, longest = 0;
         for (int x : nums) {
-            int ones = 0, bits = 0;
-            for (int t = x; t > 0; t >>= 1) {
-                ones += t & 1;
-                bits++;
+            int ones = 0, digits = 0;
+            for (int rest = x; rest > 0; rest >>= 1) {
+                ones += rest & 1;
+                digits++;
             }
             adds += ones;
-            longest = max(longest, bits);
+            longest = max(longest, digits);
         }
-        return adds + max(longest - 1, 0);
+        // Doubling acts on the whole array, so only the longest number sets how many doublings are needed.
+        int doublings = max(longest - 1, 0);
+        return adds + doublings;
     }
 };
