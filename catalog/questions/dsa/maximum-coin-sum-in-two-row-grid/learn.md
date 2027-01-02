@@ -25,8 +25,8 @@ A column gives at most one coin, and its larger coin shuts the same cells as its
 - **Treating the rows as separate lines.** Ask whether a top coin touches the bottom coin of the next column. Let them run `diagonal-trap`.
 - **Taking the largest coin first.** Ask what the 6 costs them. Let them run `example-1`.
 - **Taking every other column.** Ask whether two columns in a row may stay empty. Let them run `example-4`.
-- **Overwriting `empty` before `taken` reads it.** Ask which pair the new totals should come from. Let them run `bottom-wins`.
-- **Returning only `taken`.** Ask whether the last column must give a coin. Let them run `falling`.
+- **Overwriting the empty total before the taken total reads it.** Ask which pair the new totals should come from. Let them run `bottom-wins`.
+- **Returning only the taken total.** Ask whether the last column must give a coin. Let them run `falling`.
 
 ## Prerequisites
 
