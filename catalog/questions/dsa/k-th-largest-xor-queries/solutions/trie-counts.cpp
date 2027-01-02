@@ -5,6 +5,8 @@ using namespace std;
 class Solution {
 public:
     vector<int> kthLargestXorQueries(vector<int>& kinds, vector<int>& xs, vector<int>& ks) {
+        // Each value is a path of its 30 bits from node 1, highest first.
+        // counts[node] is how many stored values pass through it.
         unordered_map<long long, int> counts;
         auto add = [&](long long value) {
             long long node = 1;
@@ -17,6 +19,7 @@ public:
         auto kth = [&](int k) {
             long long node = 1, value = 0;
             for (int level = 0; level < 30; level++) {
+                // The 1 branch: its values are all larger than those in the 0 branch.
                 long long right = node * 2 + 1;
                 int rightCount = counts.count(right) ? counts[right] : 0;
                 if (rightCount >= k) {
@@ -35,7 +38,8 @@ public:
             if (kinds[i] == 1) {
                 add(xs[i]);
             } else {
-                long long result = (xs[i] ^ kth(ks[i])) % 1000000007LL;
+                long long v = kth(ks[i]);
+                long long result = (xs[i] ^ v) % 1000000007LL;
                 outputs.push_back((int)result);
                 add(result);
             }
