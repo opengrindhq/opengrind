@@ -1,13 +1,16 @@
-You get a binary grid `grid` with `m` rows and `n` columns. Each cell holds 0 when it is empty or 1 when it is occupied.
+You get a grid `grid` with `m` rows and `n` columns. Each cell holds 0 when it is empty or 1 when it is occupied.
 
 You also get a stamp that is `stamp_height` cells tall and `stamp_width` cells wide. You may place as many copies of it as you like, under these rules:
 - Every copy lies completely inside the grid.
 - Copies are never rotated.
 - No copy covers an occupied cell.
 - Copies may overlap each other.
-- Every empty cell must be covered by at least one copy.
 
-Return `true` if copies can be placed this way, and `false` otherwise. A grid with no empty cells needs no copies, so the answer is `true` for it.
+Return `true` if every empty cell can be covered by at least one copy, and `false` otherwise. A grid with no empty cells needs no copies, so its answer is `true`.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
