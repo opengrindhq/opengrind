@@ -23,8 +23,8 @@ With the middle edge fixed, an end must avoid only two nodes: the other middle n
 - **Keeping only two neighbours.** Both may be used, one in the middle and one at the other end. Let them run `second-neighbour-trap`.
 - **The same node at both ends.** Two lists can hold the same node. Ask: "Are these four different nodes?" Let them run `complete-five`.
 - **A middle node used again as an end.** Each middle node is in the other's list. Let them run `three-leaves-star`, where the answer is -1.
-- **Ordering neighbours by number.** The order must be by score. Let them run `best-neighbour-low-number`.
-- **Choosing one end first, then the other.** The best first end may be the one the other side needs. Let them run `example-4`, which then gives 23.
+- **Ordering neighbours by number,** highest first. The order must be by score. Let them run `best-neighbour-low-number`.
+- **Choosing one end first, then the other.** The best first end may be the one the other side needs. Taking each edge one way only, `example-4` then gives 23.
 
 ## Prerequisites
 

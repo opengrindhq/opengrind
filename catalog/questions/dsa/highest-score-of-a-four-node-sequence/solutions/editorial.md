@@ -28,7 +28,7 @@ The picture below rules them out one at a time, for the middle edge 0–1.
 
 Two nodes at most are ruled out, so one of the best three is always free. That makes three neighbours enough for each node.
 
-So order each node's neighbours by score, keep the first three, and run the same loop over the edges. The picture below does this on the fourth example. Watch the crossed out and green nodes: each time, the two used places leave one of the three free.
+So order each node's neighbours by score, keep the first three, and run the same loop over the edges. The picture below does this on the fourth example. Watch the crossed out and green nodes: where a node has three, the two used places still leave one free.
 
 <figure data-figure="three-kept"></figure>
 
