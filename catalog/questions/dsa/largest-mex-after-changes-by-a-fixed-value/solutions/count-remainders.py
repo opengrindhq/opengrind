@@ -1,9 +1,12 @@
 def find_smallest_integer(nums: list[int], value: int) -> int:
     count = [0] * value
     for x in nums:
-        count[x % value] += 1
+        group = x % value
+        count[group] += 1
     k = 0
-    while count[k % value] > 0:
-        count[k % value] -= 1
+    needed = 0
+    while count[needed] > 0:
+        count[needed] -= 1
         k += 1
+        needed = k % value
     return k
