@@ -1,0 +1,779 @@
+# Synchronized Queue Consumers: the story's spine, written before any other file, from
+# the question alone. Every other file of the question names these step ids. A number is
+# an id in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# v2: the outline review folded in. Notes for whoever edits the rest:
+# - A worker runs {{runs_at_once}} jobs at a time, each from a different partition. Jobs of one
+#   partition run one after another. So worker_rate = runs_at_once x partition_limit, and one
+#   partition can keep a worker at most 20% busy. Every busy share in `balance` obeys that.
+# - takeover_s = lease_s + sweep_s + open_s = 12. A dead owner's half-done transaction is ended
+#   long before, by txn_limit_s. Only an owner that is alive and cut off from the store can hold
+#   the row up to a second more, and its jobs moved until then.
+# - both_die_s = 2 x lease_s + 2 x sweep_s + open_s = 23: B's lease and the look
+#   that never happens, the coordinator's lease, the standby's look, and B's partitions opened.
+# - Who gets freed partitions, everywhere: the workers with the fewest; from `balance` on, a
+#   tie goes to the least busy.
+# - The pictures use 12 partitions and 3 or 4 workers. The real system has 120 and 12. Say so once.
+# - "Partition" and "fencing token" are said only from the steps that teach them. Before
+#   step 2 write "part of the queue"; before step 5 never hint at a number on a grant.
+# - "Offset" is the number of the next job to do. After job 118 it is 119.
+outline: 1
+question: hld-synchronized-queue-consumers
+
+hard: >-
+  Giving each worker its own part of the queue is easy while nothing changes. But
+  workers join, leave, die, freeze and run slow, and a frozen worker looks just like
+  a dead one. So its part must be given away while it may still wake up and finish
+  the job it was holding. Ownership has to move quickly, and the old owner's late
+  work must not count.
+
+way_in:
+  main: two-people-one-thing
+  also: [break-every-step, compare-on-one-input]
+  why: >-
+    The whole question is in one scene: two workers, one job, and Nadia's points
+    added twice, with no error anywhere. A newcomer sees the harm at once, and no
+    simple rule ("only one worker at a time") survives it. So the story opens with that
+    scene, goes back to one worker, where doing a job once is already a little
+    tricky, and builds up to two. Then it breaks ownership in the ways it really
+    breaks: two lists that disagree, a worker that dies, one that only freezes, a call
+    we can't undo, a worker that joins, one that is alive but stuck, work that is
+    shared out evenly in number only, and the coordinator's own death. The opening
+    scene is paid off in step 5. Two steps compare choices on one small input of 12
+    partitions: who owns what when workers disagree, and how many partitions move when
+    a worker joins.
+
+example:
+  story: >-
+    Nadia buys a kettle from a shop and earns 40 points. The shop adds a job to the
+    queue: add 40 points to Nadia's 500. Worker A, Worker B and Worker C share the
+    queue, and Nadia's jobs sit in one part of it. Later Nadia swaps 300 points for a
+    gift card, which a partner company issues. A fourth worker, Worker D, joins when
+    it gets busy and takes over the part that holds Nadia's jobs.
+  small: >-
+    The problem to keep in mind, set in the question: Worker A picks up Nadia's job
+    and freezes before finishing it. It looks dead, so Worker B is given the job and
+    adds 40 points: 500 becomes 540. Then A wakes up, knows nothing of this, and
+    adds 40 more: 580. Both workers followed the rules, and nothing reported an error.
+    Step 5 pays it off: B's turn came with a higher number, the database has already
+    seen that number, and A's write is refused. Nadia has 540.
+  values:
+    customer: Nadia
+    points_before: 500
+    points_earned: 40
+    right_total: 540
+    wrong_total: 580
+    gift_card_cost: 300
+    partition: 5
+    kettle_job: 118
+    gift_card_job: 2152
+    handover_job: 5204
+    tokens: 'partition 5: A holds 12, then B holds 13. Later B holds 15 and C takes 16. Later A holds 18 and D takes 19.'
+    workers: ['Worker A', 'Worker B', 'Worker C', 'Worker D']
+    plan_of_three: 'A 1, 3, 5, 7. B 2, 4, 6, 8. C 9, 10, 11, 12.'
+    plan_of_four: 'A 1, 3, 7. B 2, 4, 6. C 9, 10, 11. D 5, 8, 12.'
+
+scope:
+  asks:
+    - you: What does a job do?
+      them: Most change a customer's points in our own database. A few also call a partner company, such as one that issues gift cards.
+    - you: Do jobs have to run in order?
+      them: For one customer, yes. Points must be added before they're spent. Between customers, any order.
+    - you: Is the queue ours to change?
+      them: It exists, and it's safe on disk. We can choose how many parts it's split into. Each part keeps its jobs in order, for {{queue_days}}. It doesn't track who reads it; that's what you're designing.
+    - you: How many jobs, and how long does one take?
+      them: About {{peak_jobs}} at the busiest, and about {{job_ms}} each.
+    - you: How long may jobs wait when a machine dies?
+      them: They should be moving again within {{promise_s}}.
+    - you: How often do workers come and go?
+      them: We add some at busy hours, take them away after, and restart all of them for every new version.
+    - you: Can the same purchase be added to the queue twice?
+      them: Yes, when the shop sends it again after an error. It carries the same job id both times.
+  must:
+    - Make each job count once, and never skip one.
+    - Give each part of the queue one owner, and have every worker agree who that is.
+    - Move a part to another worker when its owner dies, freezes or gets stuck.
+    - Share the work evenly as workers join and leave, and show whether it is even.
+  well:
+    - '{{peak_jobs}} at the busiest, in order for each customer.'
+    - "A dead worker's jobs moving again within {{promise_s}}, when one machine dies."
+    - A worker joining or leaving pauses only the parts that move.
+  not_now:
+    - Building the queue itself. We assume it keeps what it was given.
+    - Running one customer's jobs in parallel.
+    - Starting and stopping the worker machines. We say when more are needed.
+
+numbers_that_matter:
+  - n: peak_jobs
+    decides: 'Eight times what one worker can do, so the queue must be shared.'
+  - n: job_ms
+    decides: 'Jobs in one part run one after another, so this caps a part at {{partition_limit}} and sets how many parts we need at least.'
+  - n: promise_s
+    decides: 'How long we may wait before giving a silent worker''s jobs away.'
+
+steps:
+  - id: one-worker
+    title: Do each job once with one worker
+    reason:
+      kind: example
+      says: >-
+        One worker adds 40 points to Nadia, and its machine stops before it notes that
+        job 118 is done. It restarts, reads job 118 again, and adds 40 more.
+    idea: >-
+      One worker reads jobs in order, and saves its offset, the number of the next
+      job to do. The points and the offset live in the same database, so it saves both
+      in one transaction: Nadia's 540 and the offset 119 are both saved, or neither
+      is. After any crash or error it reads the offset and carries on from there. A
+      crash before the save means the job is done again from the start, and nothing
+      of the first try is left.
+    moves: [simplest-design, wrong-answer-failing, real-sql]
+    options:
+      - try: 'Save the points, then the offset'
+        verdict: breaks
+        why: 'a crash between them adds the 40 twice'
+      - try: 'Save the offset, then the points'
+        verdict: breaks
+        why: 'a crash between them never adds the 40'
+      - try: 'Save both in one transaction'
+        verdict: 'our pick'
+    cost: >-
+      The offset must live beside the results. A queue that keeps its own list of
+      finished jobs can't give us this on its own.
+    leaves_open: 'Even running several jobs at once, one worker does {{worker_rate}}. The busy hour brings {{peak_jobs}}.'
+    numbers: []
+    term: offset
+    pictures: [map:one-worker, crash-gap]
+    ask: The worker adds Nadia's points, then saves that job 118 is done. What if it stops between the two?
+    wrong:
+      - says: 'Save the offset first, then add the points'
+        breaks: 'a crash in between skips the job, and Nadia never gets the 40'
+      - says: 'Tell the queue the job is done after adding the points'
+        breaks: 'that is still two saves in two places, and a crash between them repeats the job'
+      - says: 'Remember the id of every finished job and skip repeats'
+        works_at_a_cost: 'it works if the id is saved with the points, but the list of ids grows with every job; one offset says the same thing'
+    exit: Why does the worker save the points and the offset in one transaction?
+
+  - id: split
+    title: Split the queue between workers
+    reason:
+      kind: number
+      n: peak_jobs
+      against: worker_rate
+      says: 'The busy hour brings {{peak_jobs}}, and one worker does {{worker_rate}}. If two workers simply read the same queue, both do job 118.'
+    idea: >-
+      Split the queue into partitions, by a hash of the customer's id. All of
+      Nadia's jobs land in partition 5, in order. Each partition has its own offset
+      and one owner, and a worker owns several. A worker runs {{runs_at_once}} at a time,
+      each from a different partition. The jobs of one partition run one after
+      another, so two workers never need to talk about a job.
+      For now, each worker's settings say which partitions it owns.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Every worker takes the next free job and marks it taken'
+        verdict: 'works at a cost'
+        why: 'two workers can hold Nadia''s earn and spend at once, so order is lost; and every job needs one more saved write'
+      - try: 'Split by customer, one owner for each partition'
+        verdict: 'our pick'
+    why_enough: >-
+      Jobs in a partition run one at a time, {{job_ms}} each, so a partition can do at
+      most {{partition_limit}}, and a worker that runs {{runs_at_once}} at once does
+      {{worker_rate}}. The peak needs at least {{min_partitions}}. We make
+      {{partitions}}: each then runs at a third of its limit, which leaves room to catch up after a stop. A worker is {{target_fill}} busy at most at the peak, so we need {{workers}}, and they get ten each, small enough pieces
+      to share evenly.
+    cost: >-
+      A very busy customer can't be spread over workers. And the number of partitions
+      is hard to change later, because changing it moves customers.
+    leaves_open: Who decides which worker owns partition 5, when workers come and go all day?
+    numbers: [peak_jobs, worker_rate, runs_at_once, partition_limit, min_partitions, partitions, target_fill, workers]
+    term: partition
+    pictures: [map:split, by-customer]
+    ask: We need many workers on one queue. How do we share it out, so no two do the same job and Nadia's jobs stay in order?
+    wrong:
+      - says: 'Every worker takes the next free job'
+        works_at_a_cost: 'no two take the same job if each claim is one atomic step, but Nadia''s earn and spend can run at once, in either order'
+      - says: 'One partition for each worker'
+        breaks: 'when a worker joins there is nothing to give it, and when one dies somebody''s work doubles'
+    exit: Why are there many more partitions than workers?
+
+  - id: one-plan
+    title: Agree on who owns what
+    reason:
+      kind: example
+      says: >-
+        Settings can't follow workers that come and go, so each worker works out its
+        share from the workers it can see. Worker C joins. B has heard; A hasn't. Now A
+        and B both work on Nadia's partition 5, and nobody works on partition 4.
+    idea: >-
+      Keep one plan, in one place. Each worker signs in to a coordination store, a
+      small database that every worker reads and watches, such as etcd. It runs on three
+      machines, so losing one loses nothing. One process,
+      the coordinator, reads the list of workers and writes the plan: for each
+      partition, its one owner. Workers do what the plan says and never work out
+      their own share.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      12 partitions. Each worker divides the partition's number by how many workers it
+      sees, and looks at the remainder. A sees two workers, so it takes the odd ones: 1, 3, 5, 7, 9, 11.
+      B sees three, and takes 2, 5, 8, 11. C sees three, and takes 3, 6, 9, 12. So 3, 5,
+      9 and 11 have two owners, and 4 and 10 have none. With one plan: A 1, 3, 5, 7.
+      B 2, 4, 6, 8. C 9, 10, 11, 12.
+    options:
+      - try: 'Each worker works out its share from the workers it sees'
+        verdict: breaks
+        why: 'for a few seconds two workers see different lists, so a partition has two owners or none'
+      - try: 'Workers claim partitions in the store themselves, one atomic claim each'
+        verdict: 'works at a cost'
+        why: 'never two owners in the store, but nobody sees the whole, so they take from each other for a while before it is even'
+      - try: 'One coordinator writes one plan'
+        verdict: 'our pick'
+    cost: >-
+      One more process and one more store to keep alive. And a worker may hear of a
+      change a moment late. Steps 5 and 8 deal with that.
+    leaves_open: The plan says A owns partition 5. If A dies, it still says so.
+    numbers: []
+    term: coordinator
+    pictures: [two-lists, map:one-plan]
+    ask: Worker C joins. B knows and A doesn't yet. Each works out its own share. What happens to partition 5?
+    wrong:
+      - says: 'They will agree again in a few seconds'
+        breaks: 'in those seconds A and B both do Nadia''s jobs, and nobody does partition 4''s'
+      - says: 'Use consistent hashing, so every worker gets the same answer'
+        breaks: 'the same rule on two different lists of workers still gives two answers'
+    exit: Why isn't it enough that every worker uses the same rule to work out its share?
+
+  - id: lease
+    title: Take a dead worker's partitions back
+    reason:
+      kind: example
+      says: 'Worker A''s machine loses power at 10:00. The plan says A owns partition 5, so Nadia''s job waits for ever.'
+    idea: >-
+      Signing in gives a worker a lease: it lasts {{lease_s}}, by the store's clock,
+      and the worker renews it every {{renew_s}}. One lease covers all of a worker's
+      partitions. When it runs out, the coordinator gives each of those partitions to
+      the worker that has the fewest by then, so they spread over all of them. The new owner reads the
+      saved offset and starts there. Nothing is skipped, because the offset only ever
+      moved together with the work.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      A last renewed at 10:00:00. Its lease ends at 10:00:10. The coordinator looks
+      again within {{sweep_s}}, so by 10:00:11 it has given 1 and 5 to B, and 3 and 7 to C. By
+      10:00:12 B has opened partition 5 and read its offset, 118. If A died in the middle
+      of a transaction, its half-done changes still lock the offset's row. The database ends any transaction left open for {{txn_limit_s}}, so the row is free long before B needs it.
+    why_enough: >-
+      Jobs must move again within {{promise_s}}, and the wait adds up to
+      {{takeover_s}} at most. A worker gets three chances to renew before its lease
+      ends, so a lost message or two doesn't cost it its partitions. Jobs that piled up
+      are cleared in about {{catch_up_s}}, because a partition runs at a third of its limit.
+    cost: >-
+      A dead worker's jobs wait up to {{takeover_s}}. A shorter lease moves them sooner,
+      and takes partitions from workers that only paused for a moment.
+    leaves_open: >-
+      A silent worker may not be dead. Remember the problem from the question.
+    numbers: [lease_s, renew_s, sweep_s, txn_limit_s, promise_s, takeover_s, catch_up_s]
+    term: lease
+    pictures: [silence, map:lease]
+    ask: Worker A's machine loses power. Who notices, after how long, and where does the next owner start?
+    wrong:
+      - says: 'The coordinator gives the partitions away at the first missed renewal'
+        works_at_a_cost: 'one lost message or a short pause takes ten partitions from a healthy worker'
+      - says: 'Each worker marks its partitions free when it stops'
+        breaks: 'a machine that loses power marks nothing'
+      - says: 'Give all of its partitions to one spare worker'
+        works_at_a_cost: 'a spare sits idle all day, and is no help when a second worker dies'
+    exit: Why does a lease last several renewals, and what would a shorter one cost?
+
+  - id: fence
+    title: Refuse the old owner's late write
+    reason:
+      kind: example
+      says: >-
+        The problem from the question: A wasn't dead. It froze with Nadia's job in hand.
+        B took over and added 40. Then A wakes, adds 40 more, and sets the offset back
+        to 119, far behind where B has got to.
+    idea: >-
+      Number each turn. Every time the coordinator gives partition 5 to a worker, in
+      the same step it raises the partition's fencing token by one: A had 12, B gets 13.
+      The offset's row in the points database holds a token too. B's first act is to
+      write 13 there and read the offset, in one update. From then on, every
+      transaction first updates that row, and only where the token is still the
+      worker's own. A's update says 12, matches no row, and the whole transaction is
+      undone, points included. A then drops the partition and reads the plan again.
+      If A froze in the middle of a transaction, the database has already ended it, by the limit
+      from step 4, so it can't hold B up, and nothing of it counts. If A is alive and only cut off from the store, B waits {{txn_limit_s}} more at worst.
+      A call to a partner is always made outside a transaction, so {{txn_limit_s}} is plenty for the work.
+      The lease decides when to move on; the token makes it safe, even when the lease
+      was wrong.
+    moves: [wrong-answer-failing, options-with-verdicts, real-sql]
+    options:
+      - try: 'A checks that its lease is still good before each write'
+        verdict: breaks
+        why: 'it can freeze between the check and the write'
+      - try: 'Update only if the offset is still the one A read'
+        verdict: 'works at a cost'
+        why: 'the 40 is not added twice, but A isn''t told it lost the partition: it reads the offset again and works beside B, and both call partners'
+      - try: 'Save each job''s id with the points and refuse repeats'
+        verdict: 'works at a cost'
+        why: 'stops the second 40, with the same trouble, and the ids pile up'
+      - try: 'Number each turn, and have the database refuse an old number'
+        verdict: 'our pick'
+    cost: >-
+      It works only where the store can compare the number in the same transaction as
+      the work. We keep the offset check as well, because it costs nothing: it stops a
+      worker repeating its own save when the database's answer is lost.
+    leaves_open: Some jobs do something outside our database, where no token is checked.
+    numbers: [txn_limit_s]
+    term: fencing-token
+    pictures: [late-write, guarded-row, late-write-refused, map:fence]
+    ask: Worker A wakes up with Nadia's job half done, and B has already finished it. What stops A's write?
+    wrong:
+      - says: 'A checks its lease just before it writes'
+        breaks: 'it can freeze right after the check, and then write'
+      - says: 'Make the lease longer'
+        breaks: 'some freeze is always longer, and every real death then waits longer too'
+      - says: 'Check that the offset hasn''t moved'
+        works_at_a_cost: 'the points are safe, but A carries on beside B, doing every job twice and calling partners twice'
+    exit: At which exact moment does A stop being able to change partition 5, and why is it not when its lease ends?
+
+  - id: outside
+    title: Repeat an outside call safely
+    reason:
+      kind: example
+      says: >-
+        Nadia swaps 300 points for a gift card. B asks the partner for the card, gets
+        it, and loses power before saving. C takes partition 5, sees the job not done,
+        and asks again. Nadia gets two cards.
+    idea: >-
+      A transaction can undo our own writes. It can't undo a gift card. So the worker first puts the 300 points on hold, under the job's id, and calls nobody if there are too few. Then every try at a job sends the partner the same idempotency key, the job's own id. The partner
+      has seen that key, so it gives C the first card again and makes no second one.
+      C finds the hold, saves the card, spends the held points and moves the offset in one transaction. The job ran twice, and took effect once. That is the real promise:
+      we can't stop a job running twice, only stop it counting twice.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Save the offset before calling the partner'
+        verdict: breaks
+        why: 'a crash in between means no card at all'
+      - try: 'Ask the partner whether a card exists, then order one'
+        verdict: breaks
+        why: 'two owners can both ask before either orders'
+      - try: 'Send the same key on every try'
+        verdict: 'our pick'
+    cost: >-
+      It needs the partner's help. A partner that ignores keys leaves a choice for each
+      kind of job: risk a second card, or stop and have a person check. The partner must also remember a key for as long as we may try again: {{queue_days}}, and after that a person asks the partner. And partition 5
+      waits while the partner answers, so a call is cut off after {{job_limit_s}}. Calls get {{call_slots}} of their own on each worker, so they hold up only the partitions that wait for them.
+    leaves_open: Jobs now survive a worker leaving. What about one that joins?
+    numbers: [queue_days, job_limit_s, call_slots, runs_at_once]
+    term: idempotency-key
+    pictures: [gift-card, map:outside]
+    ask: B gets Nadia's gift card from the partner and dies before saving. C starts the same job. How does Nadia end up with one card?
+    wrong:
+      - says: 'The fencing token stops the second call'
+        breaks: 'C holds the newest token, and the partner never looks at it'
+      - says: 'Save the offset first, then call'
+        breaks: 'if B dies in between, the job looks done and Nadia has no card'
+    exit: Which jobs can we promise take effect once, and what does that promise need from the partner?
+
+  - id: few-moves
+    title: Move few partitions when a worker joins
+    reason:
+      kind: example
+      says: >-
+        It gets busy and Worker D joins. Dealing the 12 partitions out again by
+        remainder moves 7 of them. D needs only 3.
+    idea: >-
+      Every moved partition stops for a moment, so the coordinator starts from the
+      plan it has. It works out a fair share, 12 over 4 is 3, and takes only what is
+      over that from each worker. A, B and C give one each: 5, 8 and 12 go to D, and
+      the other nine stay put. This is called sticky assignment. When a worker leaves,
+      only its own partitions move, each to the worker with the fewest.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Before: A 1, 3, 5, 7. B 2, 4, 6, 8. C 9, 10, 11, 12. After: A 1, 3, 7. B 2, 4, 6.
+      C 9, 10, 11. D 5, 8, 12. Three moved, the fewest that can make it even. By
+      remainder (1 to A, 2 to B, 3 to C, 0 to D), only 1, 2, 5, 6 and 11 would have kept
+      their owner.
+    options:
+      - try: 'Deal them all out again by remainder'
+        verdict: 'works at a cost'
+        why: 'even, but 7 of 12 move, and most of them at our real size too'
+      - try: 'Consistent hashing'
+        verdict: 'works at a cost'
+        why: 'few move, and nobody needs the old plan; but shares come out uneven (2 to 4 in our example), and a coordinator that has the old plan can do better'
+      - try: 'Keep the plan, and move only what is over a fair share'
+        verdict: 'our pick'
+    cost: >-
+      The new plan depends on the old one, so the plan must be saved. It already is, in
+      the coordination store.
+    leaves_open: Partition 5 moves from A to D. A is alive, and in the middle of a job.
+    numbers: []
+    term: sticky-assignment
+    pictures: [joins]
+    ask: Worker D joins. Which partitions should move to it, and how many?
+    wrong:
+      - says: 'Deal them all out again'
+        works_at_a_cost: 'it comes out even, but 7 of 12 move and stop for a moment, when 3 would do'
+      - says: 'Consistent hashing'
+        works_at_a_cost: 'few move, but shares are uneven by chance; we have a coordinator that remembers the plan, so it can be exact'
+      - says: 'Let D wait until someone dies'
+        breaks: 'D was added because the others are too busy now'
+    exit: When would consistent hashing be the better choice, and why isn't it here?
+
+  - id: handover
+    title: Hand a partition over while both are alive
+    reason:
+      kind: example
+      says: >-
+        D is given partition 5 while A is halfway through job 5204. The token keeps it
+        safe. But A's save is refused if D has opened 5 first, so the job is done again
+        and a partner may be called twice, for a move we chose to make.
+    idea: >-
+      Ask first, then give. The coordinator marks partition 5 as leaving A. A finishes
+      the job in its hand, saves, and says it has let go. Only then does the
+      coordinator give 5 to D with the next token, and D starts at the saved offset.
+      Every other partition keeps working all the while. This is called cooperative
+      rebalancing. If A hasn't let go after {{job_limit_s}}, the longest a job may
+      take, the coordinator gives 5 to D anyway, and the token protects it. A worker
+      being shut down does the same with all its partitions, so nobody waits for its
+      lease to run out.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Stop every worker, share out again, then start'
+        verdict: 'works at a cost'
+        why: 'simple and safe, but the whole queue stops for as long as the slowest worker takes to stop'
+      - try: 'Give it to D at once and let the token sort it out'
+        verdict: 'works at a cost'
+        why: 'safe, but the job in A''s hand is wasted and done again'
+      - try: 'A lets go, then D starts'
+        verdict: 'our pick'
+    cost: >-
+      A move now has several stages, and each one is saved in the plan, so that it
+      can be picked up again if something dies halfway.
+    leaves_open: So far a worker loses partitions when it goes silent. What if it keeps renewing, and does no work?
+    numbers: [job_limit_s]
+    term: cooperative-rebalancing
+    pictures: [pass-it-on, pauses, map:handover]
+    ask: Partition 5 moves from A to D, and both are healthy. In what order should things happen?
+    wrong:
+      - says: 'Give it to D straight away, the token makes it safe'
+        works_at_a_cost: 'it is safe, but A''s job is thrown away and a partner may be called twice, for no need'
+      - says: 'Stop everyone, share out again, and restart'
+        works_at_a_cost: 'safe, but nine partitions that aren''t moving stop too'
+      - says: 'Wait for A to let go, however long it takes'
+        breaks: 'if A is stuck, partition 5 never moves'
+    exit: What happens to partition 5 if A never says it has let go?
+
+  - id: stuck-worker
+    title: Catch a worker that is alive but stuck
+    reason:
+      kind: example
+      says: >-
+        Worker C renews its lease every {{renew_s}}, on time. But the part of the
+        program that does the jobs hangs. Partition 9's offset hasn't moved for a
+        minute, and its jobs pile up.
+    idea: >-
+      A renewal proves the program is running, not that it's working. So watch the
+      work. Every {{read_s}}, the coordinator reads each partition's saved offset and the
+      number of its newest job. The gap is the consumer lag. If a partition has had jobs
+      waiting, and its offset hasn't moved, for {{stuck_s}}, it gives the partition to another worker
+      without asking, and the token shuts C out. If all of C's partitions are stuck, C gets no more until it restarts. If a third of the workers stand still at once, or the offsets can't be read, the cause is shared, such as the points database: nothing moves, nobody is barred, a person is called, and the timers start afresh when it is back.
+    moves: [wrong-answer-failing, deciding-number]
+    why_enough: >-
+      A job is cut off after {{job_limit_s}}, and the next try follows at once. After {{tries}}
+      it is set aside: put in a table for a person to look at, so that the jobs behind it
+      can go on (Go deeper, bad-job). That is {{give_up_s}} at most, so an offset that stands still for {{stuck_s}} isn't
+      one hard job.
+    cost: >-
+      A stuck partition waits longer than a dead worker's. And when a partner is down,
+      every partition that waits for it looks stuck. So with each renewal a worker says which
+      partitions are waiting on a partner, and the coordinator leaves those where they are. The
+      other customers' jobs behind that call wait too; bad-job in Go deeper gets them moving.
+    leaves_open: C was stuck. What about a worker that keeps going, but can't keep up?
+    numbers: [renew_s, read_s, stuck_s, job_limit_s, tries, give_up_s]
+    term: consumer-lag
+    pictures: [alive-not-working, map:stuck-worker]
+    ask: Worker C renews its lease on time, but partition 9 hasn't moved for a minute. How would you notice?
+    wrong:
+      - says: 'The lease will run out'
+        breaks: 'C keeps renewing it, so it never does'
+      - says: 'Have the thread that does the jobs renew the lease'
+        works_at_a_cost: 'one slow call to a partner then costs C every partition it has'
+      - says: 'Move any partition that is far behind'
+        breaks: 'after a busy spell many are behind and moving well, and each move slows them more'
+    exit: Why isn't a lease renewed on time enough to say a worker is fine?
+
+  - id: balance
+    title: Tell whether the work is even
+    reason:
+      kind: example
+      says: >-
+        C is restarted, and A, B, C and D own 3 partitions each again, so the plan looks even.
+        But A is busy 50% of the time and B 22%. Partition 1 holds a big customer.
+    idea: >-
+      Count work, not partitions. Each worker times how busy each of its partitions
+      keeps it, and sends that with its lease renewal. One partition can use at most a fifth
+      of a worker, because its jobs run one at a time. Two readings, side by side.
+      The busiest worker against the average says whether work is even. How long the oldest
+      job has waited says whether we keep up. When the busiest is above {{tilt_start}} times the
+      average for {{tilt_wait_min}}, the coordinator moves one partition, the one that
+      brings the busiest down most, and looks again. It stops once it is down to
+      {{tilt_stop}}. Nothing moves while the busiest is under {{busy_floor}} busy, because
+      an uneven quiet night hurts nobody. That gap between starting and stopping is called hysteresis, and it
+      keeps a partition from bouncing back and forth. If all are equally busy and every
+      partition falls behind, no move helps: we need more workers. A later join still shares by count, and may undo a move; the next readings put it right. A machine that turns slow shows in its time for one job, calls left out: {{slow_ratio}} the others' for {{tilt_wait_min}}, and it hands over everything and gets nothing until it restarts.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      Busy share: A 50%, B 22%, C 32%, D 36%. The average is 35%, so A is at 1.43 times it.
+      A's partitions 1, 3 and 7 take 19, 17 and 14. Moving 7, the 14, makes A 36 and B 36.
+      The busiest is now 1.03 times the average, and we stop. Moving 1, the 19, would
+      make B the busiest, at 41.
+    options:
+      - try: 'Give every worker the same number of partitions'
+        verdict: 'works at a cost'
+        why: 'a good start, but a partition can carry twice the work of another, and a machine can be slow'
+      - try: 'Even out how far behind they are'
+        verdict: breaks
+        why: 'a worker that is nearly full but keeping up has no lag, so the tilt shows only once it is too late'
+      - try: 'Even out how busy they are, slowly'
+        verdict: 'our pick'
+    cost: >-
+      It reacts in minutes, on purpose. And it can only move whole partitions: one that
+      is too busy for its own {{partition_limit}} stays behind wherever it goes.
+    leaves_open: Everything now leans on the coordinator. What if it dies?
+    numbers: [tilt_start, tilt_wait_min, tilt_stop, busy_floor, slow_ratio, partition_limit]
+    term: hysteresis
+    pictures: ['busy:before', 'busy:after', two-readings, map:balance]
+    ask: Every worker owns three partitions. How would you find out whether the work is really even?
+    wrong:
+      - says: 'They all have three, so it is even'
+        breaks: 'A is busy 50% of the time and B 22%'
+      - says: 'Look at how many jobs are waiting for each worker'
+        breaks: 'a worker that is nearly full but keeping up has none waiting, and one with many waiting may be catching up well'
+      - says: 'Move a partition whenever one worker is busier than another'
+        breaks: 'some worker always is, so partitions move back and forth and stop each time'
+    exit: All workers are equally busy and every partition is falling behind. Do we move partitions, or do something else?
+
+  - id: new-coordinator
+    title: Survive the coordinator dying
+    reason:
+      kind: example
+      says: >-
+        The coordinator's machine dies. Jobs go on, because workers renew their leases
+        with the store, not with the coordinator. But if a worker dies now, nobody gives its
+        partitions away.
+    idea: >-
+      Use the same trick on the coordinator. Two standbys wait. The coordinator holds
+      a lease in the coordination store, and when it runs out the first standby to take
+      it leads. That is leader election. The new one works nothing out from memory: the
+      plan, the tokens and every half-done move are in the store, so it reads them and
+      carries on. An old coordinator that wakes up is refused the same way as Worker A:
+      each time the lead changes hands it gets a higher number, and the store accepts a
+      change to the plan only with the newest.
+    moves: [wrong-answer-failing, numbered-flow]
+    options:
+      - try: 'Two coordinators at work at once'
+        verdict: breaks
+        why: 'two plans, which is what step 3 got rid of'
+      - try: 'A standby that takes over when the lease runs out, with its own number'
+        verdict: 'our pick'
+    cost: >-
+      If B dies, and then the coordinator, before it has noticed, B's
+      jobs wait up to {{both_die_s}}, past the {{promise_s}} we promised for one
+      machine. We say so and accept it.
+    leaves_open: Nothing. This is the final design.
+    numbers: [both_die_s, promise_s]
+    term: leader-election
+    pictures: [no-coordinator, map:new-coordinator]
+    ask: The coordinator dies. What stops working, what keeps working, and who takes over?
+    wrong:
+      - says: 'Everything stops until it is back'
+        breaks: 'workers have their partitions and renew with the store, so jobs go on; only changes wait'
+      - says: 'Run two coordinators at the same time'
+        breaks: 'they write two different plans, the problem step 3 fixed'
+      - says: 'The standby keeps its own copy of the plan in memory'
+        breaks: 'it may have missed the last move, and would give a partition to its old owner'
+    exit: The coordinator dies halfway through moving partition 5. How does the next one know what to do?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-job
+      title: One job, from the shop to Nadia's points
+      lines:
+        - The shop adds Nadia's job, with its own id. Her customer id puts it in partition 5.
+        - Worker D owns partition 5, and reads the next job at its offset.
+        - In one transaction, D updates the offset's row, only if the token and the offset are still its own, and adds the points.
+        - The database says saved, and D goes on to the next job. If the row hadn't matched, nothing would be saved, and D would drop the partition.
+        - With its next renewal, D says how busy the partition kept it.
+    - id: flow-takeover
+      title: A worker dies, and its jobs go on
+      lines:
+        - Worker D goes silent, and its lease runs out in the coordination store.
+        - The coordinator sees it within {{sweep_s}}.
+        - It gives each of D's partitions to the worker with the fewest, with the next token.
+        - B sees that partition 5 is its own.
+        - B writes the new token on the offset's row, and reads the offset.
+        - B carries on from that job. If D wakes, its token is old and its writes are refused.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: bad-job
+    title: A job that always fails
+    covers: 'three tries, then one transaction that puts the job in a dead-letter table and moves the offset; a job that kills its worker, counted on the offset row before it starts; holding back that customer''s later jobs; and a partner that is down, which holds its jobs but lets the other customers'' jobs through; and no replay by itself once the partner may have forgotten the key'
+    pictures: [set-aside]
+  - id: hot-partition
+    title: One partition too busy for any worker
+    covers: 'why moving it doesn''t help, saving 20 jobs in one transaction, running different customers of one partition side by side and what that does to the offset, and one customer busier than all of that'
+    pictures: [jobs-together]
+  - id: store-down
+    title: The coordination store goes down
+    covers: 'three machines, and "saved" only once two have it; why workers that hold partitions carry on safely when all of it is down; a fresh full lease for everyone when it returns; and why the coordinator holds still when many workers vanish at once'
+  - id: database-moves
+    title: The points database moves to its standby
+    covers: 'the last saves are lost, but points and offset are lost together, so the jobs are done again; the token may be an old one, so the owner opens the partition again; and gift cards are covered by the key'
+    pictures: [back-together]
+  - id: new-version
+    title: Restarting every worker for a new version
+    covers: 'each worker lets go of its partitions first, one at a time; holding its partitions a few seconds for a worker that says it will be back; and what each choice pauses'
+  - id: added-twice
+    title: One purchase added to the queue twice
+    covers: 'two jobs at two offsets with one job id, which offset and token both let through; a unique job id on the points history, saved in the same transaction; how long ids are kept, and how many that is'
+    pictures: [two-adds]
+  - id: outgrowing
+    title: Outgrowing the partitions or the database
+    covers: 'adding partitions without breaking a customer''s order (the shop switches first, then the mark is noted), and splitting the points database by partition so that points and offset stay together'
+  - id: other-ways
+    title: Other ways
+    covers: 'claiming one job at a time and when that is better, workers that claim partitions with no coordinator, consistent hashing with a limit on each share, and the groups a log such as Kafka already has'
+
+pictures:
+  - id: question
+    shows: 'Two workers each add 40 to Nadia''s 500 points'
+    kind: 'question picture'
+    look: sketch
+    where: question
+    note: 'A freezes, B adds 40, A wakes and adds 40. It shows the harm, and no fix.'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-worker, split, one-plan, lease, fence, outside, handover, stuck-worker, balance, new-coordinator]
+    note: 'few-moves shows the stage before it. The coordinator is one box until new-coordinator, so kind service, not worker. Avoid two opposite arrows between the same boxes: workers renew with the store, the coordinator writes the plan there.'
+  - id: crash-gap
+    shows: 'Two saves with a crash between them, in each order, then one save'
+    kind: 'step-through on Nadia''s points and the offset'
+    look: sketch
+    where: one-worker
+  - id: by-customer
+    shows: 'Jobs going to partitions by customer, each with its own offset'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: split
+  - id: two-lists
+    shows: 'Who works on each of 12 partitions: by each worker''s own list, then by one plan'
+    kind: 'grid of 12 partitions, two stages'
+    look: sketch
+    where: one-plan
+    stages: [header, own-lists, one-plan]
+  - id: silence
+    shows: 'A''s renewals stop, its lease ends, B opens partition 5'
+    kind: 'timeline in seconds'
+    look: clean
+    where: lease
+  - id: late-write
+    shows: 'A freezes, B adds the points, A wakes and writes'
+    kind: 'sequence of A, B and the points database'
+    look: sketch
+    where: fence
+  - id: guarded-row
+    shows: 'The offset''s row with its token, and the transaction that checks it'
+    kind: 'table and SQL'
+    look: clean
+    where: fence
+  - id: late-write-refused
+    shows: 'The same freeze, with a number on each turn'
+    kind: 'sequence of A, B and the points database'
+    look: sketch
+    where: fence
+  - id: gift-card
+    shows: 'B orders the card and dies, C orders it again with the same key'
+    kind: 'sequence of B, C and the partner'
+    look: sketch
+    where: outside
+  - id: joins
+    shows: '12 partitions when D joins: dealt again, by consistent hashing, and kept in place'
+    kind: 'rows of 12 partitions, moved ones lit'
+    look: sketch
+    where: few-moves
+    note: 'The two ring rows come from a real run: SHA-256 of "partition 5" and "Worker A place 1", first 8 hex digits, 8 places a worker.'
+  - id: pass-it-on
+    shows: 'Partition 5 going from A to D'
+    kind: 'numbered sequence of the coordinator, A and D'
+    look: sketch
+    where: handover
+  - id: pauses
+    shows: 'What stops while D joins: every partition, or the three that move'
+    kind: 'bands on a time axis'
+    look: clean
+    where: handover
+  - id: alive-not-working
+    shows: 'C''s renewals on time, and partition 9''s offset standing still'
+    kind: 'dots on one time axis'
+    look: clean
+    where: stuck-worker
+  - id: busy
+    shows: 'How busy A, B, C and D are, before and after partition 7 moves'
+    kind: 'stacked bars to scale with the average, two stages'
+    look: sketch
+    where: balance
+    stages: [before, after]
+  - id: two-readings
+    shows: 'What to do for each pair of readings: even or not, keeping up or not'
+    kind: 'two by two grid'
+    look: sketch
+    where: balance
+    note: 'even and keeping up: nothing. Uneven and keeping up: move one. Uneven and behind: move one. Even and behind: add workers, unless one partition alone is at its limit.'
+  - id: no-coordinator
+    shows: 'The coordinator dies: jobs go on, changes wait, a standby leads'
+    kind: 'timeline in seconds'
+    look: clean
+    where: new-coordinator
+  - id: flow-job
+    shows: 'One job, from the shop to Nadia''s points'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-takeover
+    shows: 'A worker dies, and its jobs go on'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: the queue, the coordination store, the points database'
+    kind: tables
+    look: clean
+    where: final
+  - id: set-aside
+    shows: 'A failing job goes to the dead-letter table and the offset moves on'
+    kind: step-through
+    look: sketch
+    where: 'go deeper'
+  - id: jobs-together
+    shows: 'Jobs saved one at a time, and 20 in one transaction'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: back-together
+    shows: 'The points and the offset after the standby takes over'
+    kind: 'rows before and after'
+    look: sketch
+    where: 'go deeper'
+  - id: two-adds
+    shows: 'One purchase at two places in the queue, with one id'
+    kind: 'rows, step by step'
+    look: sketch
+    where: 'go deeper'

@@ -1,0 +1,249 @@
+# The interviewer's notes for this question, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shop puts a job in a queue for every sale, and a group of worker machines does the jobs. Most
+  jobs add points to a customer's account. Workers join and leave all day, and some die. Design how they
+  share the queue, so that every job counts once, none is skipped, and the work is shared evenly.
+clarifications:
+- ask: What does a job do?
+  answer: Most change a customer's points in our own database. A few also call a partner company, such
+    as one that issues gift cards.
+  shows: question@freezes
+- ask: Do jobs have to run in order?
+  answer: For one customer, yes. Points must be added before they're spent. Between customers, any order.
+- ask: Can we change the queue?
+  answer: It exists, and it's safe on disk. You choose how many parts it's split into. Each part keeps
+    its jobs in order, for {{queue_days}}. It doesn't track who reads it.
+- ask: How many jobs are there?
+  answer: About {{peak_jobs}} at the busiest.
+- ask: How long does one job take?
+  answer: About {{job_ms}}, most of it saving the result. A worker can run {{runs_at_once}} at once.
+- ask: How long may jobs wait when a machine dies?
+  answer: They should be moving again within {{promise_s}}.
+- ask: How often do workers come and go?
+  answer: We add some at busy hours and take them away after. All of them restart for every new version.
+- ask: Can the same purchase be added to the queue twice?
+  answer: Yes, when the shop sends it again after an error. It carries the same job id both times.
+- ask: Is the points database one machine?
+  answer: Yes, one database, with a standby that is a moment behind. It has transactions.
+- ask: Does the partner help with repeats?
+  answer: Assume it lets us send an id with each request. What you do with that is up to you.
+path:
+- phase: 'Scope: what a job does, order, how long jobs may wait'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one worker, then many'
+  minutes: 8
+  steps:
+  - one-worker
+  - split
+- phase: Who owns what, and a worker that goes silent
+  minutes: 14
+  steps:
+  - one-plan
+  - lease
+  - fence
+- phase: Outside calls, a worker that joins, a planned move
+  minutes: 10
+  steps:
+  - outside
+  - few-moves
+  - handover
+- phase: Stuck workers, even work, and what decides it all
+  minutes: 8
+  steps:
+  - stuck-worker
+  - balance
+  - new-coordinator
+probes:
+- step: one-worker
+  first: Start with one worker. It adds the points, and its machine stops before it notes that the job
+    is done. What happens next?
+  push:
+  - Would it help to save them in the other order?
+  good: Sees that either order of two saves goes wrong. Keeps the number of the next job in the same database
+    as the points, and saves both in one transaction.
+- step: split
+  first: Now you need many workers. How do they share the queue?
+  push:
+  - Nadia earns points and then spends them. Could the spend run first in your design?
+  - How many parts would you make, and why that many?
+  good: Splits by customer, so a customer's jobs stay in order in one part with one owner. One part does
+    {{partition_limit}}, so the peak needs at least {{min_partitions}}. Picks many more than there are
+    workers, and says why.
+- step: one-plan
+  first: Workers come and go all day. How does a worker know which parts of the queue are its own?
+  push:
+  - One worker has heard that a new one joined, and another hasn't. What does each of them do?
+  good: Keeps one plan in one place, written by one process, or has workers claim parts in a shared store.
+    Knows that working shares out from each worker's own list gives a part two owners or none.
+- step: lease
+  first: A worker's machine loses power. Walk me through what happens, second by second.
+  push:
+  - Why not act sooner?
+  - Where exactly does the next owner start?
+  good: A claim that runs out unless it is renewed, such as {{lease_s}} with a renewal every {{renew_s}}.
+    Adds up the whole wait, {{takeover_s}} at most here, against the {{promise_s}}. The next owner starts at the saved place. Sees that a half-done transaction may still lock a row, and has the database end it well before then.
+- step: fence
+  first: You gave its jobs away because it was silent. A minute later it's back, in the middle of one.
+    Now what?
+  push:
+  - Suppose the worker checks that it still owns the part just before it writes. Is that safe?
+  - At which exact moment does the old worker lose the power to change anything?
+  good: Each turn gets a higher number, and the database checks it in the same transaction as the work,
+    on a row the new owner has already written. Explains why a check by the worker itself can't be enough.
+- step: outside
+  first: One job orders a gift card from a partner. The worker gets the card and dies before saving. What
+    does the customer end up with?
+  push:
+  - What if the partner ignored the id?
+  - What if the customer has too few points?
+  good: Sends the job's own id with every try, so the partner gives back the first card. Says plainly
+    that a job may run twice and counts once, and that this needs the partner to remember ids for as long as we may try again. Holds the points before the call, so no card goes out unpaid.
+- step: few-moves
+  first: It gets busy and you add a worker. What changes hands?
+  push:
+  - How many parts move in your way, and how many have to?
+  good: 'Starts from the plan as it is and moves only what is over a fair share: 3 of 12 in a small case.
+    Compares that with dealing everything out again, and with consistent hashing, whose shares come out
+    uneven.'
+- step: handover
+  first: One of those parts belongs to a healthy worker that is busy with a job. In what order do things
+    happen?
+  push:
+  - What does the rest of the queue do meanwhile?
+  - What if the old owner never answers?
+  good: The old owner finishes, saves and lets go, and then the new one starts at the saved place. Everything
+    else keeps working. A time limit, here {{job_limit_s}}, covers an owner that never lets go, and the
+    number on each turn keeps that safe.
+- step: stuck-worker
+  first: A worker answers every health check, and one of its parts hasn't moved for a minute. How would
+    you find out?
+  push:
+  - How long would you wait before you act, and where does that number come from?
+  - A partner is down for an hour. What does your rule do?
+  - The points database stops for a minute. What does your rule do then?
+  good: Watches each part's saved place against its newest job. Moves a part that stands still with jobs
+    waiting for longer than one bad job can take, {{give_up_s}} here. Doesn't treat a slow partner as a stuck worker. When many workers stand still at once, moves nothing and looks for what they share.
+- step: balance
+  first: Every worker has the same number of parts. How would you show me that the load is balanced?
+  push:
+  - What stops a part from going back and forth?
+  - One machine turns slow. It still works, but each job takes three times as long. Then what?
+  - Everyone is equally busy and everything is late. What do you do?
+  good: Measures how busy each part keeps its worker, and compares the busiest worker with the average.
+    Looks at how long the oldest job has waited as well. Moves one part at a time, and stops at a lower
+    level than it starts at. Knows that when all are busy it takes more workers. Spots a slow machine by its time for one job against the others', and moves all of its parts away.
+- step: new-coordinator
+  first: The process that decides who owns what dies. What does the shop notice?
+  push:
+  - It died halfway through moving a part. What does the next one do?
+  good: Jobs go on, and only changes wait. A standby takes over when the old claim runs out, reads the
+    saved plan and the half-done moves, and an old one that wakes is refused by number. Gives the wait
+    when a worker dies too, {{both_die_s}} here.
+- step: bad-job
+  first: One job crashes every worker that takes it. What happens to your system?
+  good: Counts the tries somewhere that survives the crash, before the job starts, and sets the job aside
+    after a few. Holds that customer's later jobs, so they stay in order, and lets everyone else's go
+    on.
+- step: hot-partition
+  first: One part gets more jobs than it can do. What now?
+  good: Knows that moving it doesn't help, because its jobs run one at a time. Saves several jobs in one
+    transaction first, then runs different customers side by side and tracks which are done.
+- step: store-down
+  first: The store that holds the plan goes down for ten minutes. Do jobs stop?
+  good: No. Workers keep what they have, and the points database still checks them. Changes wait. When
+    it comes back, everyone gets a full fresh claim before anything moves.
+- step: outgrowing
+  first: Next year there are ten times as many jobs. How do you add parts?
+  good: Sees that changing the number moves customers and can break their order. Sends new jobs to the new parts, then marks a point, finishes
+    the old parts up to it, and then opens the new ones. Splits the points database by part, so points
+    and place stay together.
+wrong_roads:
+- says: Every worker takes the next free job
+  exposes: Nadia's earn and spend can run at once on two workers, and the spend may come first.
+- says: Each worker works out its own share from the workers it sees
+  exposes: Two workers with different lists both take one part, and nobody takes another.
+  shows: two-lists@own-lists
+- says: The worker checks that it still owns the part, then writes
+  exposes: It can freeze between the check and the write.
+  shows: late-write
+- says: Save the place in the queue, then call the partner
+  exposes: A crash in between means no gift card at all.
+- says: Stop every worker and share everything out again
+  exposes: The whole queue waits for the slowest job, each time a worker joins or leaves.
+  shows: pauses@everyone
+- says: The work is even because each worker has the same number of parts
+  exposes: One part can carry twice the work of another.
+  shows: busy@before
+levels:
+  mid: Saves the points and the place in the queue together. Splits the queue by customer, with one owner
+    for each part. Gives a silent worker's parts to others after a time, and starts them at the saved
+    place. Needs a nudge to see that a silent worker may come back.
+  senior: Sees without help that a silent worker may only be frozen. Numbers each turn, and has the database
+    check it with the write. Sends the same id to a partner on every try, and says that a job may run
+    twice but counts once. Moves few parts when a worker joins, and has the old owner let go first. Adds
+    up the longest wait against the promise.
+  staff: Says exactly when the old owner loses its power, and why that isn't when its claim runs out.
+    Tells a stuck worker from a slow partner, and even work from enough work. Plans for the deciding process
+    and its store going down, a job that kills workers, and growing the number of parts. Names what each
+    choice costs, and what they would watch.
+rubric:
+- dimension: requirements
+  strong: Asks what a job does, whether order matters and for whom, how long jobs may wait, and whether
+    a job can be added twice.
+  weak: Starts drawing workers without asking what a job changes or whether order matters.
+  level:
+    mid: Asks about order and how many jobs there are.
+    senior: Also asks what jobs do outside our database, and how long they may wait.
+    staff: Also asks how often workers come and go, and what the partner can do about repeats.
+- dimension: estimation
+  strong: Works out what one part can do from the time of one job, and adds up the longest wait after
+    a death.
+  weak: Picks a number of parts or a time limit with no reason.
+  level:
+    mid: Shows that one worker is not enough for {{peak_jobs}}.
+    senior: Gets the fewest parts from the time of one job, and the wait from its pieces.
+    staff: Also finds the worst case when two things die together, and says whether it is acceptable.
+- dimension: architecture
+  strong: One plan in a watched store, one process that writes it, workers that follow it, and a points
+    database that guards the work.
+  weak: Workers that agree among themselves, or a lock for every job.
+  level:
+    mid: Gets to parts with one owner each and a place that says who owns what.
+    senior: Separates who should do the work from what may be saved, and puts the check in the points
+      database.
+    staff: Keeps jobs moving while the deciding process or its store is down.
+- dimension: deepDive
+  strong: Walks through the frozen worker in order, and shows which line of which transaction refuses
+    it.
+  weak: Says "exactly once" or "use a lock", and can't say what happens when the holder freezes.
+  level:
+    mid: Follows the frozen worker once it is pointed out.
+    senior: Finds it alone, and fixes it in the database rather than in the worker.
+    staff: Also covers a half-done transaction that still holds the row, and a database that moves to its standby.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a shorter wait against false alarms, few moves against a saved
+    plan, a slow reaction against bouncing.'
+  weak: Presents each choice as free.
+  level:
+    mid: Names the cost of a shorter time limit once asked.
+    senior: Compares ways of sharing out on a small case, and picks one.
+    staff: Says when they would choose differently, such as long jobs in any order.
+- dimension: communication
+  strong: Uses one small case, two workers and one job, to show each problem before fixing it.
+  weak: Lists parts of the system, and can't say what breaks without each.
+  level:
+    mid: Explains each part when asked.
+    senior: Names what breaks before each change.
+    staff: Keeps time across the phases, and steers to the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, ask about the case again: who is alive, what
+  was saved, what does each one believe. Most candidates notice the silent worker and give its jobs away.
+  The question is whether they see that it may come back. Don''t say it for them; ask what happens a minute
+  later. If they check the claim in the worker, ask what could happen between the check and the write.
+  Both a longer claim and a check in the worker fail. Refusing repeats by job id, or checking only the
+  saved place, keeps the points right. Ask then how the old worker learns to stop, and what its partner
+  calls do. Claims by the workers themselves, with no deciding process, are a fine design if each turn
+  still has a number. So is consistent hashing, if they say the shares come out uneven. A candidate who
+  promises that a job runs exactly once should be asked about the gift card. Judge by what the candidate
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so
+  that every phase gets asked.'
