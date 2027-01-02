@@ -18,8 +18,14 @@ public:
         }
         int ones = count(s.begin(), s.end(), '1');
         int best = 0;
-        for (int k = 1; k + 1 < (int)runLen.size(); k++)
-            if (runChar[k] == '1') best = max(best, runLen[k - 1] + runLen[k + 1]);
+        for (int k = 1; k + 1 < (int)runLen.size(); k++) {
+            if (runChar[k] == '1') {
+                int left = runLen[k - 1];
+                int right = runLen[k + 1];
+                int gain = left + right;
+                best = max(best, gain);
+            }
+        }
         return ones + best;
     }
 };

@@ -13,7 +13,13 @@ function maxActiveSectionsAfterTrade(s) {
         i = j;
     }
     let best = 0;
-    for (let k = 1; k + 1 < runs.length; k++)
-        if (runs[k][0] === '1') best = Math.max(best, runs[k - 1][1] + runs[k + 1][1]);
+    for (let k = 1; k + 1 < runs.length; k++) {
+        if (runs[k][0] === '1') {
+            const left = runs[k - 1][1];
+            const right = runs[k + 1][1];
+            const gain = left + right;
+            best = Math.max(best, gain);
+        }
+    }
     return ones + best;
 }
