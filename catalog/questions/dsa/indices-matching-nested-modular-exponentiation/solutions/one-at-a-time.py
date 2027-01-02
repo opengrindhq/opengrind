@@ -11,7 +11,8 @@ def good_indices(variables: list[list[int]], target: int) -> list[int]:
 def pow_mod(base: int, exp: int, mod: int) -> int:
     """Multiply exp copies of base, one at a time, keeping only the remainder by mod."""
     result = 1 % mod
-    for used in range(exp):
+    while exp > 0:
         product = result * base
         result = product % mod
+        exp -= 1
     return result

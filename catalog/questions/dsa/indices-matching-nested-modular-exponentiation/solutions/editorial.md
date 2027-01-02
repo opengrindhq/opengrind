@@ -2,7 +2,7 @@
 
 The rule is short, but the numbers in it are not. With `a` and `b` both 1000, `a` to the power `b` has 3,001 digits. No ordinary integer type holds that.
 
-Look at what an entry asks for first. It needs two powers, one inside the other. The inner one leaves a digit, and the outer one is built from that digit. The picture below works out both entries of the first example.
+Look at what an entry asks for first. It needs two powers, one inside the other. The inner one leaves a digit, and the outer one is built from that digit. The picture below works out both entries of the example in the statement.
 
 <figure data-figure="entry-by-entry"></figure>
 

@@ -20,9 +20,10 @@ class Solution {
     // Multiply exp copies of base, one at a time, keeping only the remainder by mod.
     private static long powMod(long base, long exp, long mod) {
         long result = 1 % mod;
-        for (long used = 0; used < exp; used++) {
+        while (exp > 0) {
             long product = result * base;
             result = product % mod;
+            exp--;
         }
         return result;
     }

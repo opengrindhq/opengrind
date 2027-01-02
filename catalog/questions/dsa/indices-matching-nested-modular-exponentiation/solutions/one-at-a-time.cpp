@@ -4,9 +4,10 @@ using namespace std;
 // Multiply exp copies of base, one at a time, keeping only the remainder by mod.
 static long long powMod(long long base, long long exp, long long mod) {
     long long result = 1 % mod;
-    for (long long used = 0; used < exp; used++) {
+    while (exp > 0) {
         long long product = result * base;
         result = product % mod;
+        exp--;
     }
     return result;
 }

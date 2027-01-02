@@ -19,9 +19,10 @@ function goodIndices(variables, target) {
 // Multiply exp copies of base, one at a time, keeping only the remainder by mod.
 function powMod(base, exp, mod) {
     let result = 1 % mod;
-    for (let used = 0; used < exp; used++) {
+    while (exp > 0) {
         const product = result * base;
         result = product % mod;
+        exp--;
     }
     return result;
 }
