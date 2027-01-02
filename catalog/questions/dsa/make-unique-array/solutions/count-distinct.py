@@ -1,2 +1,6 @@
 def min_removals(arr: list[int]) -> int:
-    return len(arr) - len(set(arr))
+    seen: set[int] = set()
+    for i in range(len(arr)):
+        value = arr[i]
+        seen.add(value)  # adding a value that is already there changes nothing
+    return len(arr) - len(seen)
