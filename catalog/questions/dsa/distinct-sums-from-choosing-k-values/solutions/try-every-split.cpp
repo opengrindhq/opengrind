@@ -6,8 +6,10 @@ class Solution {
 public:
     vector<int> distinctSums(int a, int b, int k) {
         set<int> sums;
-        for (int i = 0; i <= k; i++) {
-            sums.insert(i * a + (k - i) * b);
+        for (int countA = 0; countA <= k; countA++) {
+            int countB = k - countA;
+            int total = countA * a + countB * b;
+            sums.insert(total);
         }
         return vector<int>(sums.begin(), sums.end());
     }

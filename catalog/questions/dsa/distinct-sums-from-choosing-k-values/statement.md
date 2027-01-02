@@ -1,6 +1,8 @@
-Given three integers `a`, `b` and `k`, you must use exactly `k` items. Each item is worth either `a` or `b`, and you may use any mix of the two, including all of one kind.
+You are given three integers `a`, `b` and `k`. Choose exactly `k` items. Each item is worth either `a` or `b`, in any mix, and all of them may be worth the same.
 
-Return the list of distinct totals in ascending order that can be made from the chosen items. Each total appears once.
+<figure data-figure="question"></figure>
+
+Return every total the chosen items can add up to, in ascending order. List each total once, even when different choices give it. `a` and `b` may be equal.
 
 ## Constraints
 

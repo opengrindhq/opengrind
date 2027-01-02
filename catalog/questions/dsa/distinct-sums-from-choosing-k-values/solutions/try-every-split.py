@@ -1,2 +1,7 @@
 def distinct_sums(a: int, b: int, k: int) -> list[int]:
-    return sorted({i * a + (k - i) * b for i in range(k + 1)})
+    sums = set()
+    for count_a in range(k + 1):
+        count_b = k - count_a
+        total = count_a * a + count_b * b
+        sums.add(total)
+    return sorted(sums)
