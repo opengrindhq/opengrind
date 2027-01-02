@@ -16,6 +16,8 @@ What must we remember? The next value may be chosen only if the run before it ha
 - It is the second of the pair.
 - The pair was used earlier: this position is out, or chosen alone.
 
+The code keeps these in `dp[k][r]`: `k` pairs used, and a run of length `r` ending here.
+
 The picture below walks the fourth example this way, as if the two ends did not touch. An arrow shows the earlier total that a choice adds to.
 
 <figure data-figure="row-trap"></figure>
@@ -29,7 +31,7 @@ The straight row fails only where its ends meet. So settle that place first. Pos
 3. It is paired with position 1. Positions 2 and `n - 1` must then stay out.
 4. It is paired with position `n - 1`. Positions 1 and `n - 2` must then stay out.
 
-Once position 0 and its neighbours are settled, the positions still free form a straight row. Its ends no longer touch, and nothing chosen outside it touches it. So the row rule above is right for it. In the last two cases the pair is already used, so the free row may hold no pair.
+Once position 0 and its neighbours are settled, the positions still free form a straight row. Nothing chosen outside it touches it. So the row rule above is right for it. In the last two cases the pair is already used, so the free row may hold no pair.
 
 The next picture takes the four cases in turn. Watch which positions are settled, and how the free row adds to them.
 
