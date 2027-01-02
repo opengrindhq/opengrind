@@ -19,9 +19,11 @@ def longest_common_subpath(n: int, paths: list[list[int]]) -> int:
         h1, h2 = prefixes[k]
         keys = set()
         for s in range(len(paths[k]) - length + 1):
-            a = (h1[s + length] - h1[s] * pow1[length]) % M1
-            b = (h2[s + length] - h2[s] * pow2[length]) % M2
-            keys.add(a * M2 + b)
+            end = s + length
+            a = (h1[end] - h1[s] * pow1[length]) % M1
+            b = (h2[end] - h2[s] * pow2[length]) % M2
+            key = a * M2 + b
+            keys.add(key)
         return keys
 
     def shared(length: int) -> bool:

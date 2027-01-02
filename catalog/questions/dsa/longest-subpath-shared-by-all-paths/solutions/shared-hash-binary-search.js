@@ -30,9 +30,11 @@ function longestCommonSubpath(n, paths) {
         for (let r = 0; r < paths.length; r++) {
             const keys = new Set();
             for (let s = 0; s + mid <= paths[r].length; s++) {
-                const x = ((h1[r][s + mid] - ((h1[r][s] * pow1[mid]) % M1)) % M1 + M1) % M1;
-                const y = ((h2[r][s + mid] - ((h2[r][s] * pow2[mid]) % M2)) % M2 + M2) % M2;
-                keys.add(x * M2 + y);
+                const end = s + mid;
+                const a = ((h1[r][end] - ((h1[r][s] * pow1[mid]) % M1)) % M1 + M1) % M1;
+                const b = ((h2[r][end] - ((h2[r][s] * pow2[mid]) % M2)) % M2 + M2) % M2;
+                const key = a * M2 + b;
+                keys.add(key);
             }
             common = common === null ? keys : new Set([...common].filter((v) => keys.has(v)));
             if (common.size === 0) break;

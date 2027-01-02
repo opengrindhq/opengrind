@@ -1,14 +1,18 @@
-There are `n` cities, numbered from 0 to `n - 1`. Each of `m` friends travels a route, given by `paths[i]`: the cities they visit, in order. A route may visit the same city more than once, but the same city never appears twice in a row.
+There are `n` cities, numbered from `0` to `n - 1`. Each friend travels one route. `paths[i]` lists the cities friend `i` visits, in order.
 
-A subpath of a route is a run of consecutive cities taken from that route. Find the longest run that appears, in the same order and with the same cities, inside every friend's route.
+A run is a group of cities that stand next to each other on a route, kept in the same order. Find the longest run that is on every friend's route. It may start at a different place on each route.
 
-Return the length of that longest run, or 0 if no city is on every route.
+Return its length, as a number of cities. If no city is on every route, return `0`.
+
+<figure data-figure="question"></figure>
+
+A route may visit a city more than once, but never twice in a row.
 
 ## Constraints
 
 - `1 <= n <= 10^5`
-- `2 <= m == paths.length <= 10^5`
+- `2 <= paths.length <= 10^5`
 - `1 <= paths[i].length`
-- The sum of `paths[i].length` over all friends is at most `10^5`.
+- The lengths of all routes add up to at most `10^5`.
 - `0 <= paths[i][j] < n`
-- The same city is never listed twice in a row in `paths[i]`.
+- The same city never appears twice in a row in `paths[i]`.

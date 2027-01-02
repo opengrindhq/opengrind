@@ -27,9 +27,11 @@ class Solution {
             for (int r = 0; r < k; r++) {
                 HashSet<Long> keys = new HashSet<>();
                 for (int s = 0; s + mid <= paths[r].length; s++) {
-                    long a = ((h1[r][s + mid] - h1[r][s] * pow1[mid]) % M1 + M1) % M1;
-                    long b = ((h2[r][s + mid] - h2[r][s] * pow2[mid]) % M2 + M2) % M2;
-                    keys.add(a * M2 + b);
+                    int end = s + mid;
+                    long a = ((h1[r][end] - h1[r][s] * pow1[mid]) % M1 + M1) % M1;
+                    long b = ((h2[r][end] - h2[r][s] * pow2[mid]) % M2 + M2) % M2;
+                    long key = a * M2 + b;
+                    keys.add(key);
                 }
                 if (common == null) common = keys;
                 else common.retainAll(keys);

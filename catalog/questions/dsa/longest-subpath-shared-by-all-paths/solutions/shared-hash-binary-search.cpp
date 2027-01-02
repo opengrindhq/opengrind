@@ -30,9 +30,11 @@ public:
             for (int r = 0; r < k; r++) {
                 set<long long> keys;
                 for (int s = 0; s + mid <= (int)paths[r].size(); s++) {
-                    long long a = ((h1[r][s + mid] - h1[r][s] * pow1[mid]) % M1 + M1) % M1;
-                    long long b = ((h2[r][s + mid] - h2[r][s] * pow2[mid]) % M2 + M2) % M2;
-                    keys.insert(a * M2 + b);
+                    int end = s + mid;
+                    long long a = ((h1[r][end] - h1[r][s] * pow1[mid]) % M1 + M1) % M1;
+                    long long b = ((h2[r][end] - h2[r][s] * pow2[mid]) % M2 + M2) % M2;
+                    long long key = a * M2 + b;
+                    keys.insert(key);
                 }
                 if (r == 0) {
                     common = keys;
