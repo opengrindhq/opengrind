@@ -4,7 +4,8 @@ class Solution {
         int n = word.length(), longest = n - numFriends + 1;
         String best = "";
         for (int i = 0; i < n; i++) {
-            String piece = word.substring(i, Math.min(n, i + longest));
+            int end = Math.min(n, i + longest);
+            String piece = word.substring(i, end);
             if (piece.compareTo(best) > 0) best = piece;
         }
         return best;
