@@ -3,9 +3,15 @@ def to_minutes(clock: str) -> int:
     hour_text, _, minute_text = clock[:-2].partition(':')
     minute = int(minute_text) if minute_text else 0
     hour = int(hour_text) % 12 + (12 if suffix == 'pm' else 0)
-    return hour * 60 + minute
+    total = hour * 60 + minute
+    return total
 
 
 def time_difference(first: str, second: str) -> str:
-    gap = (to_minutes(second) - to_minutes(first)) % 1440
-    return f'{gap // 60:02d}:{gap % 60:02d}'
+    start = to_minutes(first)
+    finish = to_minutes(second)
+    difference = finish - start
+    gap = difference % 1440
+    hours = gap // 60
+    minutes = gap % 60
+    return f'{hours:02d}:{minutes:02d}'
