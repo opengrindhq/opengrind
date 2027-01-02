@@ -2,6 +2,8 @@ Given a string `s` of lowercase English letters, swap its characters in pairs, i
 
 Return the resulting string.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `0 <= s.length <= 10^5`
