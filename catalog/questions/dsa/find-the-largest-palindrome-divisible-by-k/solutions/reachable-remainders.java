@@ -14,20 +14,24 @@ class Solution {
         int slots = half + (n % 2);
         int[] weights = new int[slots];
         for (int i = 0; i < half; i++) {
-            weights[i] = (power[n - 1 - i] + power[i]) % k;
+            int mirror = n - 1 - i;
+            int weight = (power[mirror] + power[i]) % k;
+            weights[i] = weight;
         }
         if (n % 2 == 1) {
-            weights[half] = power[half];
+            weights[half] = power[half]; // the middle digit stands alone, so it counts once
         }
 
+        // reach[j] has bit r set when the slots from j onward can add up to remainder r (mod k).
         int[] reach = new int[slots + 1];
         reach[slots] = 1;
-        for (int j = slots - 1; j >= 0; j--) {
+        for (int row = slots - 1; row >= 0; row--) {
             int mask = 0;
             for (int d = 0; d < 10; d++) {
-                mask |= shift(reach[j + 1], d * weights[j] % k, k, full);
+                int add = d * weights[row] % k;
+                mask |= shift(reach[row + 1], add, k, full);
             }
-            reach[j] = mask;
+            reach[row] = mask;
         }
 
         int[] digits = new int[slots];
@@ -36,7 +40,8 @@ class Solution {
             int low = j == 0 ? 1 : 0;
             for (int d = 9; d >= low; d--) {
                 int rest = (total + d * weights[j]) % k;
-                if (((reach[j + 1] >> ((k - rest) % k)) & 1) == 1) {
+                int need = (k - rest) % k; // what the later slots must add
+                if (((reach[j + 1] >> need) & 1) == 1) {
                     digits[j] = d;
                     total = rest;
                     break;

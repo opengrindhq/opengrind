@@ -1,6 +1,8 @@
 A palindrome reads the same forwards and backwards, such as `191` or `4224`. Given `n` and `k`, find the largest palindrome that has exactly `n` digits and is divisible by `k`.
 
-Return it as a string. The number may not have a leading zero, so its first digit must be from 1 to 9.
+<figure data-figure="question"></figure>
+
+Return it as a string. The first digit may not be 0. There is always an answer: the digit `k` written `n` times is a palindrome that `k` divides.
 
 ## Constraints
 
