@@ -32,8 +32,8 @@ public:
         vector<vector<int>> cover(m + 1, vector<int>(n + 1, 0));
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
-                int above = cover[r][c + 1], beside = cover[r + 1][c], both = cover[r][c];
-                int count = diff[r][c] + above + beside - both;
+                int up = cover[r][c + 1], side = cover[r + 1][c], corner = cover[r][c];
+                int count = diff[r][c] + up + side - corner;
                 cover[r + 1][c + 1] = count;
                 if (grid[r][c] == 0 && count == 0) return false;
             }

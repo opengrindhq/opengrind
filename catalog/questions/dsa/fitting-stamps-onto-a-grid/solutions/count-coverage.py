@@ -22,8 +22,8 @@ def possible_to_stamp(grid: list[list[int]], stamp_height: int, stamp_width: int
     cover = [[0] * (n + 1) for _ in range(m + 1)]
     for r in range(m):
         for c in range(n):
-            above, beside, both = cover[r][c + 1], cover[r + 1][c], cover[r][c]
-            count = diff[r][c] + above + beside - both
+            up, side, corner = cover[r][c + 1], cover[r + 1][c], cover[r][c]
+            count = diff[r][c] + up + side - corner
             cover[r + 1][c + 1] = count
             if grid[r][c] == 0 and count == 0:
                 return False

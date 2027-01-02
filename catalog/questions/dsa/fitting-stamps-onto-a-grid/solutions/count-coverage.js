@@ -33,8 +33,8 @@ function possibleToStamp(grid, stampHeight, stampWidth) {
     const cover = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
     for (let r = 0; r < m; r++) {
         for (let c = 0; c < n; c++) {
-            const above = cover[r][c + 1], beside = cover[r + 1][c], both = cover[r][c];
-            const count = diff[r][c] + above + beside - both;
+            const up = cover[r][c + 1], side = cover[r + 1][c], corner = cover[r][c];
+            const count = diff[r][c] + up + side - corner;
             cover[r + 1][c + 1] = count;
             if (grid[r][c] === 0 && count === 0) return false;
         }
