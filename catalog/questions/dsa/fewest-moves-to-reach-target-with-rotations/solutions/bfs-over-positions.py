@@ -3,37 +3,33 @@ from collections import deque
 
 def minimum_moves(grid: list[list[int]]) -> int:
     n = len(grid)
+    empty = {(r, c) for r in range(n) for c in range(n) if grid[r][c] == 0}
 
-    def free(r: int, c: int) -> bool:
-        return 0 <= r < n and 0 <= c < n and grid[r][c] == 0
-
-    # A position is (row, column, upright), where (row, column) is the snake's upper-left cell.
-    start = (0, 0, False)
-    goal = (n - 1, n - 2, False)
-    moves = {start: 0}
-    queue = deque([start])
+    # A position is the snake's upper-left cell (r, c), and up: 0 when it lies flat, 1 when it stands.
+    # moves[up][r][c] is the number of moves to reach that position, or None if it is not reached yet.
+    moves = [[[None] * n for _ in range(n)] for _ in range(2)]
+    moves[0][0][0] = 0
+    queue = deque([(0, 0, 0)])
     while queue:
-        state = queue.popleft()
-        if state == goal:
-            return moves[state]
-        r, c, upright = state
-        if upright:
-            options = []
-            if free(r, c + 1) and free(r + 1, c + 1):
-                options.append((r, c + 1, True))
-            if free(r + 2, c):
-                options.append((r + 1, c, True))
-            if free(r, c + 1) and free(r + 1, c + 1):
-                options.append((r, c, False))
+        r, c, up = queue.popleft()
+        count = moves[up][r][c]
+        if r == n - 1 and c == n - 2 and up == 0:
+            return count
+        options = []
+        if up == 1:
+            if (r, c + 1) in empty and (r + 1, c + 1) in empty:
+                options.append((r, c + 1, 1))  # slide right
+                options.append((r, c, 0))  # turn flat
+            if (r + 2, c) in empty:
+                options.append((r + 1, c, 1))  # slide down
         else:
-            options = []
-            if free(r, c + 2):
-                options.append((r, c + 1, False))
-            if free(r + 1, c) and free(r + 1, c + 1):
-                options.append((r + 1, c, False))
-                options.append((r, c, True))
-        for nxt in options:
-            if nxt not in moves:
-                moves[nxt] = moves[state] + 1
-                queue.append(nxt)
+            if (r, c + 2) in empty:
+                options.append((r, c + 1, 0))  # slide right
+            if (r + 1, c) in empty and (r + 1, c + 1) in empty:
+                options.append((r + 1, c, 0))  # slide down
+                options.append((r, c, 1))  # turn upright
+        for nr, nc, nup in options:
+            if moves[nup][nr][nc] is None:
+                moves[nup][nr][nc] = count + 1
+                queue.append((nr, nc, nup))
     return -1
