@@ -1,20 +1,27 @@
 class Solution {
     public int longestEqualPrefix(int[] nums) {
-        Map<Integer, Long> count = new HashMap<>();
-        Map<Long, Long> byCount = new HashMap<>();
-        long top = 0;
+        Map<Integer, Integer> count = new HashMap<>();
+        Map<Integer, Integer> byCount = new HashMap<>();
+        int top = 0;
         int best = 0;
         for (int i = 0; i < nums.length; i++) {
-            long c = count.getOrDefault(nums[i], 0L);
-            if (c > 0) byCount.merge(c, -1L, Long::sum);
+            int size = i + 1;
+            int c = count.getOrDefault(nums[i], 0);
+            if (c > 0) byCount.merge(c, -1, Integer::sum);
             count.put(nums[i], c + 1);
-            byCount.merge(c + 1, 1L, Long::sum);
+            byCount.merge(c + 1, 1, Integer::sum);
             top = Math.max(top, c + 1);
-            long n = i + 1;
-            boolean good = top == 1
-                || (byCount.getOrDefault(1L, 0L) == 1 && byCount.getOrDefault(top, 0L) * top == n - 1)
-                || (byCount.getOrDefault(top, 0L) == 1 && byCount.getOrDefault(top - 1, 0L) * (top - 1) + top == n);
-            if (good) best = (int) n;
+            int lone = byCount.getOrDefault(1, 0);
+            int atTop = byCount.getOrDefault(top, 0);
+            int under = top - 1;
+            int below = byCount.getOrDefault(under, 0);
+            long withLone = 1 + (long) atTop * top;      // one value once, the rest at the top count
+            long withTop = top + (long) below * under;   // one value at the top count, the rest one below
+            // drop: the count of the value that gives up a copy, 0 when none can
+            int drop = 0;
+            if (top == 1 || (lone == 1 && withLone == size)) drop = 1;
+            else if (atTop == 1 && withTop == size) drop = top;
+            if (drop > 0) best = size;
         }
         return best;
     }
