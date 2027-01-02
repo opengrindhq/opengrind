@@ -9,15 +9,18 @@ function minExpectedTime(probs) {
     for (let j = n - 1; j >= 0; j--) rest[j] = rest[j + 1] + p[j];
     const memo = new Map();
     const solve = (done, a, b) => {
-        if (done === n && a === 0 && b === 0) return 0;
-        if ((a === 0 && b === 0) || a + b > n - done) return Infinity;
+        if (a + b === 0) return done === n ? 0 : Infinity;
         const key = `${done},${a},${b}`;
         if (memo.has(key)) return memo.get(key);
         let best = Infinity;
-        for (let k = 0; k <= a; k++) {
-            const leaves = a - k;
-            if (done + leaves > n) continue;
-            best = Math.min(best, rest[done + leaves] + solve(done + leaves, b + k, k));
+        const room = n - done - a - b;  // each split adds one position, and n is enough
+        for (let k = 0; k <= Math.min(a, room); k++) {
+            // k positions split into an A child and a B child; the other a - k become symbols.
+            const finished = done + a - k;
+            const waiting = rest[finished]; // everyone unfinished pays for the next unit
+            const later = b + k;
+            const after = solve(finished, later, k);
+            best = Math.min(best, waiting + after);
         }
         memo.set(key, best);
         return best;
