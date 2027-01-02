@@ -9,19 +9,19 @@ class Solution {
         best[0] = 0;
         for (int i = 0; i < n; i++) {
             boolean isLast = i == n - 1;
-            long[] upcoming = new long[n + 1];
-            Arrays.fill(upcoming, unreachable);
+            long[] before = best;
+            best = new long[n + 1];
+            Arrays.fill(best, unreachable);
             for (int j = 0; j <= i; j++) {
-                if (best[j] == unreachable) continue;
-                long arrive = best[j] + dist[i];
+                if (before[j] == unreachable) continue;
+                long arrive = before[j] + dist[i];
                 long rested = isLast ? arrive : (arrive + speed - 1) / speed * speed;
-                upcoming[j] = Math.min(upcoming[j], rested);
-                upcoming[j + 1] = Math.min(upcoming[j + 1], arrive);
+                best[j] = Math.min(best[j], rested);
+                best[j + 1] = Math.min(best[j + 1], arrive);
             }
-            best = upcoming;
         }
-        for (int j = 0; j <= n; j++) {
-            if (best[j] <= limit) return j;
+        for (int skips = 0; skips <= n; skips++) {
+            if (best[skips] <= limit) return skips;
         }
         return -1;
     }

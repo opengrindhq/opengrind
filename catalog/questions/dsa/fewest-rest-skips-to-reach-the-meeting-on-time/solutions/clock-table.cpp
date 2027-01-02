@@ -14,18 +14,18 @@ public:
         best[0] = 0;
         for (int i = 0; i < n; i++) {
             bool isLast = (i == n - 1);
-            vector<long long> upcoming(n + 1, UNREACHABLE);
+            vector<long long> before = best;
+            best.assign(n + 1, UNREACHABLE);
             for (int j = 0; j <= i; j++) {
-                if (best[j] == UNREACHABLE) continue;
-                long long arrive = best[j] + dist[i];
+                if (before[j] == UNREACHABLE) continue;
+                long long arrive = before[j] + dist[i];
                 long long rested = isLast ? arrive : (arrive + speed - 1) / speed * speed;
-                upcoming[j] = min(upcoming[j], rested);
-                upcoming[j + 1] = min(upcoming[j + 1], arrive);
+                best[j] = min(best[j], rested);
+                best[j + 1] = min(best[j + 1], arrive);
             }
-            best = upcoming;
         }
-        for (int j = 0; j <= n; j++) {
-            if (best[j] <= limit) return j;
+        for (int skips = 0; skips <= n; skips++) {
+            if (best[skips] <= limit) return skips;
         }
         return -1;
     }
