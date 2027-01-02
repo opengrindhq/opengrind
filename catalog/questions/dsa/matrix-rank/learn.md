@@ -15,7 +15,7 @@ Taking a multiple of one row off another never changes the rank. So clear the ma
 5. In column 1, the next unused row has a zero. What now? Step to the swap.
 6. A row has just become all zeros. What does that say about the row it came from?
 7. Column 2 has nothing to use. Does the count change? Which row does column 3 start from?
-8. Multiplying rows together doubles the length of the numbers for each pivot. What happens with 40 pivots?
+8. Multiplying rows by the pivot can double the length of the numbers at each pivot. What happens with 40 pivots?
 9. We only ask whether an entry is zero. What smaller number could stand in for it? Show `remainders`, then step through it.
 10. Could a remainder be zero when the entry isn't? Which way would the count be wrong?
 
