@@ -1,8 +1,12 @@
-Several magnets are placed in a straight line at distinct positions, given in increasing order. Magnet `i` sits at `positions[i]` on the x-axis.
+Magnets stand on a straight line. Magnet `i` is at `positions[i]`, and the positions are given in increasing order, with no two the same.
 
-Every magnet pushes every other magnet away with a force equal to 1 divided by the distance between them. So a point between two magnets feels a push to the right from the magnets on its left, and a push to the left from the magnets on its right.
+Every magnet pushes away from itself. At a point `d` away from a magnet, its push is `1 / d`. So at a point between two magnets, every magnet on the left pushes right, and every magnet on the right pushes left.
 
-An equilibrium point is a point on the x-axis where those two pushes are equal, so the net force is zero. Return the x-coordinates of all equilibrium points in increasing order. There is one between each pair of neighbouring magnets, so the answer has `positions.length - 1` values. Each value is accepted if it is within 0.001 of the true point.
+An equilibrium point is a point where the pushes from the left add up to the same amount as the pushes from the right. There is exactly one between each pair of neighbouring magnets, and none outside them.
+
+<figure data-figure="question"></figure>
+
+Return the positions of all the equilibrium points in increasing order, `positions.length - 1` values in all. Each value is accepted if it is within 0.001 of the true point.
 
 ## Constraints
 
