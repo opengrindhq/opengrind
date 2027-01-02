@@ -23,8 +23,8 @@ Point `k` cuts the path in two. Everything before it is lower left, and everythi
 
 ## Traps
 
-- **Returning the longest path anywhere.** Ask whether that path visits point `k`. Let them run `chain-avoids-point`.
-- **Counting point `k` twice.** Ask what a single point should give. Let them run `one-point`.
+- **Returning the longest path anywhere.** Ask whether that path visits point k. Let them run `chain-avoids-point`.
+- **Counting point k twice.** Ask what a single point should give. Let them run `one-point`.
 - **Letting points with the same x follow each other,** often by storing one count before the other point has read. Let them run `two-share-an-x`.
 - **Letting points with the same y follow each other.** Ask whether the path still rises. Let them run `isolated-point`.
 
