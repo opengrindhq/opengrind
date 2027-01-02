@@ -6,7 +6,8 @@ public:
     int sumIndicesWithKSetBits(vector<int>& nums, int k) {
         int total = 0;
         for (int i = 0; i < (int)nums.size(); i++) {
-            if (__builtin_popcount(i) == k) {
+            int ones = __builtin_popcount(i);
+            if (ones == k) {
                 total += nums[i];
             }
         }

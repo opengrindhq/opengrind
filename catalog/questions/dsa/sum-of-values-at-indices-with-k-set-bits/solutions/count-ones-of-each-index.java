@@ -2,7 +2,8 @@ class Solution {
     public int sumIndicesWithKSetBits(int[] nums, int k) {
         int total = 0;
         for (int i = 0; i < nums.length; i++) {
-            if (Integer.bitCount(i) == k) {
+            int ones = Integer.bitCount(i);
+            if (ones == k) {
                 total += nums[i];
             }
         }
