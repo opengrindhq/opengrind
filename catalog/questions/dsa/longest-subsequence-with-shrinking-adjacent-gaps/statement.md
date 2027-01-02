@@ -1,8 +1,10 @@
-You are given a list of integers `nums`. Pick some of its elements, keeping their original order, to form a subsequence. The gap between two neighbours in the subsequence is the absolute difference of their values.
+You are given a list of integers `nums`. Keep some of them, in their original order. The gap between two neighbours among the kept numbers is the absolute difference of their values.
 
-A subsequence is valid when its gaps never grow: each gap is at most the gap before it. Equal gaps are allowed. A subsequence with one or two elements is always valid.
+The kept numbers are valid when the gaps never grow: each gap is at most the gap before it. Equal gaps are allowed. One or two numbers are always valid.
 
-Return the largest length of a valid subsequence.
+<figure data-figure="question"></figure>
+
+Return the largest count of numbers you can keep.
 
 ## Constraints
 
