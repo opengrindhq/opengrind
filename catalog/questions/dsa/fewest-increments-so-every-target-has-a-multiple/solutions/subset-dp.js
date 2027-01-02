@@ -25,8 +25,10 @@ function minimumIncrements(nums, target) {
       if (best[served] === INF) continue;
       const freeBits = full ^ served;
       for (let group = freeBits; group > 0; group = (group - 1) & freeBits) {
+        const covered = served | group;
         const total = best[served] + cost[group];
-        if (total < upcoming[served | group]) upcoming[served | group] = total;
+        const kept = Math.min(upcoming[covered], total);
+        upcoming[covered] = kept;
       }
     }
     best = upcoming;

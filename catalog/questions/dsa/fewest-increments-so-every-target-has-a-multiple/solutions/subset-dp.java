@@ -24,8 +24,10 @@ class Solution {
                 if (best[served] == INF) continue;
                 int freeBits = full ^ served;
                 for (int group = freeBits; group > 0; group = (group - 1) & freeBits) {
+                    int covered = served | group;
                     long total = best[served] + cost[group];
-                    if (total < upcoming[served | group]) upcoming[served | group] = total;
+                    long kept = Math.min(upcoming[covered], total);
+                    upcoming[covered] = kept;
                 }
             }
             best = upcoming;
