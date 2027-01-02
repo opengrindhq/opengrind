@@ -23,7 +23,7 @@ Every loaded route from P to D has the same length, the row gap plus the column 
 
 - **Using all four moves for both legs.** Ask which moves are left once the package is on board. Let them run `detour-trap`.
 - **Adding the gaps without checking for a route.** Ask what happens if a wall runs between P and D. Let them run `blocked-second-leg`.
-- **Dropping the sign of the gaps.** D above or left of P can't be reached. Let them run `example-2`.
+- **Skipping the sweep and taking the gaps without their sign.** A D above or left of P then looks reachable. Let them run `example-2`.
 - **Taking the newest waiting cell, not the oldest.** The first number a cell gets is then not always its smallest. Let them run `open-field`.
 
 ## Prerequisites
