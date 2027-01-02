@@ -15,9 +15,10 @@ public:
         }
         int maxValue = *max_element(nums.begin(), nums.end());
         vector<vector<int>> copies(maxValue + 1);  // value -> depths of its copies on the current path, in order
-        vector<int> parent(n, -1), depth(n, 0), savedTriple(n, -1);
-        vector<long long> dist(n, 0), pathDist(n, 0);
-        set<int> pairLimits;  // for each value seen twice, the depth of its second-latest copy
+        vector<int> parent(n, -1), savedTriple(n, -1);
+        vector<long long> dist(n, 0);
+        vector<int> path;  // the nodes from the root down to the current node, one at each depth
+        set<int> pairLimits;  // for each value on the path at least twice, the depth of its second-latest copy
         int tripleLimit = -1;
         long long bestLen = -1;
         int bestNodes = 0;
@@ -27,6 +28,7 @@ public:
             stack.pop_back();
             if (item >= n) {
                 int v = item - n;
+                path.pop_back();
                 vector<int>& lst = copies[nums[v]];
                 lst.pop_back();
                 int k = lst.size();
@@ -36,8 +38,8 @@ public:
                 continue;
             }
             int v = item;
-            int d = depth[v];
-            pathDist[d] = dist[v];
+            int d = path.size();  // v's depth
+            path.push_back(v);
             vector<int>& lst = copies[nums[v]];
             int k = lst.size();
             savedTriple[v] = tripleLimit;
@@ -50,7 +52,8 @@ public:
             int secondPair = -1;
             if (pairLimits.size() >= 2) secondPair = *next(pairLimits.rbegin());
             int low = max(tripleLimit, secondPair) + 1;
-            long long length = dist[v] - pathDist[low];
+            int top = path[low];  // the highest node a special path down to v can start from
+            long long length = dist[v] - dist[top];
             int nodes = d - low + 1;
             if (length > bestLen || (length == bestLen && nodes < bestNodes)) {
                 bestLen = length;
@@ -61,7 +64,6 @@ public:
                 int u = edge.first;
                 if (u != parent[v]) {
                     parent[u] = v;
-                    depth[u] = d + 1;
                     dist[u] = dist[v] + edge.second;
                     stack.push_back(u);
                 }
