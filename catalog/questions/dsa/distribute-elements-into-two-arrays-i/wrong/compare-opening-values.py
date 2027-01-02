@@ -1,9 +1,10 @@
 def result_array(nums: list[int]) -> list[int]:
     # Wrong on purpose: compares the first two numbers once and never updates the last elements.
     first, second = [nums[0]], [nums[1]]
-    for x in nums[2:]:
+    for i in range(2, len(nums)):
         if nums[0] > nums[1]:
-            first.append(x)
+            first.append(nums[i])
         else:
-            second.append(x)
-    return first + second
+            second.append(nums[i])
+    result = first + second
+    return result
