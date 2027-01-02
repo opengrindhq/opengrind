@@ -6,14 +6,16 @@ class Solution {
 public:
     int countWays(vector<vector<int>>& ranges) {
         const long long MOD = 1000000007LL;
-        vector<vector<int>> sorted = ranges;
-        sort(sorted.begin(), sorted.end());
-        long long ways = 1, reach = -1;
-        for (const auto& range : sorted) {
-            if (range[0] > reach) {
+        vector<vector<int>> ordered = ranges;
+        sort(ordered.begin(), ordered.end());
+        long long ways = 1;
+        int reach = -1;  // the largest end seen in the current cluster
+        for (const auto& range : ordered) {
+            int start = range[0], end = range[1];
+            if (start > reach) {
                 ways = ways * 2 % MOD;
             }
-            reach = max(reach, (long long)range[1]);
+            reach = max(reach, end);
         }
         return (int)ways;
     }
