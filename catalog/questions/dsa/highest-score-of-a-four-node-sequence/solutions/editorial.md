@@ -38,7 +38,7 @@ Take any valid sequence `x, u, v, y`, and say `x` is not in the top three of `u`
 
 The same swap works for `y`. So some best sequence uses only kept neighbours, and the loop finds it.
 
-Keeping two is not enough. In the fourth example, the two best neighbours of node 0 are 1 and 2. With 0 and 1 in the middle, node 1 is used. Node 2 is also the best end for node 1. Every middle edge gets stuck like this, so keeping two returns -1 instead of 28.
+Keeping two is not enough. In the fourth example, the two best neighbours of node 0 are 1 and 2. With 0 and 1 in the middle, node 1 is used. Node 2 is also the best end for node 1. No other middle edge finds two free ends either, so keeping two returns -1 instead of 28.
 
 If fewer than three neighbours exist, we keep them all, and nothing is lost there either.
 
