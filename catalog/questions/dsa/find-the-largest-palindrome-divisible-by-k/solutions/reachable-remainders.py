@@ -9,19 +9,25 @@ def largest_palindrome(n: int, k: int) -> str:
     for p in range(1, n):
         power[p] = power[p - 1] * 10 % k
     # Slot i is the pair of mirrored positions i and n - 1 - i; a digit there adds weight * digit.
-    weights = [(power[n - 1 - i] + power[i]) % k for i in range(n // 2)]
+    half = n // 2
+    weights = []
+    for i in range(half):
+        mirror = n - 1 - i
+        weight = (power[mirror] + power[i]) % k
+        weights.append(weight)
     if n % 2:
-        weights.append(power[n // 2])  # the middle digit
+        weight = power[half]  # the middle digit stands alone, so it counts once
+        weights.append(weight)
     slots = len(weights)
 
     # reach[j] has bit r set when the slots from j onward can add up to remainder r (mod k).
-    reach = [0] * (slots + 1)
-    reach[slots] = 1
-    for j in range(slots - 1, -1, -1):
+    reach = [0] * slots + [1]
+    for row in range(slots - 1, -1, -1):
+        adds = [d * weights[row] % k for d in range(10)]
         mask = 0
-        for d in range(10):
-            mask |= shift(reach[j + 1], d * weights[j] % k)
-        reach[j] = mask
+        for add in adds:
+            mask |= shift(reach[row + 1], add)
+        reach[row] = mask
 
     # Fill the slots from the outside in, largest digit first, keeping the rest reachable.
     digits = []
@@ -30,11 +36,11 @@ def largest_palindrome(n: int, k: int) -> str:
         low = 1 if j == 0 else 0  # no leading zero
         for d in range(9, low - 1, -1):
             rest = (total + d * weights[j]) % k
-            if (reach[j + 1] >> ((-rest) % k)) & 1:
+            need = (-rest) % k  # what the later slots must add
+            if (reach[j + 1] >> need) & 1:
                 digits.append(d)
                 total = rest
                 break
-    half = n // 2
     head = "".join(str(d) for d in digits[:half])
     middle = str(digits[half]) if n % 2 else ""
     return head + middle + head[::-1]

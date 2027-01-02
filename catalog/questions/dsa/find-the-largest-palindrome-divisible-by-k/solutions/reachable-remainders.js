@@ -12,16 +12,24 @@ function largestPalindrome(n, k) {
     for (let p = 1; p < n; p++) power[p] = (power[p - 1] * 10) % k;
     const half = Math.floor(n / 2);
     const weights = [];
-    for (let i = 0; i < half; i++) weights.push((power[n - 1 - i] + power[i]) % k);
-    if (n % 2) weights.push(power[half]);
+    for (let i = 0; i < half; i++) {
+        const mirror = n - 1 - i;
+        const weight = (power[mirror] + power[i]) % k;
+        weights.push(weight);
+    }
+    if (n % 2) weights.push(power[half]); // the middle digit stands alone, so it counts once
     const slots = weights.length;
 
+    // reach[j] has bit r set when the slots from j onward can add up to remainder r (mod k).
     const reach = new Array(slots + 1).fill(0);
     reach[slots] = 1;
-    for (let j = slots - 1; j >= 0; j--) {
+    for (let row = slots - 1; row >= 0; row--) {
         let mask = 0;
-        for (let d = 0; d < 10; d++) mask |= shift(reach[j + 1], (d * weights[j]) % k);
-        reach[j] = mask;
+        for (let d = 0; d < 10; d++) {
+            const add = (d * weights[row]) % k;
+            mask |= shift(reach[row + 1], add);
+        }
+        reach[row] = mask;
     }
 
     const digits = [];
@@ -30,7 +38,8 @@ function largestPalindrome(n, k) {
         const low = j === 0 ? 1 : 0;
         for (let d = 9; d >= low; d--) {
             const rest = (total + d * weights[j]) % k;
-            if ((reach[j + 1] >> ((k - rest) % k)) & 1) {
+            const need = (k - rest) % k; // what the later slots must add
+            if ((reach[j + 1] >> need) & 1) {
                 digits.push(d);
                 total = rest;
                 break;
