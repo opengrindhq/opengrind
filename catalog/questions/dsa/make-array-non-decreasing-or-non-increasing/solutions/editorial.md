@@ -43,7 +43,7 @@ The first pass costs 7 and the second costs 6, so the answer is 6.
 
 We never pay too much, because the pair can always meet without moving the others. We never pay too little either. The pair costs at least its gap, and the two copies charge both numbers again if a later one pulls them further.
 
-Keeping `x` only once breaks this. On `[6, 1, 3, 6, 4]` that mistake returns 5. In the second pass, 6 and 3 meet at 3. Then the next 6 pulls up one of them, and the 4 pulls up the other. With one copy, that last move is never paid.
+Keeping `x` only once breaks this. On `[6, 1, 3, 6, 4]` that mistake returns 5. In the second pass, 1 and 3 meet at 3. Then the next 6 pulls up one of them, and the 4 pulls up the other. With one copy, that last move is never paid.
 
 Running one pass only is the other trap. On `[8, 6, 6, 3, 1]` it returns 10, but the array already never goes up, so the answer is 0.
 
