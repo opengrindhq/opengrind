@@ -1,8 +1,10 @@
-A workshop makes alloys on machines. It works with `n` metal types, numbered from 0, and has `k` machines, numbered from 0. Making one alloy on machine `i` uses `composition[i][j]` units of metal type `j`, for every metal type `j`.
+A workshop has `k` machines that make the same alloy from `n` metals. Machines and metals are numbered from 0. Making one alloy on machine `i` uses `composition[i][j]` units of every metal `j`.
 
-The workshop starts with `stock[j]` units of metal type `j`. Any units it still needs must be bought, and one unit of metal type `j` costs `cost[j]` coins. The coins spent in total may not go over `budget`.
+The workshop already has `stock[j]` units of metal `j`, which are free to use. It can buy more: one unit of metal `j` costs `cost[j]` coins. It may spend at most `budget` coins in total.
 
-Choose one machine and use only that machine. Return the most alloys the workshop can make without spending more than `budget` coins. Units already in stock cost nothing.
+Choose one machine and make every alloy on it. Return the largest number of alloys the workshop can make. If no machine can make even one, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
