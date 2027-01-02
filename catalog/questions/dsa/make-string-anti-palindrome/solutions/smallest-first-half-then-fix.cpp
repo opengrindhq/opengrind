@@ -7,27 +7,33 @@ class Solution {
 public:
     string makeAntiPalindrome(string s) {
         int n = s.size(), m = n / 2;
-        vector<int> cnt(26, 0);
-        for (char ch : s) cnt[ch - 'a']++;
-        for (int c : cnt) if (c > m) return "-1";
+        vector<int> count(26, 0);
+        for (char ch : s) count[ch - 'a']++;
+        for (int c : count) if (c > m) return "-1";
         sort(s.begin(), s.end());
-        string left = s.substr(0, m);
-        vector<int> rem = cnt, half(26, 0);
-        for (char ch : left) { rem[ch - 'a']--; half[ch - 'a']++; }
-        vector<int> right(m, 0);
+        string front = s.substr(0, m);
+        vector<int> leftOver = count;  // letters still to place in the back
+        vector<int> facing(26, 0);     // open pairs with this letter in front
+        for (char ch : front) { leftOver[ch - 'a']--; facing[ch - 'a']++; }
+        string back(m, 'a');           // back[p] faces front[p], so the back reads from p = m - 1 down
         for (int p = m - 1; p >= 0; p--) {
-            int forbid = left[p] - 'a';
-            vector<int> viol;
-            for (int d = 0; d < 26; d++) if (rem[d] + half[d] > p) viol.push_back(d);
-            for (int c = 0; c < 26; c++) {
-                if (rem[c] == 0 || c == forbid) continue;
+            int mirror = front[p] - 'a';
+            // After this pair, p pairs are open. A letter that needs more than p of them has to go here.
+            vector<int> mustGo;
+            for (int c = 0; c < 26; c++) if (leftOver[c] + facing[c] > p) mustGo.push_back(c);
+            for (int letter = 0; letter < 26; letter++) {
+                if (leftOver[letter] == 0 || letter == mirror) continue;
                 bool ok = true;
-                for (int d : viol) if (d != c && d != forbid) ok = false;
-                if (ok) { rem[c]--; half[forbid]--; right[p] = c; break; }
+                for (int c : mustGo) if (c != letter && c != mirror) ok = false;
+                if (ok) {
+                    back[p] = char('a' + letter);
+                    leftOver[letter]--;
+                    facing[mirror]--;
+                    break;
+                }
             }
         }
-        string t = left;
-        for (int p = m - 1; p >= 0; p--) t += char('a' + right[p]);
-        return t;
+        reverse(back.begin(), back.end());
+        return front + back;
     }
 };

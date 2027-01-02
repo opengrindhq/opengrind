@@ -1,6 +1,10 @@
-Rearrange the letters of `s` into a new string of the same length. The new string is an anti-palindrome when no mirrored pair of positions holds the same letter: for every index `i`, the letter at `i` differs from the letter at `n - 1 - i`, where `n` is the length.
+You are given a string `s` of even length `n`. Rearrange all its letters into a new string of the same length.
 
-Return the lexicographically smallest anti-palindrome that is a rearrangement of the letters of `s`. If no rearrangement works, return the string "-1".
+Position `i` and position `n - 1 - i` are a mirrored pair: the first with the last, the second with the second to last, and so on. The new string is an **anti-palindrome** when every mirrored pair holds two different letters.
+
+<figure data-figure="question"></figure>
+
+Return the anti-palindrome that comes first in alphabetical order (the lexicographically smallest one). If `s` already is that string, return it unchanged. If no rearrangement works, return the string `"-1"`.
 
 ## Constraints
 
