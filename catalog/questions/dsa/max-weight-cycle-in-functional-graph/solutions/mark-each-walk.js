@@ -15,8 +15,9 @@ function maxCycleWeight(target, weight) {
             node = target[node];
         }
         if (owner[node] === start) {
+            const first = position[node];
             let total = 0;
-            for (let i = position[node]; i < path.length; i++) total += weight[path[i]];
+            for (let i = first; i < path.length; i++) total += weight[path[i]];
             best = Math.max(best, total);
         }
     }

@@ -17,8 +17,9 @@ class Solution {
                 node = target[node];
             }
             if (owner[node] == start) {
+                int first = position[node];
                 long total = 0;
-                for (int i = position[node]; i < len; i++) total += weight[path[i]];
+                for (int i = first; i < len; i++) total += weight[path[i]];
                 best = Math.max(best, total);
             }
         }

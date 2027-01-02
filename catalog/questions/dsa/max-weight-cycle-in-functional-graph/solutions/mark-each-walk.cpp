@@ -20,8 +20,9 @@ public:
                 node = target[node];
             }
             if (owner[node] == start) {
+                size_t first = position[node];
                 long long total = 0;
-                for (size_t i = position[node]; i < path.size(); i++) total += weight[path[i]];
+                for (size_t i = first; i < path.size(); i++) total += weight[path[i]];
                 best = max(best, total);
             }
         }
