@@ -1,10 +1,14 @@
-You are given a list of integers `nums`, and two integers `k` and `limit`. Find a non-empty subsequence of `nums` whose alternating sum is exactly `k`, and whose product is as large as possible without going over `limit`. Return that product. If no subsequence has alternating sum `k` and a product of at most `limit`, return `-1`.
+You are given a list of integers `nums` and two integers, `k` and `limit`.
 
-A subsequence keeps the order of `nums` and may skip any numbers. The alternating sum of a subsequence is taken from left to right: its 1st, 3rd, 5th and so on numbers are added, and its 2nd, 4th, 6th and so on numbers are subtracted. The product of a subsequence containing a 0 is 0.
+A subsequence is any of the numbers, at least one, in the order they stand in `nums`. Its alternating sum adds its 1st number, subtracts its 2nd, adds its 3rd, and so on. Its product is all its numbers multiplied together, so a subsequence that holds a 0 has product 0.
+
+Look at every subsequence whose alternating sum is exactly `k` and whose product is at most `limit`. Return the largest product among them, or `-1` if there are none.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 150`
-- `0 <= nums[i] <= 12`
+- `0 <= nums[i] <= 12`, and numbers may repeat
 - `-10^5 <= k <= 10^5`
 - `1 <= limit <= 5000`
