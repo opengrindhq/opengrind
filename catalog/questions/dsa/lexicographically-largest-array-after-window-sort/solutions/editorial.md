@@ -40,4 +40,4 @@ Taking the later block instead breaks on the fourth example. It returns `[3, 7, 
 
 ### Cost
 
-Each of the `n - window + 1` blocks is scanned once, `window` numbers at a time. That is O(n × window) time, at most about a million steps here. The one sort at the end costs no more than that. The result takes O(n) space, and the scan itself keeps only a few numbers.
+Each of the `n - window + 1` blocks is scanned once, `window` numbers at a time. That is O(n × window) time, and at most about a million steps here. The one sort at the end fits within that bound. The result takes O(n) space, and the scan itself keeps only a few numbers.
