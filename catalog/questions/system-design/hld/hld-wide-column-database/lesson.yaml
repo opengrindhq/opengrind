@@ -1,0 +1,445 @@
+# Sam's lesson for the wide-column database: one entry per outline step, in its order, written ahead
+# for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: sorted-rows
+  frame: A messaging company keeps every message ever sent in one huge table, and each message is a row.
+    We're building the database that holds it. Maya and Leo are two people chatting, and Leo opens their
+    conversation.
+  ask: Leo opens one conversation among millions. How should the rows be laid out so that's one short read?
+  answers:
+    right:
+    - Keep the rows sorted by key, with the conversation first and the message number second.
+    - Put one conversation's messages next to each other, in order, so a read walks along them.
+    wrong:
+    - says: Keep rows in the order they arrive
+      breaks: The messages of one conversation lie scattered among everyone else's, so opening it reads
+        the whole table.
+      shows: sorted-list@arrived
+    - says: Hash the key to find the row
+      breaks: A hash finds one message quickly, but the next message in the conversation could be anywhere.
+    - says: Add an index on the conversation
+      breaks: The index finds the messages, but they still lie all over the disk, so each one is its own
+        read. Sort the rows themselves and it's one.
+    - says: Split it over many servers
+      breaks: We'll need that, but not yet. First we have to know what should lie next to what, or we
+        won't know where to cut.
+  hint: Leo wants the newest messages of one conversation, in order. What should lie next to what?
+  beats:
+  - say: Start with one server and one file. Here are fifteen messages in the order they arrived. Maya
+      and Leo's are tinted, and they're scattered.
+    board: sorted-list@arrived
+  - say: 'Now sort the rows by key. A row key is the name of a row. Ours is the conversation, then the message
+      number: maya-leo, slash, 6.'
+    board: sorted-list@sorted
+    note: 'row key: conversation, then number'
+  - say: Their messages lie side by side. For the newest, start at the end of maya-leo and walk back. That's
+      one short read.
+  - say: The database knows nothing about conversations. Whoever chooses the key chooses what lies together.
+      Here that's the chat service, the company's servers that phones talk to.
+    board: map@sorted-rows
+  - say: The cost is that only reads in the key's order are quick. "Everything Maya ever sent" would read
+      the whole table.
+  term: row-key
+- step: cells
+  frame: The rows aren't alike. One message is a text. The next is a photo with a caption, and another
+    has forty reactions.
+  ask: One message has a text, another a photo and forty reactions. How do we store both without thousands
+    of empty columns?
+  answers:
+    right:
+    - Store one line for each value, with the row key, the column name and the value.
+    - Keep only the columns a row has, sorted by row and then by column.
+    wrong:
+    - says: Add a column to the table whenever a feature needs one
+      breaks: Each person's reaction would need its own column, for every person there is.
+      shows: row-cells@wide
+    - says: Put everything in one document for each message
+      breaks: Two people who react at once both rewrite the same document, and one reaction can be lost.
+    - says: Keep reactions in a second table
+      breaks: That works for reactions, but then opening a chat reads two tables, and the next feature
+        needs a third.
+  hint: What if the table didn't store rows at all, but single values?
+  beats:
+  - say: Here's the table with a column for everything. Most of it is empty.
+    board: row-cells@wide
+  - say: 'So store cells, not rows. A cell is a row key, a column name and a value. Cells are sorted by row
+      key, then by column name.'
+    board: row-cells@listed
+    note: 'cell: row key, column, value'
+  - say: A column name can carry data. Leo's heart goes in a column called reaction, slash, leo. If Maya reacts
+      at the same moment, hers is another cell. Neither overwrites the other.
+  - say: That's what wide-column means. A row can have two columns or two thousand, and nobody declares
+      them first.
+    board: map@cells
+  - say: The cost is that the database can't check that a message has a text. That's the chat service's
+      job now.
+  term: cell
+- step: sort-in-memory
+  frame: We can read the list. Now Maya sends "See you at six". It's message 6, so its place is between
+    maya-leo 5 and zoe-kim 1, in the middle of a sorted file.
+  ask: A new message belongs in the middle of a huge sorted file. How do we save it without rewriting the
+    file?
+  answers:
+    right:
+    - Leave the file alone. Keep new writes sorted in memory, and write them out later as a new sorted
+      file.
+    - Collect new writes in a small sorted table, and let a read walk all the pieces together.
+    wrong:
+    - says: Add it at the end of the file
+      breaks: The file is no longer sorted, so a range read can't just walk along it.
+    - says: Use a B-tree
+      breaks: It costs more here. A B-tree changes small pages in place, so each short text rewrites a whole
+        page somewhere on disk. Many databases accept that, and their reads are simpler.
+    - says: Write it to a log first
+      breaks: You'll need that, and it's the very next problem. But a log is in the order things arrived,
+        so it doesn't put the message in the middle.
+  hint: The file is huge and the message is tiny. Does the message have to go into that file at all?
+  beats:
+  - say: Here's the sorted file, and the row that belongs in the middle of it.
+    board: middle-row@arrive
+  - say: Don't touch the file. Keep new cells in memory, in a small sorted table called a memtable.
+    board: middle-row@memory
+    note: 'memtable: new writes, sorted, in memory'
+  - say: When it's full, write it out in order as a new sorted file, and start an empty one. A file never
+      changes once it's written.
+    board: middle-row@written
+  - say: A read walks all the pieces together, and always takes the smallest next key. So message 6 comes
+      out in its place.
+    board: middle-row@read
+  - say: 'Two pieces may hold the same cell, for example after an edit. Every write gets a number, one higher
+      than the last, and the higher number wins.'
+    note: higher number wins
+  - say: The cost falls on reads, which may look in several files. So the server merges files in the background
+      and drops values that newer ones replaced.
+    board: map@sort-in-memory
+  term: memtable
+- step: log-first
+  frame: The newest messages are only in memory. Maya's phone shows "sent". A second later, the power
+    goes, and her message was in no file. It's gone.
+  ask: Maya sees "sent", and the power goes before the memtable is written to a file. What should have
+    happened before "sent"?
+  answers:
+    right:
+    - The write should have been added to a log on disk first, and the disk should have really stored it.
+    - Write it to the end of a file on disk, then put it in memory, then say "sent".
+    wrong:
+    - says: Write the memtable to a file every second
+      breaks: The last second of confirmed messages is still lost.
+    - says: Write to the log just after saying "sent"
+      breaks: The power can go between the two, and Maya has already been told it's safe.
+    - says: Keep a second copy on another server
+      breaks: We'll do that soon. But if both only hold it in memory and the building loses power, it's
+        gone from both. Each copy still needs it on disk.
+  hint: What could you do on disk that's quick, because nothing has to move?
+  beats:
+  - say: 'Three steps, in this order. Add the write to the end of a file on disk, and wait until the disk
+      has it. Put its cells in the memtable. Then say "sent".'
+    board: power-cut@before
+    note: log, memory, then "sent"
+  - say: That file is a write-ahead log. Every write is added to it before it's confirmed. Adding to the
+      end is quick, because nothing moves.
+    board: map@log-first
+    note: 'write-ahead log: on disk before "sent"'
+  - say: The power goes, and memory is empty. The log isn't.
+    board: power-cut@cut
+  - say: Back again, the server reads the log and fills the memtable. It starts from the last write that
+      reached a finished file, so it only reads the tail.
+    board: power-cut@back
+  - say: One change to one row is one log entry. So after a crash, all of the change is there or none of
+      it.
+  - say: The cost is that each confirmed write waits for the disk. Writes that arrive together share one
+      wait, so a busy server keeps up.
+  term: write-ahead-log
+- step: tablets
+  frame: It all rests on one server. And one copy of the table is {{table_bytes}}, while we put {{server_room}}
+    on a server. The rest of its disk stays free for merging files and for taking over from a dead server.
+  ask: The list no longer fits on one server. How do we share it out and still read a range in order?
+  answers:
+    right:
+    - Cut the sorted list into runs of neighbouring keys, and give each run to a server.
+    - Split it by key range, so one conversation stays together.
+    wrong:
+    - says: Hash each row's key to pick a server
+      breaks: The messages of one conversation land on every server, and a short range asks them all.
+    - says: Hash only the conversation
+      breaks: It's close. One conversation stays together, but a run of many conversations is on every
+        server, and one huge conversation can't be cut.
+    - says: Buy a bigger server
+      breaks: The table grows every day, so a bigger one fills too. And it's still one server that can
+        die.
+      shows: table-size
+  hint: The list is sorted. What's the simplest way to cut it that keeps neighbours together?
+  beats:
+  - say: Here's one copy of the table against what one server holds, to scale.
+    board: table-size
+  - say: 'Cut the sorted list into runs of neighbouring keys. A run is a tablet: every key from its start
+      up to, but not including, its end.'
+    board: cut-list@whole
+    note: 'tablet: a run of neighbouring keys'
+  - say: Here the cuts are at c and at p. So all of maya-leo is in the tablet from c up to p, on Server
+      1. We draw six rows, and a real tablet holds millions.
+    board: cut-list@cut
+  - say: Each tablet has its own memtable, log and files. It starts at about {{tablet_bytes}}, so there
+      are at most {{tablet_count}}, and each server holds many.
+    board: map@tablets
+  - say: A server writes the logs of all its tablets into one shared file, so they share one wait for the
+      disk.
+  - say: The load is only as even as the keys. If keys started with the time, every new message would go
+      to the last tablet. Ours start with the conversation, which spreads them, as long as conversation
+      ids don't count upwards.
+  term: tablet
+- step: find-tablet
+  frame: Leo's app wants maya-leo. Up to {{tablet_count}} are spread over the servers, and the chat service
+    can't ask all of them each time. So it looks the place up once, and remembers it.
+  ask: The chat service remembers which server has maya-leo. What happens on the day that's no longer true?
+  answers:
+    right:
+    - The server checks that the key is in a tablet it holds, and refuses if it isn't. Then the caller looks
+      it up again.
+    - It asks the old server, gets a "not mine", and looks it up again.
+    wrong:
+    - says: Look it up before every read
+      breaks: That's one more trip on every read, for an answer that rarely changes. And it can still change
+        just after you look.
+    - says: Tell every caller whenever a tablet moves
+      breaks: A caller that misses the news reads from the wrong server, and nothing stops it.
+    - says: Send every request through a router
+      breaks: The router has the same problem, because its list can be out of date too. It also adds a hop
+        to every request.
+  hint: The caller's list can be wrong. Who knows for certain what a server holds?
+  beats:
+  - say: 'Keep a list of the tablets: where each starts, where it ends, and which server has it. That''s
+      a sorted list too, so it lives in a tablet of its own, the metadata table.'
+    board: map@find-tablet
+    note: 'metadata table: who has which keys'
+  - say: It's only about {{metadata_bytes}}. So each caller keeps what it has looked up in its own memory.
+      The second read goes straight to the server.
+    board: ask-once@again
+  - say: Now the tablet moves. The caller asks the old server, which checks its range and says "not mine".
+      So the caller looks it up again.
+    board: ask-once@moved
+  - say: 'The list is a hint, and the server decides. That''s why an old list is safe: it costs one wasted
+      trip, never a wrong answer.'
+    note: a hint; the server decides
+  - say: And where's the list of the list? Every caller is set up with the addresses of the servers that
+      hold it. Whoever takes over a tablet writes its new place there.
+  term: metadata-table
+- step: three-copies
+  frame: Each tablet is on a single server. Now Server 1 burns out. Its log was on its own disk, so "See
+    you at six" is gone, though Maya saw "sent". So we'll keep three copies, in three buildings.
+  ask: We keep three copies. How many must have Maya's message before she sees "sent"?
+  answers:
+    right:
+    - Two of the three. Then any one server can die and the message is still on another.
+    - A majority, so that any later majority includes at least one copy that has it.
+    wrong:
+    - says: One. The others can catch up
+      breaks: That one can die before it has sent the message on, and a confirmed message is gone.
+    - says: All three
+      breaks: Nothing is lost, but one dead server then stops every write to the tablet.
+    - says: Two, and then any copy can take over
+      breaks: Not any copy. The one that never got the message could take over, and the message is gone.
+        Two is right, but the vote needs a rule.
+      shows: three-logs@confirmed
+  hint: One server may die at any moment. What's the smallest number that survives that, without waiting for
+    a slow one?
+  beats:
+  - say: One of the three is the leader. It numbers each write and sends it to the other two. When two of
+      three have it on disk, it's confirmed.
+    board: three-logs@confirmed
+    note: two of three, then "sent"
+  - say: '"See you at six" is entry 57. Server 1 and Server 2 have it. Server 3 is slow. Maya sees "sent".'
+  - say: Now Server 1 dies, and the others hold an election. Each election has a number, one higher than the
+      last, and every entry carries the number of the election its leader won.
+  - say: A server gives one vote in each election, and writes it down first. And it never votes for a copy whose
+      log is behind its own.
+    note: never vote for a log that's behind
+  - say: So what does behind mean? Compare the last entries. The higher election number is ahead. If those
+      are equal, the longer log is.
+  - say: Server 3 stands first, in election 4. It votes for itself and asks Server 2, which refuses, because
+      Server 3 lacks entry 57. So Server 2 starts election 5, asks Server 3, and wins.
+    board: three-logs@vote
+  - say: Two votes of three always include someone who has the confirmed write. So a copy that lacks it can't
+      win.
+  - say: The new leader first gets one entry of its own onto two copies. Only then does it know that everything
+      before it is confirmed, and only then does it answer reads.
+    board: three-logs@caught-up
+  - say: Agreeing on one log this way is called consensus. Raft is a well-known way to do it.
+    board: map@three-copies
+    note: 'consensus: copies agree on one log'
+  - say: The cost is three times the disk, and a trip to another building for each write. With two of three
+      gone, the tablet stops taking writes, on purpose.
+  term: consensus
+- step: one-leader
+  frame: Server 1 was dead there. Suppose instead it's still running, and only the network between the buildings
+    broke. Server 2 now leads, and Maya changes her text to "See you at seven". Leo's app still asks Server
+    1.
+  ask: Server 1 is cut off and doesn't know it has been replaced. Leo's app asks it for the newest messages.
+    What must it do?
+  answers:
+    right:
+    - It must refuse, because its time as leader has run out and it couldn't renew it.
+    - It may answer only for a few seconds after it last heard from the others. After that it must say no.
+    wrong:
+    - says: It answers. It was the leader
+      breaks: Maya's confirmed change is missing from the answer, so to Leo it has vanished.
+      shows: old-leader@no-lease
+    - says: The new leader tells the old one to stop
+      breaks: The old one is cut off, so the message can't reach it.
+    - says: It asks another copy before each answer
+      breaks: That's always right, and it needs no clocks. But every read then waits for another building,
+        all day, to cover a rare event.
+    - says: Leo's app reads two copies and takes the newer
+      breaks: The newer value may never have been confirmed. Leo reads it, and later it's gone.
+  hint: No message can reach Server 1. So what could make it stop on its own?
+  beats:
+  - say: Server 1 can't confirm writes, because it can't reach a second copy. But it can still answer reads,
+      from old rows.
+    board: old-leader@no-lease
+  - say: So a leader leads only for a short time, and keeps asking for more. A leader lease lasts {{lease_s}},
+      and it's renewed about once a second with at least one other copy, so two of three agree.
+    note: 'leader lease: lead for a few seconds'
+  - say: A server that renews the lease makes a promise. It won't vote for anyone else until the lease runs
+      out.
+  - say: Cut off, Server 1 can't renew. It finds the rows, checks its lease just before it answers, and refuses.
+      Leo's app finds Server 2, and reads "seven".
+    board: old-leader@with-lease
+  - say: Each side uses its own clock. Server 1 counts from when it sent the renewal, and the others from when
+      it arrived. So Server 1 stops first, and only then can they vote.
+    board: lease-time@vote
+  - say: A server that restarts has forgotten whether it promised. So it assumes it did, and waits one whole
+      lease before it votes.
+  - say: When a leader dies, its tablets stop for about {{failover_s}}. We were given {{allowed_stop_s}}.
+    board: map@one-leader
+  term: leader-lease
+- step: split
+  frame: The list is safe where it is. But messages only get added, so a tablet grows without end. At {{split_bytes}},
+    copying it takes {{copy_full_s}}. Left to reach {{unsplit_bytes}}, it would take {{copy_unsplit_min}}. So
+    we cut it in two.
+  ask: Three copies of a tablet must cut it at the same place, between the same two writes. What do they
+    already agree on?
+  answers:
+    right:
+    - The order of their log. So write the split into the log, and each copy cuts when it reaches that entry.
+    - The log. Make the split one more entry in it.
+    wrong:
+    - says: The leader splits first, then tells the others
+      breaks: If it dies in between, its copies disagree about who owns maya-leo 6.
+    - says: Change the metadata table, and let the servers follow it
+      breaks: Callers go to a right half that doesn't exist yet, while the whole tablet still takes its writes.
+    - says: Stop writes, copy the rows into two new tablets, start again
+      breaks: Those conversations stop for as long as the copying takes, and tablets split every day.
+  hint: All three copies read the same list of entries, in the same order. What could you put in it?
+  beats:
+  - say: Pick a row near the middle as the split key. Here it's maya-leo 4. The leader writes the split into
+      the log, like any other entry.
+    board: split-entry@entry
+    note: 'split key: where one becomes two'
+  - say: Each copy cuts when it reaches that entry. So all three cut at the same place, between the same two
+      writes.
+    board: split-entry@two
+  - say: No rows move. Both halves use the same files at first, and each ignores keys outside its range. Later
+      merges give each half its own.
+  - say: What if the leader dies just after? If two copies have the split, any new leader has it too, by the
+      voting rule. If they don't, the tablet may just carry on whole.
+  - say: Each half elects its own leader. The promises made to the old one cover both halves, so nobody else
+      can lead either half until that lease is over.
+  - say: The metadata table is told afterwards. The cost is a short wait for writes. And a tablet's range can
+      now change at any time, under anyone who is reading it. Keep that in mind.
+    board: map@split
+  term: split-key
+- step: add-server
+  frame: Both halves are still on the same three servers, and the table fills another server about every {{days_per_server}}.
+    Server 5 arrives empty. We'll move tablet copies to it, one at a time.
+  ask: Copying a tablet to Server 5 takes {{copy_s}}, and messages keep arriving. How does the new copy end
+    up complete?
+  answers:
+    right:
+    - Send it the files as they stood at one log entry, then the entries written since, until it has caught
+      up.
+    - Copy a fixed picture of the tablet, replay the log after it, and only then let it count.
+    wrong:
+    - says: Stop writes to the tablet while it copies
+      breaks: Those conversations stop for {{copy_s}}, and a new server takes up to {{copies_per_server}}.
+    - says: Count the new copy from the start
+      breaks: It's empty, so every write now needs all three old copies. One slow or dead one stops them until
+        Server 5 catches up.
+    - says: Remove the old copy first, to make room
+      breaks: With two copies left, one more failure stops the tablet for as long as the copying takes.
+  hint: The log numbers every write. If you know which entry the files go up to, what's still missing?
+  beats:
+  - say: The leader sends Server 5 a snapshot, the tablet's files as they stood at one log entry. Writes go on
+      meanwhile.
+    board: move-copy@copy
+    note: 'snapshot: the files at one log entry'
+  - say: Then it sends the entries since, until Server 5 has caught up.
+    board: move-copy@catch-up
+  - say: Only then does Server 5 join and count towards a majority. After that, the old copy leaves, and
+      its disk space is free. Joining and leaving are log entries too.
+    board: move-copy@swap
+  - say: A coordinator decides what moves where. It's no part of any read or write, so those go on
+      if it stops. But a dead server's copies wouldn't be made again, so it has a standby.
+    board: map@add-server
+  - say: The same move rebuilds a dead server's copies on the others. There, the copy removed at the end is
+      the dead one.
+  - say: We hold the copying speed down, so readers don't feel it. Server 5 still fills in about {{fill_hours}},
+      well inside {{days_per_server}}.
+  - say: One catch. Two halves of a fresh split still share files. Merge those apart before either half moves.
+  term: snapshot
+- step: whole-scan
+  frame: 'The list now splits and moves all day. An export reads all of it in about {{scan_hours}}, and about
+    {{splits_in_scan}} happen in that time. So here''s the problem from the start: it wrote 12 rows and said "done",
+    and the table had 15.'
+  ask: The export read every tablet on its list, and no read failed. How can three rows be missing?
+  answers:
+    right:
+    - A tablet on its list had split, so the old name now covered fewer keys, and the right half was never on
+      the list.
+    - The list was old. It got the left half, thought that was everything, and moved on.
+    wrong:
+    - says: A server must have lost them
+      breaks: They're all still in the table, on two copies or more. The export never asked for them.
+      shows: last-night@why
+    - says: The server should have refused, because the list was out of date
+      breaks: It asked from c, and c is still in the left half, so the check passes. Only the end of the range
+        had changed.
+    - says: Stop all splits while an export runs
+      breaks: Servers still die and tablets still move. And an export that hangs would hold up every split.
+    - says: Count the rows and compare with the last export
+      breaks: Rows are added all night, so nobody knows the right count.
+  hint: The export asked the middle tablet for everything from c. What had happened to that tablet a little
+    earlier?
+  beats:
+  - say: The middle tablet split at maya-leo 4 before the export reached it. The export asked from c, and c
+      was still in range.
+    board: last-night@why
+  - say: The server sent the three rows it had left, and said "end of tablet". The export took that to mean
+      "up to p", and went on to p.
+  - say: So follow keys, not tablets. Every answer says which range it covered, and the next request starts
+      exactly there.
+    board: last-night@joined
+    note: every answer says what it covered
+  - say: 'That key is a continuation token: the exact place where the next request starts.'
+    note: 'continuation token: start here next'
+  - say: The export says "done" only when the covered ranges join up, from the first key to the end of the table.
+      It runs {{export_readers}} side by side, and their runs have to join too.
+  - say: Anything it can't read is an error, never a skip. That includes a damaged file. Each block has a
+      checksum, and a bad block is fetched again from another copy.
+  - say: 'There''s a limit to the promise. A row that was there the whole time is in the export exactly once.
+      A row added or deleted meanwhile may or may not be.'
+    board: map@whole-scan
+  term: continuation-token
+recap:
+- say: Here's the whole system. We started with one sorted list on one server, and kept it whole against one
+    more thing at a time.
+  board: map
+- say: Inside a server, new writes go to a log first, then to memory, then to sorted files that never change.
+- say: Between servers, the list is cut into tablets. Callers remember where they are, and servers refuse what
+    isn't theirs.
+- say: A write is confirmed on two of three copies, and only a leader with a lease may answer.
+  board: flow-save
+- say: A split is a log entry. A new copy catches up before it counts. And a long read joins the ranges it was
+    really given.
+  board: last-night@joined
+- say: 'If you remember one thing, make it this: never trust that the pieces are where they were. Check the
+    keys.'

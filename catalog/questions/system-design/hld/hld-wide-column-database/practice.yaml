@@ -1,0 +1,183 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a wide-column database for a messaging company. It holds {{row_count}}, each a row with its own mix
+  of columns, and grows by {{new_rows_day}}. People read one conversation's newest messages, and a nightly job
+  reads the whole table. A confirmed write must never vanish, and the job must never skip rows without saying
+  so. Servers are added while people keep reading and writing.
+plan:
+- part: 'Scope: a row, the ranges, what must survive'
+  minutes: 5
+- part: 'One server: the order, the columns, a safe write'
+  minutes: 8
+- part: Cutting the list, and finding a key
+  minutes: 8
+- part: A dead server, and one that is only cut off
+  minutes: 12
+- part: Growth, a new server, and the long read
+  minutes: 12
+checkpoints:
+- id: newest-twenty
+  case: Leo opens a conversation with fifty thousand messages. How many rows does your database read to show
+    the newest 20?
+  passes: About 20. The rows are sorted by conversation and number, so it starts at the end and walks back.
+  steps:
+  - sorted-rows
+  hints:
+  - Which rows lie next to each other in your layout?
+  - Put the conversation first in the key, and the message number second.
+  - Sort by that key, start at the conversation's end, and walk back 20 rows.
+- id: two-hearts
+  case: Maya and Leo react to the same message at the same moment. Are both reactions kept?
+  passes: Yes. Each reaction is its own cell, under its own column name.
+  steps:
+  - cells
+  hints:
+  - What does each of them write?
+  - If both rewrite one list, the later write can wipe out the earlier one.
+  - Give each person's reaction its own column name, so they're two separate cells.
+- id: middle
+  case: A message belongs in the middle of a sorted file of several gigabytes. How much do you rewrite to save
+    it?
+  passes: None of it. The message waits in a sorted table in memory, and later goes out in a new file.
+  steps:
+  - sort-in-memory
+  hints:
+  - Does it have to go into that file?
+  - A read can walk several sorted pieces at once.
+  - Sort new writes in memory, write them out as a new file, and merge files later.
+- id: plug-pulled
+  case: The power goes one second after Maya sees "sent". Is her message there when the server is back?
+  passes: Yes. It was in the log on disk before "sent", and the log fills the memtable again.
+  steps:
+  - log-first
+  hints:
+  - Where was the message at the moment she saw "sent"?
+  - Adding to the end of a file is quick.
+  - Write it to a log and wait for the disk, then to memory, then confirm.
+- id: many-chats
+  case: A job reads all conversations from "maya" to "milo". How many servers does your design ask?
+  passes: Only those that hold that run of keys, usually one or two. The table is cut by key range.
+  steps:
+  - tablets
+  hints:
+  - How did you choose which server gets a row?
+  - A hash sends neighbours to different servers.
+  - Cut the sorted list into runs of neighbouring keys, and give each run to a server.
+- id: old-map
+  case: The chat service's list says Server 1 has maya-leo. The tablet moved to Server 4 an hour ago. What happens?
+  passes: Server 1 refuses the key, and the chat service looks it up again. One trip is wasted, and no wrong answer
+    is given.
+  steps:
+  - find-tablet
+  hints:
+  - Who knows for sure what Server 1 holds?
+  - The caller's list is only a hint.
+  - Have each server check that the key is in a tablet it holds, and refuse if it isn't.
+- id: missing-entry
+  case: Maya's message is on two of three copies, and one of those two burns out. The third copy never got it. Can
+    that one take over?
+  passes: No. It needs a second vote, and the other copy refuses it because its log is behind.
+  steps:
+  - three-copies
+  hints:
+  - How many votes does it need, and who can give them?
+  - The other copy can compare the two logs.
+  - Never vote for a copy whose log is behind your own.
+- id: longer-log
+  case: A leader is cut off and adds ten entries that nobody confirms. Meanwhile the others elect a new leader and
+    confirm three. The old one comes back with the longest log. Can it win a vote?
+  passes: No. The last entry's election number is compared first, and its entries are from an older election.
+  steps:
+  - three-copies
+  - one-leader
+  hints:
+  - Is the longest log always the right one?
+  - Each entry can carry the number of the election its leader won.
+  - Compare the last entries' election numbers first, and the length only when those are equal.
+- id: cut-off
+  case: Server 1 led, and is now cut off. Maya's edit is confirmed by a new leader. Leo's app asks Server 1. What does
+    he see?
+  passes: Never the old text as if it were new. Server 1's lease is over, so it refuses, and the app finds the new leader.
+  steps:
+  - one-leader
+  hints:
+  - No message can reach Server 1. How can it stop?
+  - Let it lead only for a few seconds at a time.
+  - Use a lease it must renew with the others, who don't vote until it's over.
+- id: crash-in-split
+  case: A leader dies just after it writes a split into the log. Who owns maya-leo/6 now?
+  passes: Either the right half, if two copies have the entry, or the whole tablet, if they don't. Never both.
+  steps:
+  - split
+  hints:
+  - What do the three copies agree on?
+  - The split is one entry in the log, so the voting rule covers it.
+  - A new leader that has the entry cuts there. One that lacks it carries on whole.
+- id: empty-server
+  case: You copy a tablet for {{copy_s}}, and a thousand messages arrive meanwhile. Does the new copy have them?
+  passes: Yes. It gets the files as of one log entry, then every entry since, and counts only once it has caught up.
+  steps:
+  - add-server
+  hints:
+  - Which writes are missing from the files you sent?
+  - The log numbers every write.
+  - Send the files as of one entry, then the entries after it, then let the copy count.
+- id: twelve-rows
+  case: An export takes its list of tablets, and one of them splits before it's read. Does your export get the right
+    half?
+  passes: Yes. The answer says it covered only up to the split, so the next request starts there.
+  steps:
+  - whole-scan
+  hints:
+  - What does the server send when it's asked for the old tablet?
+  - '"End of tablet" doesn''t say where that end is.'
+  - Have every answer say which keys it covered, and start the next request exactly there.
+- id: bad-block
+  case: One block of one file is damaged on disk. Does the export finish and say "done"?
+  passes: Only after it has read those rows from another copy. Until then it's an error, not a skip.
+  steps:
+  - whole-scan
+  hints:
+  - How would a server know that a block is damaged?
+  - Store a checksum with each block.
+  - A bad checksum is an error. Fetch the block from another copy, and try again from the same key.
+- id: dark-building
+  case: One of three buildings loses power for an hour. Do writes go on, and what does your coordinator do?
+  passes: Writes go on with two of three copies. The coordinator doesn't copy the lost third again, since it's coming
+    back and the disks could barely hold it.
+  steps:
+  - building-down
+  hints:
+  - How many copies of each tablet are left?
+  - How many bytes would you copy, and onto which disks?
+  - Rebuild one dead server on its own. Wait for a person when many go silent together.
+self_check:
+  mid:
+  - I sorted rows by conversation, then message number.
+  - I stored only the columns each row has.
+  - I put each write on disk before confirming it.
+  - I cut the list by key range and kept three copies of each piece.
+  senior:
+  - I had servers refuse keys they don't hold.
+  - I confirmed a write on two of three, and said which copy may take over.
+  - I made a cut-off leader stop answering before a new one starts.
+  - I split a tablet through its own log.
+  - I let a new copy catch up before it counted.
+  - I made the export check that the ranges join up.
+  staff:
+  - I said what "behind" means when a log is longer but older.
+  - I covered a restart that forgets a promise.
+  - I said what happens when a whole building goes dark, and what must not happen.
+  - I said what the export does and doesn't promise.
+variants:
+- id: one-moment
+  title: An export as of one moment
+  change: The yearly audit wants the table exactly as it was at midnight. Each tablet numbers its own writes, so what
+    else must every write carry, and what must merges keep?
+- id: expire-messages
+  title: Messages that disappear after a week
+  change: Some conversations delete each message after seven days. Where do you do the deleting, and what does it do to
+    a read of that conversation?
+- id: two-regions
+  title: A second region
+  change: Keep a copy far away as well, where a trip takes a tenth of a second. Which writes wait for it, and what can
+    be lost if a whole region goes?
