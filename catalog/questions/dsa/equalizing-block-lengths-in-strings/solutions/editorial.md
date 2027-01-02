@@ -12,7 +12,7 @@ The picture below tries every length on `abbbaa`. Watch the totals under the box
 
 <figure data-figure="every-length"></figure>
 
-Lengths 1 and 2 are crossed out, because `bbb` is already longer. From 3 on, every length works, and each one costs 3 letters more than the one before: one more for each block.
+Lengths 1 and 2 are crossed out, because `bbb` is already longer. From 3 on, every length works. Each one after 3 costs 3 letters more than the one before: one more for each block.
 
 This is correct, but slow. A random string of 100,000 letters has about 50,000 blocks, and we try 100,000 lengths. That is O(n²) time. The list of block lengths takes O(n) space.
 
