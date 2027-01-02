@@ -14,15 +14,24 @@ public:
 private:
     static bool canBeFaulty(const vector<int>& a, const vector<int>& b) {
         int n = (int)a.size();
+        // The latest place a could have dropped a reading: where the lists first differ.
         int first = n;
         for (int i = 0; i < n; i++) {
-            if (a[i] != b[i]) {
+            int x = a[i], y = b[i];
+            if (x != y) {
                 first = i;
                 break;
             }
         }
+        // The earliest place: a[j] == b[j + 1] for every j from t to n - 2.
         int t = n - 1;
-        while (t > 0 && a[t - 1] == b[t]) t--;
-        return t <= first;
+        while (t > 0) {
+            int j = t - 1;
+            int p = a[j], q = b[t];
+            if (p != q) break;
+            t = j;
+        }
+        bool fits = t <= first;
+        return fits;
     }
 };
