@@ -1,10 +1,12 @@
-There are two rooms. Room one has baskets with sizes given by `room1`, and room two has baskets with sizes given by `room2`. Each basket holds a positive number of footballs.
+There are two rooms with baskets of footballs. `room1[i]` and `room2[i]` are the number of footballs in each basket of room one and room two.
 
-Two players play one round. They take turns, and the first player moves first. A turn means choosing a basket in your own room and removing a positive number of footballs from it. A player who cannot move on their turn loses.
+You put the first player in one room and the second player in the other. Each player stays in their own room for the whole game.
 
-Before a round starts, you assign one player to room one and the other player to room two. You want the first player to win, and both players play optimally.
+<figure data-figure="question"></figure>
 
-Return `true` if you can make the first player win, and `false` otherwise.
+The players take turns, and the first player moves first. On a turn, a player picks one basket in their own room and removes one or more footballs from it. A player who can't move on their turn loses. Both play as well as possible.
+
+Return `true` if you can choose the rooms so that the first player wins, and `false` otherwise.
 
 ## Constraints
 
