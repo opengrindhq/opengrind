@@ -5,19 +5,25 @@
  */
 function minMoves(nums, limit) {
     const n = nums.length, pairs = n / 2;
-    // gain[t]: change in how many pairs can reach total t with one move; exact[t]: pairs already at t.
+    // gain[t]: change in how many pairs can make total t with one move; exact[t]: pairs that make t now.
     const gain = new Array(2 * limit + 2).fill(0);
     const exact = new Array(2 * limit + 2).fill(0);
     for (let i = 0; i < pairs; i++) {
-        const a = nums[i], b = nums[n - 1 - i];
-        gain[Math.min(a, b) + 1]++;
-        gain[Math.max(a, b) + limit + 1]--;
-        exact[a + b]++;
+        const low = Math.min(nums[i], nums[n - 1 - i]), high = Math.max(nums[i], nums[n - 1 - i]);
+        const now = low + high;
+        const first = low + 1;      // the lowest total one move can make
+        const last = high + limit;  // the highest
+        gain[first]++;
+        gain[last + 1]--;
+        exact[now]++;
     }
-    let best = 2 * pairs, reachable = 0;
+    const most = 2 * pairs;  // two moves for every pair
+    let best = most, reachable = 0;
     for (let total = 2; total <= 2 * limit; total++) {
         reachable += gain[total];
-        best = Math.min(best, 2 * pairs - reachable - exact[total]);
+        // A pair that can make the total saves one move, and a pair that makes it now saves one more.
+        const cost = most - reachable - exact[total];
+        best = Math.min(best, cost);
     }
     return best;
 }
