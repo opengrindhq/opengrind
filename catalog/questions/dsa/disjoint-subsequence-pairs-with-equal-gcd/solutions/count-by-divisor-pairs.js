@@ -38,7 +38,11 @@ function subsequencePairCount(nums) {
       if (mu[k] === 0) continue;
       for (let l = 1; l <= lim; l++) {
         if (mu[l] === 0) continue;
-        total = (total + pairs(g * k, g * l) * BigInt(mu[k] * mu[l]) + MOD * MOD) % MOD;
+        const a = g * k;
+        const b = g * l;
+        const sign = BigInt(mu[k] * mu[l]);
+        const part = pairs(a, b);
+        total = (total + sign * part + MOD) % MOD;
       }
     }
   }
