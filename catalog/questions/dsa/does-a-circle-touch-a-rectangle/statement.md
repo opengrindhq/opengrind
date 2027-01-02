@@ -1,8 +1,10 @@
-A circle has a centre at `(x_center, y_center)` and a radius. A rectangle has its sides parallel to the axes. Its bottom-left corner is `(x1, y1)` and its top-right corner is `(x2, y2)`.
+You are given a circle and a rectangle on a plane. The circle has its centre at `(x_center, y_center)` and the given `radius`. The rectangle's sides are parallel to the axes. Its bottom-left corner is `(x1, y1)` and its top-right corner is `(x2, y2)`.
 
-A point belongs to the circle when its distance from the centre is at most the radius. A point belongs to the rectangle when it lies inside it or on its edges.
+Both shapes are filled in: each one includes its inside and its edge.
 
-Return `true` if the circle and the rectangle share at least one point, and `false` otherwise. A point that lies exactly on the circle's edge or on a rectangle edge counts as shared.
+<figure data-figure="question"></figure>
+
+Return `true` if the circle and the rectangle share at least one point, and `false` otherwise. Just touching at one point counts.
 
 ## Constraints
 
@@ -10,3 +12,4 @@ Return `true` if the circle and the rectangle share at least one point, and `fal
 - `-10^4 <= x_center, y_center <= 10^4`
 - `-10^4 <= x1 < x2 <= 10^4`
 - `-10^4 <= y1 < y2 <= 10^4`
+- All seven values are integers.
