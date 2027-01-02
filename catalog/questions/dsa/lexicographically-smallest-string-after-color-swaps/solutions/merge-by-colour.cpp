@@ -11,12 +11,17 @@ public:
         }
         string out;
         size_t i = 0, j = 0;
-        while (i < black.size() && j < white.size()) {
-            if (black[i] < white[j]) out += black[i++];
-            else out += white[j++];
+        while (i < black.size() || j < white.size()) {
+            char letter;
+            if (j == white.size() || (i < black.size() && black[i] < white[j])) {
+                letter = black[i];
+                i++;
+            } else {
+                letter = white[j];
+                j++;
+            }
+            out += letter;
         }
-        out += black.substr(i);
-        out += white.substr(j);
         return out;
     }
 };

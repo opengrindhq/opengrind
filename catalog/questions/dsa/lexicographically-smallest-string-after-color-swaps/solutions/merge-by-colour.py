@@ -1,15 +1,18 @@
 def smallest_after_color_swaps(s: str, colors: str) -> str:
-    black = [c for c in s if colors[ord(c) - 97] == 'B']
-    white = [c for c in s if colors[ord(c) - 97] == 'W']
+    black, white = [], []
+    for c in s:
+        if colors[ord(c) - ord('a')] == 'B':
+            black.append(c)
+        else:
+            white.append(c)
     out = []
     i = j = 0
-    while i < len(black) and j < len(white):
-        if black[i] < white[j]:
-            out.append(black[i])
+    while i < len(black) or j < len(white):
+        if j == len(white) or (i < len(black) and black[i] < white[j]):
+            letter = black[i]
             i += 1
         else:
-            out.append(white[j])
+            letter = white[j]
             j += 1
-    out.extend(black[i:])
-    out.extend(white[j:])
+        out.append(letter)
     return ''.join(out)
