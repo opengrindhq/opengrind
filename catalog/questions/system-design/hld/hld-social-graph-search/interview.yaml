@@ -1,0 +1,191 @@
+# The interviewer's notes for Social Graph Search, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design search for a social network. People look for other people, groups and pages, by name or by
+  their connections, such as friends of friends who work at a given company. How would you build it?
+clarifications:
+- ask: What can people search for?
+  answer: People, groups and pages. By name, by a fact such as a company, by who they're connected to, or any mix of these.
+  shows: question
+- ask: How many connections away can a search reach?
+  answer: Two hops, friends of friends, must be quick. Further than that is rare.
+- ask: How many people are there?
+  answer: '{{people}}.'
+- ask: How many searches?
+  answer: About {{peak_searches}} in the busiest hour.
+- ask: How many connections does one person have?
+  answer: About {{avg_links}}. A few stars have {{nova_links}}. A connection goes both ways.
+- ask: Must a search find every match?
+  answer: No. People read the first page, so the best matches must be on it. For a star's own search, a good sample will do.
+- ask: How soon must a change show up?
+  answer: A new job or a new friend, within {{fresh_s}}. A block, on the very next search.
+- ask: If someone hides their job, can a search by company find them?
+  answer: No. A search must never reveal what that person's own page would hide from you.
+- ask: How fast must a page be?
+  answer: Under half a second, even for slow searches.
+- ask: How many results are on a page?
+  answer: '{{page_size}}.'
+- ask: How much memory does a server have?
+  answer: Take {{server_memory}} as an ordinary one.
+- ask: Do we search the text of posts, or complete names as people type?
+  answer: No, neither. Spelling fixes are out too.
+path:
+- phase: Scope, and the sizes that matter
+  minutes: 5
+  steps: []
+- phase: 'A first design: names, then jobs and connections'
+  minutes: 9
+  steps:
+  - name-table
+  - word-lists
+  - connection-lists
+- phase: 'Size: many machines, huge lists and a million matches'
+  minutes: 11
+  steps:
+  - split-people
+  - long-list
+  - best-first
+- phase: Friends of friends, and the right order
+  minutes: 9
+  steps:
+  - two-hops
+  - rank-for-asha
+- phase: Changes, blocks and privacy
+  minutes: 11
+  steps:
+  - stay-current
+  - block
+  - hidden-facts
+probes:
+- step: word-lists
+  first: There are {{people}}. How does a search for a last name come back quickly?
+  push:
+  - What does a search for two words do?
+  good: Prepares a list of people for each word, all in one order, and reads two lists side by side. Knows an ordinary index on the name only helps from its first letter.
+- step: connection-lists
+  first: How does the same system answer "connected to Ben, and works at Acme"?
+  push:
+  - Where do the connections live, and what happens when a search mixes them with a name?
+  good: Gives each job and each person's connections a list like a word's, on the same machine and in the same order. If they keep a separate graph store, they say what it costs to pass maybes between the two.
+- step: split-people
+  first: It doesn't fit on one machine. What goes where?
+  push:
+  - Follow one search with two conditions. Which machines talk to each other?
+  good: The lists take about {{index_bytes}}. Splits by person, so each machine decides about its own people alone and no list crosses the network. Says every search then asks every machine, so each needs copies.
+- step: long-list
+  first: Someone asks which of a star's connections work at one company. What does a machine read?
+  push:
+  - What if the other condition matches only three people on that machine?
+  good: On one machine the star has {{nova_shard}} and the company {{acme_shard}}. Starts from the short list and looks each person up in the long one. Knows that reading it all takes about a millisecond, so this saves work rather than rescuing the page.
+- step: best-first
+  first: A first name alone matches {{dev_matches}}. What happens?
+  push:
+  - How much of that does each machine have to look at?
+  good: Keeps lists with the best-known people first and stops after about {{shard_take}} on each machine. Reading all and sending the best few is a fair answer if they say that each machine reads {{read_extra}} what it keeps.
+- step: two-hops
+  first: Now friends of friends who work at Acme. Walk me through it.
+  push:
+  - How many people is that, and how much is it on one machine?
+  - What if one of her friends is a star?
+  good: Reads the searcher's friends first, then asks every machine about all their lists at once, with the company's. Sizes it at about {{two_hop_people}}, or {{hop_shard}} a machine. Storing it for everyone would be {{two_hop_bytes}}.
+- step: rank-for-asha
+  first: Asha types a common first name, and means a friend's friend whom few people know. Does she find him?
+  push:
+  - At which point did he disappear?
+  good: Sees that he was cut before any scoring, so asks each machine for the matches near the searcher as well as the best-known. When too many are near, keeps those with the most shared friends. Then scores both by shared friends, city and a little fame.
+- step: stay-current
+  first: Someone changes jobs at nine in the morning. When can a search find them?
+  push:
+  - What if the server crashes halfway through that change?
+  good: Saves to the database only, and copies its saved changes in order to each machine, which keeps them in a small part beside the big lists. Within {{fresh_s}}, and a copy further behind is taken out of use.
+- step: block
+  first: Gus blocks Asha. One second later she searches. What does she see?
+  push:
+  - Which copy of the data answers that?
+  - How many lookups is that at peak, and who takes them?
+  good: Checks the best {{check_batch}} against the database's main copies just before showing them, with the block saved under both people. One batch a search is {{check_reads}}, or {{check_shard}} on each database machine, and extra batches are capped. Leaves out anyone it can't check.
+- step: hidden-facts
+  first: Fay lets only her friends see where she works. Asha, who isn't one, searches for people at Acme. What about Fay?
+  push:
+  - What does the page tell Asha, even if it prints only names?
+  - What does your score use?
+  good: Drops Fay, because being on that page says where she works. Checks every fact that matched, and scores only on facts that passed.
+- step: star-searches
+  first: Now the star searches for her own friends of friends. What changes?
+  good: Can't send {{nova_links}} along, so it sends her closest {{hop_cap}} and accepts some misses. Starts from the other condition when that side is small.
+- step: mostly-hidden
+  first: At one company, nearly everyone hides their job. What does a search for people there do?
+  good: The check keeps failing, so pages are slow and short. Splits the company's list into open and friends-only, so machines skip most hidden people, and keeps the final check.
+- step: mostly-hidden
+  first: Asha asks for the second page. What happens?
+  good: Searches again with everyone already shown or dropped left out, and checks the new batch afresh. Nobody shows twice, and a block made since page one holds. The dropped people are never sent to the phone.
+- step: block-holds
+  first: The database machine dies just after it took the block. Does the block still hold?
+  good: Yes, if a second machine had the block before the phone was told, and the old one can't go on answering once it's replaced. Knows a copy made a moment later could lose it.
+- step: slow-shard
+  first: One machine is slow today. What does the searcher see?
+  good: With {{shards}} asked each time, {{slow_searches}} of searches meet a slow one. Asks a second copy after {{hedge_ms}}, stops at {{hop_two_ms}}, and shows a page that may miss a few people.
+wrong_roads:
+- says: Put connections in a graph database and names in a search engine
+  exposes: It works at a cost. A search that mixes the two carries thousands of maybes between them. Ask for the size of what crosses.
+- says: Give each machine whole lists
+  exposes: Two conditions on two machines can't be compared until one list crosses the network.
+  shows: split-ways@by-list
+- says: Store everyone's friends of friends
+  exposes: It's {{two_hop_bytes}}, and one new friendship changes hundreds of lists.
+  shows: two-hop-size
+- says: Score the results for the searcher, and nothing else
+  exposes: The right person was cut before scoring.
+  shows: near-and-known@known
+- says: Send blocks to the lists quickly, and trust them
+  exposes: A machine that's behind or restarting still shows the person. A second check is needed whatever the speed.
+  shows: block-time@times
+- says: Hide the job on the page, but keep the person in the results
+  exposes: The search asked who works there. The name alone answers it.
+levels:
+  mid: Prepares lists for words, and gives jobs and connections lists too. Splits over many machines, with help on how. Answers friends of friends in two rounds, and checks blocks before showing a page once asked about it.
+  senior: Splits by person without a push, and says why no list then crosses the network. Lets the short list lead, and stops early on common names. Sizes friends of friends. Checks results against the database's main copy, and finds that a hidden job leaks through the results.
+  staff: 'Sees that the right Dev is cut before scoring, and fixes it where it happens. Checks every matching fact, and scores only on what passed. Works out what the checks cost and where they land. Covers a failed main copy, a slow machine, a star''s own search and a company where nearly everyone is hidden.'
+rubric:
+- dimension: requirements
+  strong: Asks how many hops, how soon a change and a block must show, whether every match is needed, and whether a hidden fact may be searched.
+  weak: Designs a name search, and never asks about connections or privacy.
+  level:
+    mid: Asks what is searched and how many connections away.
+    senior: Separates a change that can wait from a block that can't.
+    staff: Asks whether someone with a hidden job may turn up in a search for that job, before designing.
+- dimension: estimation
+  strong: Sizes the lists, friends of friends for one person, and the checks at peak, each where it decides something.
+  weak: Opens with long arithmetic that decides nothing, or never sizes friends of friends.
+  level:
+    mid: Sees the lists don't fit one machine.
+    senior: Sizes friends of friends for one person and for everyone.
+    staff: Works out the checks at peak on each database machine, and how many copies a machine's share needs.
+- dimension: architecture
+  strong: One set of lists for words, facts and connections, split by person, fed by the database's own changes, with a check against the database at the end.
+  weak: One query over profile and friend tables for every search.
+  level:
+    mid: Reaches prepared lists on many machines, kept up to date somehow.
+    senior: Splits by person, builds friends of friends in two rounds, and adds the final check.
+    staff: Ties each part to what forced it, and says what a search shows when each part is down.
+- dimension: deepDive
+  strong: Explains why all lists share one order, why the short list leads, and why a check has to cover each matching fact.
+  weak: Names an index or a graph database without saying what one search reads.
+  level:
+    mid: Walks two lists side by side.
+    senior: Explains stopping early, and what it can miss.
+    staff: Finds every place a hidden fact can show through, such as counts and the order of the page.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: every search asks every machine, two waits for two rounds, lookups for people who are never shown.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay of the lists once asked.
+    senior: Weighs one index against a separate graph store, and picks one with reasons.
+    staff: Says when the simpler design is enough, such as reading a whole list in a millisecond.
+- dimension: communication
+  strong: Starts with one table, follows one search through each version, and says what breaks before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with one example search, and keeps it in view.
+    staff: Keeps time, and leaves enough of it for privacy.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what one machine reads for this search. The good answers above are for judging, not for saying. Two places separate levels. First, the unknown Dev: most candidates score the results and never notice he was cut before scoring. Second, Fay: most check whether Asha may see Fay, and stop there. Don''t point at either. Ask the question and wait. A separate graph store is acceptable if they size what passes between the two systems. Reading all matches on a machine and sending the best few is acceptable too, with its cost. Storing friends of friends for everyone, and trusting the lists for blocks, both fail: don''t say either could work. Leave the full time for privacy, since it comes last and is often rushed. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower.'
