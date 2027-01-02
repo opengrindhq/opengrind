@@ -6,13 +6,17 @@ def fewest_balanced_pieces(s: str) -> int:
         counts = [0] * 26
         distinct = 0
         most = 0
-        for end in range(start, n):
-            letter = ord(s[end]) - ord("a")
+        # The piece is s[start:end]. Each pass adds one letter to it.
+        for end in range(start + 1, n + 1):
+            letter = ord(s[end - 1]) - ord("a")
             if counts[letter] == 0:
                 distinct += 1
             counts[letter] += 1
             most = max(most, counts[letter])
-            # The piece is balanced when `distinct` letters each appear `most` times.
-            if distinct * most == end - start + 1:
-                best[end + 1] = min(best[end + 1], best[start] + 1)
+            length = end - start
+            # The piece is balanced when all `distinct` letters appear `most` times.
+            full = distinct * most
+            if full == length:
+                pieces = best[start] + 1
+                best[end] = min(best[end], pieces)
     return best[n]
