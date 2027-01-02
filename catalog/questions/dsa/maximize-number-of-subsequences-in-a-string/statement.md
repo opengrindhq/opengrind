@@ -1,8 +1,12 @@
-You have a `text` and a `pattern` of exactly two letters. Add one letter to the text. The letter must be the pattern's first letter or its second letter, and you may put it at any position, including before the first letter of the text or after the last one.
+You have a string `text` and a `pattern` of exactly two letters. The two letters may be the same.
 
-A copy of the pattern in a text is a pair of positions, the first one before the second, where the letter at the first position is the pattern's first letter and the letter at the second position is the pattern's second letter. Look at how many of these pairs the new text holds.
+Add exactly one letter to the text. It must be one of the pattern's two letters. You may put it anywhere, including before the first letter or after the last one.
 
-Return the most copies of the pattern you can make by adding one letter.
+A copy of the pattern is a pair of positions, one before the other. The earlier position holds the pattern's first letter, and the later one holds its second letter. The two positions don't have to be next to each other, and one position can be part of many copies. In other words, a copy is a subsequence equal to the pattern.
+
+<figure data-figure="question"></figure>
+
+Return the most copies of the pattern the new text can hold. The answer may not fit in 32 bits.
 
 ## Constraints
 

@@ -9,6 +9,10 @@ class Solution {
             }
             if (ch == first) seenFirst++;
         }
-        return pairs + Math.max(seenFirst, seenSecond);
+        // A first letter at the start pairs with every second letter; a second letter at the end pairs with every first.
+        long fromStart = pairs + seenSecond;
+        long fromEnd = pairs + seenFirst;
+        long best = Math.max(fromStart, fromEnd);
+        return best;
     }
 }
