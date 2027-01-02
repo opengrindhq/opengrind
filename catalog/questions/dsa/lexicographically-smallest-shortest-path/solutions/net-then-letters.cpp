@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <string>
+#include <utility>
 using namespace std;
 
 class Solution {
@@ -12,10 +14,11 @@ public:
             else y--;
         }
         string out;
-        if (x > 0) out += string(x, 'E');
-        if (y > 0) out += string(y, 'N');
-        if (y < 0) out += string(-y, 'S');
-        if (x < 0) out += string(-x, 'W');
+        const pair<char, int> order[] = {{'E', x}, {'N', y}, {'S', -y}, {'W', -x}};
+        for (const auto& [letter, steps] : order) {
+            int need = max(steps, 0);
+            out += string(need, letter);
+        }
         return out;
     }
 };

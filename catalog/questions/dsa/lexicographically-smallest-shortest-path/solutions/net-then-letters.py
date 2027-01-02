@@ -1,6 +1,6 @@
 def shortest_route(moves: str) -> str:
     x = y = 0
-    for m in moves:
+    for i, m in enumerate(moves):
         if m == 'E':
             x += 1
         elif m == 'W':
@@ -10,8 +10,7 @@ def shortest_route(moves: str) -> str:
         else:
             y -= 1
     out = ''
-    out += 'E' * max(x, 0)
-    out += 'N' * max(y, 0)
-    out += 'S' * max(-y, 0)
-    out += 'W' * max(-x, 0)
+    for letter, steps in (('E', x), ('N', y), ('S', -y), ('W', -x)):
+        need = max(steps, 0)
+        out += letter * need
     return out

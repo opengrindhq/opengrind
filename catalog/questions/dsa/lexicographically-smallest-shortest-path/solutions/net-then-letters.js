@@ -6,5 +6,10 @@ function shortestRoute(moves) {
         else if (m === 'N') y++;
         else y--;
     }
-    return 'E'.repeat(Math.max(x, 0)) + 'N'.repeat(Math.max(y, 0)) + 'S'.repeat(Math.max(-y, 0)) + 'W'.repeat(Math.max(-x, 0));
+    let out = '';
+    for (const [letter, steps] of [['E', x], ['N', y], ['S', -y], ['W', -x]]) {
+        const need = Math.max(steps, 0);
+        out += letter.repeat(need);
+    }
+    return out;
 }
