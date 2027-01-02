@@ -1,8 +1,10 @@
-A hallway floor is a row of tiles, numbered from 0. Each tile is white (`1`) or black (`0`). The string `floor` gives the colour of every tile, so `floor[i]` describes tile `i`.
+A hallway floor is a row of tiles, numbered from 0. The string `floor` gives each tile's colour: `floor[i]` is `1` if tile `i` is white and `0` if it is black.
 
-You have `num_carpets` black carpets. Each carpet covers exactly `carpet_len` tiles in a row and must lie fully on the floor. Carpets may overlap, and each one can go anywhere on the floor. A white tile stays visible if no carpet covers it.
+You have `num_carpets` black carpets. Each one covers exactly `carpet_len` tiles in a row and must lie fully on the floor. Carpets may overlap.
 
-Place every carpet so that as few white tiles as possible stay visible. Return that smallest number.
+<figure data-figure="question"></figure>
+
+A white tile stays visible if no carpet covers it. Place the carpets so that as few white tiles as possible stay visible, and return that number.
 
 ## Constraints
 
