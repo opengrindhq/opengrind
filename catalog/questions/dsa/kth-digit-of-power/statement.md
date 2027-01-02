@@ -1,6 +1,10 @@
-Take three non-negative integers `n`, `m` and `k`. Work out `n ^ m`, meaning `n` multiplied by itself `m` times, and `n ^ 0` is 1. Return the digit that sits `k` places in from the units end, where the units digit is place 1.
+You are given three non-negative integers `n`, `m` and `k`. Work out `n ^ m`, which means `n` multiplied by itself `m` times. `n ^ 0` is 1.
 
-`n` and `m` are never both 0, and `k` never exceeds the number of digits in `n ^ m`.
+Return the digit at place `k` of that number. Places are counted from the right: the units digit is at place 1, the digit to its left is at place 2, and so on.
+
+<figure data-figure="question"></figure>
+
+`n` and `m` are never both 0. The number 0 has one digit.
 
 ## Constraints
 
