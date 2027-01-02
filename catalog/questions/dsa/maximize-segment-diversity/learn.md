@@ -23,7 +23,7 @@ Once you fix where the newest part starts, its score is known and the values bef
 - **Cutting at the first repeat.** Ask: "You have one cut. How many repeats does each place for it separate?" Let them run `first-repeat-trap`.
 - **Cutting into equal lengths.** Ask whether length has anything to do with the score. Let them run `even-split-trap`.
 - **Changing one row in place.** Ask which number of parts the box being read belongs to. Let them run `whole-row`: with one part allowed, the total comes out too high.
-- **Ending the newest part one value too late.** Ask which values are in the first `i`. Let them run `rising`: the total is more than the number of values.
+- **Ending the newest part one value too late.** Ask which values the box being filled covers. Let them run `rising`: the total is more than the number of values.
 
 ## Prerequisites
 
