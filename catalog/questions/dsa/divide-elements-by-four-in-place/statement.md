@@ -1,4 +1,6 @@
-Given an array of integers `arr`, replace each element with its value divided by 4, keeping only the integer part. If that quotient is 0, store -1 in that position instead.
+You are given an array of integers `arr`. Replace each element with its value divided by 4, keeping only the integer part. If that quotient is 0, store `-1` there instead.
+
+<figure data-figure="question"></figure>
 
 Change `arr` itself. The function returns nothing.
 
