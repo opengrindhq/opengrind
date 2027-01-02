@@ -3,7 +3,8 @@ class Solution {
         final long MOD = 1000000007L;
         long num = 1, den = 1;
         for (int i = 1; i <= k; i++) {
-            num = num * (n + i) % MOD;
+            int places = n + i;
+            num = num * places % MOD;
             den = den * i % MOD;
         }
         long inv = 1, base = den, e = MOD - 2;
