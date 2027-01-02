@@ -4,6 +4,7 @@ class Solution {
         int[][] ordered = items.clone();
         Arrays.sort(ordered, (a, b) -> Integer.compare(b[0], a[0]));
         boolean[] seen = new boolean[n + 1];
+        // Profits of taken items whose category was already covered. The smallest is last.
         long[] dups = new long[n];
         int dupCount = 0;
         long total = 0;
@@ -18,14 +19,18 @@ class Solution {
                 distinct++;
             }
         }
-        long best = total + distinct * distinct;
+        long topK = total + distinct * distinct;
+        long best = topK;
         for (int i = k; i < n && dupCount > 0; i++) {
             int cat = ordered[i][1];
             if (seen[cat]) continue;
+            // Swap the smallest repeat for an item that brings a new category.
             seen[cat] = true;
             distinct++;
-            total += ordered[i][0] - dups[--dupCount];
-            best = Math.max(best, total + distinct * distinct);
+            long givenUp = dups[--dupCount];
+            total += ordered[i][0] - givenUp;
+            long elegance = total + distinct * distinct;
+            best = Math.max(best, elegance);
         }
         return best;
     }

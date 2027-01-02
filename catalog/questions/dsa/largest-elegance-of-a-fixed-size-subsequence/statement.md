@@ -1,10 +1,14 @@
-You are given a 2D array `items` of length n, where `items[i] = [profit, category]`. Each item has a profit and a category label.
+You are given a list `items`. Each item is a pair `[profit, category]`, and several items may share a category.
 
-Choose a subsequence of exactly `k` items. The order of the items does not change the score.
+Choose a subsequence of exactly `k` items. Order doesn't matter here, so any `k` of the items will do.
 
-The elegance of a chosen subsequence is its total profit plus the square of the number of distinct categories among the chosen items.
+The elegance of the chosen items is their total profit plus the square of the number of distinct categories among them.
 
-Return the largest elegance of any subsequence of exactly `k` items.
+The picture below shows the second example.
+
+<figure data-figure="question"></figure>
+
+Return the largest elegance of any `k` items. It can be too large for 32 bits.
 
 ## Constraints
 

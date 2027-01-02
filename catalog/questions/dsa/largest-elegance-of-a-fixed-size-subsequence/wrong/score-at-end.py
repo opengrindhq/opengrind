@@ -1,5 +1,5 @@
 def find_maximum_elegance(items: list[list[int]], k: int) -> int:
-    # Wrong on purpose: the score is only read after every swap has been made.
+    # Wrong on purpose: the elegance is only worked out after every swap has been made.
     ordered = sorted(items, key=lambda it: -it[0])
     seen = set()
     dups = []
@@ -16,5 +16,6 @@ def find_maximum_elegance(items: list[list[int]], k: int) -> int:
         if cat in seen:
             continue
         seen.add(cat)
-        total += profit - dups.pop()
+        given_up = dups.pop()
+        total += profit - given_up
     return total + len(seen) ** 2
