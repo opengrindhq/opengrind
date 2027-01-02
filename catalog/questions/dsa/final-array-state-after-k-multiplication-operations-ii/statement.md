@@ -1,6 +1,11 @@
-You are given an array `nums`, a number `k` and a `multiplier`. Carry out `k` steps on `nums`. In each step, find the smallest number in the array. If several numbers are tied for smallest, take the one that comes first. Replace it with that number times `multiplier`.
+You are given an array `nums` of positive integers, a number `k` and a `multiplier`. Carry out `k` steps on `nums`. In each step:
 
-After the `k` steps, reduce every number modulo `10^9 + 7`. Reduce only at the very end, not during the steps. Return the final array, in the same order as `nums`.
+1. Find the smallest number in the array. If several are tied for smallest, take the one that comes first.
+2. Replace it with that number times `multiplier`.
+
+After all `k` steps, reduce every number modulo `10^9 + 7`. Reduce only at the very end: every step compares the full numbers. Return the final array, with each number at its original index.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
