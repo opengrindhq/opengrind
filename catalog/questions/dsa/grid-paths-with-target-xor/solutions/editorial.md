@@ -12,7 +12,7 @@ It is correct, because no path is skipped. But the number of paths explodes. Thi
 
 ## Count paths for each value
 
-Look at the values in that list: 3, 1, 3, 3, 1 and 0. They repeat. They have to, because every number is below 16 and so fits in four binary digits. XOR works on each digit separately, so it can't make a fifth one. However many paths there are, they can only have the values 0 to 15.
+Look at the values in that list: 3, 1, 3, 3, 1 and 0. They repeat, and on a big grid they must. Every number is below 16, so it fits in four binary digits. XOR works on each digit separately, so it can't make a fifth one. However many paths there are, they can only have the values 0 to 15.
 
 What do two paths with the same value have in common? The picture below follows two of them through a shared cell.
 
