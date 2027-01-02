@@ -1,5 +1,7 @@
 def max_equal_length(a: list[int], b: list[int]) -> int:
-    if sum(a) != sum(b):
+    sum_a = sum(a)
+    sum_b = sum(b)
+    if sum_a != sum_b:
         return -1
     seen = set()
     total = 0
