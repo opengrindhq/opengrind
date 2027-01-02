@@ -10,6 +10,7 @@ def min_operations(nums: list[int]) -> int:
         if x < 0:
             heapq.heappush(negatives, x)
         while total < 0:
-            total -= heapq.heappop(negatives)
+            lowest = heapq.heappop(negatives)  # the most negative number passed so far
+            total -= lowest
             count += 1
     return count

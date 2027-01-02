@@ -1,9 +1,13 @@
-You are given an array of integers `nums`, indexed from 0. A move takes one element out of its place and appends it at the far right. The other elements keep their relative order.
+You are given a list of integers `nums`. In one move, you take one number out of its place and put it at the right end of the list. The other numbers keep their order.
 
-Find the smallest count of such moves that leaves every running total non-negative. The running total at index `i` adds up `nums[0]` through `nums[i]`.
+A prefix sum is the total of the list's first few numbers: the first one, the first two, and so on up to the whole list.
+
+Return the fewest moves after which no prefix sum is negative. A prefix sum of 0 is fine.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
 - `-10^9 <= nums[i] <= 10^9`
-- The sum of all elements is at least 0, so an answer always exists.
+- The sum of the whole list is at least 0, so there is always an answer.
