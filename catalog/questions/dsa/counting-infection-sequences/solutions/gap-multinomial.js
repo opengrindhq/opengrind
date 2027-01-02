@@ -18,15 +18,19 @@ function numberOfSequence(n, sick) {
     const invFact = new Array(total + 1);
     invFact[total] = inv;
     for (let i = total; i >= 1; i--) invFact[i - 1] = (invFact[i] * BigInt(i)) % MOD;
-    // Groups: before the first sick person, after the last, and between each neighbouring pair.
-    const groups = [sick[0], n - 1 - sick[sick.length - 1]];
-    for (let i = 0; i + 1 < sick.length; i++) groups.push(sick[i + 1] - sick[i] - 1);
+    // Every way to line up the healthy people, allowed or not.
     let ans = fact[total];
-    for (const g of groups) ans = (ans * invFact[g]) % MOD;
-    // A group with sick people on both sides: two choices per member after the first.
-    for (let i = 0; i + 1 < sick.length; i++) {
-        const gap = sick[i + 1] - sick[i] - 1;
-        if (gap > 0) ans = (ans * pow2[gap - 1]) % MOD;
+    let start = 0;
+    // Each sick person closes the group of healthy people before them; n closes the last group.
+    for (let i = 0; i <= sick.length; i++) {
+        const end = i < sick.length ? sick[i] : n;
+        const size = end - start;
+        let allowed = 1n;
+        // Sick on both sides: two choices for everyone but the last one left.
+        if (start > 0 && end < n && size > 0) allowed = pow2[size - 1];
+        // Of this group's line-ups, keep only the allowed ones.
+        ans = (((ans * invFact[size]) % MOD) * allowed) % MOD;
+        start = end + 1;
     }
     return Number(ans);
 }
