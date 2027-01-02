@@ -7,7 +7,8 @@ public:
         string text = s;
         int i = 0;
         while (i < (int)text.size()) {
-            if (text[i] >= '0' && text[i] <= '9') i++;
+            char ch = text[i];
+            if (ch >= '0' && ch <= '9') i++;
             else text.erase(i, 1);
         }
         return text;

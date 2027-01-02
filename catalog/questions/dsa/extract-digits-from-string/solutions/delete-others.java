@@ -3,7 +3,8 @@ class Solution {
         StringBuilder text = new StringBuilder(s);
         int i = 0;
         while (i < text.length()) {
-            if (text.charAt(i) >= '0' && text.charAt(i) <= '9') i++;
+            char ch = text.charAt(i);
+            if (ch >= '0' && ch <= '9') i++;
             else text.deleteCharAt(i);
         }
         return text.toString();

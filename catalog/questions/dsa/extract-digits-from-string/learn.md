@@ -21,9 +21,9 @@ Whether a character stays depends only on that character. So test each one once,
 
 ## Traps
 
-- **Leaving out the last digit.** The test uses `<` where it needs `<=`. Ask: "Does `9` pass your test?" Let them run `nines-trap`.
+- **Leaving out the last digit.** The test uses `<` where it needs `<=`. Ask: "Does 9 pass your test?" Let them run `nines-trap`.
 - **Building an integer.** Zeros at the front are lost. Ask: "What is your number after it reads a zero first?" Let them run `ascending-spaced`.
-- **Returning `0` when there are no digits.** The same integer idea gives `0`, not an empty string. Let them run `letters-only`.
+- **Returning 0 when there are no digits.** The same integer idea gives 0, not an empty string. Let them run `letters-only`.
 - **Stepping forward after a deletion.** The next character slides into the gap and is never read. Ask: "After a deletion, what is at this position now?" Let them run `example-2`.
 
 ## Prerequisites
