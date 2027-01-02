@@ -1,6 +1,10 @@
-Each number `N` in a list gets its own split of divisors. Take every positive divisor of `N`, counting 1 and `N` itself. An even divisor goes into group A, and an odd divisor goes into group B. For each number, report true if the two groups end up the same size, otherwise false.
+You are given a list of positive integers, `numbers`. Values can repeat.
 
-Return one true or false per number, in the same order as the input.
+For each number `N`, take all its positive divisors, including 1 and `N` itself. Put the even ones in one group and the odd ones in another.
+
+<figure data-figure="question"></figure>
+
+Return a list with one value per number, in the same order: `true` if its two groups have the same size, `false` if not.
 
 ## Constraints
 
