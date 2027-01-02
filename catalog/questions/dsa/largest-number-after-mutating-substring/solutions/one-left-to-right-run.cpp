@@ -10,13 +10,14 @@ public:
         while (start < n && change[num[start] - '0'] <= num[start] - '0') {
             start++;
         }
-        // Map from the first improvement while the table keeps each digit the same or larger.
+        // Map from start on, and stop before the first digit that would drop.
         for (int i = start; i < n; i++) {
             int d = num[i] - '0';
-            if (change[d] < d) {
+            int mapped = change[d];
+            if (mapped < d) {
                 break;
             }
-            num[i] = '0' + change[d];
+            num[i] = '0' + mapped;
         }
         return num;
     }

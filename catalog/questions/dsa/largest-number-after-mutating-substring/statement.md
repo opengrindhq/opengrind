@@ -1,8 +1,10 @@
-You get a string `num` of decimal digits, which stands for a very large whole number, and a list `change` of ten digits. Digit `d` maps to the digit `change[d]`.
+You get a string `num` of decimal digits, which stands for a very large whole number. It may begin with zeros. You also get a table, the list `change` of ten digits: digit `d` maps to the digit `change[d]`.
 
-You may pick one substring of `num`, which is a run of neighbouring characters, and replace every digit in it with the digit it maps to. You may also choose to change nothing.
+<figure data-figure="question"></figure>
 
-Return the largest number you can make, as a string. Every choice keeps the same number of digits, so a bigger number is one that is larger at the first position where the two results differ.
+You may pick one substring of `num`, which is a run of neighbouring digits, and replace every digit in it with the digit it maps to. You may also change nothing.
+
+Return the largest number you can make, as a string, keeping any zeros at the front. Every choice keeps the same number of digits, so a bigger number is one that is larger at the first position where the two results differ.
 
 ## Constraints
 
