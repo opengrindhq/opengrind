@@ -1,9 +1,12 @@
 function kthChildGender(n, k) {
-    let x = k - 1;
-    let ones = 0;
-    while (x > 0) {
-        ones += x % 2;
-        x = Math.floor(x / 2);
+    // The parent of index i is i / 2, rounded down. An odd index is a second child,
+    // whose flag is a flip of its parent's. Index 0 is always true.
+    // The index can pass 32 bits, and >> keeps only 32, so this halves with Math.floor.
+    let index = k - 1;
+    let flips = 0;
+    while (index > 0) {
+        flips += index % 2;
+        index = Math.floor(index / 2);
     }
-    return ones % 2 === 0;
+    return flips % 2 === 0;
 }

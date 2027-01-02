@@ -1,5 +1,7 @@
 def kth_child_gender(n: int, k: int) -> bool:
-    # Child at index 2q has its parent's flag and child 2q+1 has the opposite,
-    # so each one-bit in the zero-based position flips the flag.
-    ones = bin(k - 1).count("1")
-    return ones % 2 == 0
+    # The parent of index i is i // 2. An odd index, one whose last bit is 1, is a
+    # second child, whose flag is a flip of its parent's. Halving drops that bit,
+    # so the flips on the way up to the root are the 1 bits of the index.
+    index = k - 1
+    flips = bin(index).count("1")
+    return flips % 2 == 0
