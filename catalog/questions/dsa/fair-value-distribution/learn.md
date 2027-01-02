@@ -24,7 +24,7 @@ A value passed over for one score sits below the value that score gets. Every hi
 - **Giving a leftover copy to a higher score.** Ask: "Is 5 strictly greater than 5?" Let them run `equal-reward-trap`.
 - **Forgetting to check the copies.** Taking the next value up gives two players an item that exists once. Let them run `example-4`.
 - **Settling scores in the order they are listed.** The higher score goes first and the lower one has no room. Let them run `example-2`.
-- **Returning one value per score.** The answer has one value per player, in the order of `points`. Let them run `example-1`.
+- **Returning one value per score.** The answer has one value per player, in the order the players are listed. Let them run `example-1`.
 
 ## Prerequisites
 
