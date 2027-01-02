@@ -5,8 +5,10 @@ def is_k_balanced(head, k):
         values.append(node.val)
         node = node.next
     for i in range(len(values)):
+        # values[i] itself is in neither sum.
         before = sum(values[:i])
         after = sum(values[i + 1:])
-        if abs(before - after) > k:
+        gap = abs(before - after)
+        if gap > k:
             return False
     return True

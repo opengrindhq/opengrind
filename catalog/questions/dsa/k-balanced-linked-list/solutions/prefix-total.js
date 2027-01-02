@@ -1,11 +1,13 @@
 function isKBalanced(head, k) {
     let total = 0;
     for (let node = head; node; node = node.next) total += node.val;
-    let prefix = 0;
+    let before = 0;
     for (let node = head; node; node = node.next) {
-        const diff = 2 * prefix + node.val - total;
-        if (Math.abs(diff) > k) return false;
-        prefix += node.val;
+        // before, this node's value and after always add up to total.
+        const after = total - before - node.val;
+        const gap = Math.abs(before - after);
+        if (gap > k) return false;
+        before += node.val;
     }
     return true;
 }

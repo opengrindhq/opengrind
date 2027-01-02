@@ -2,11 +2,13 @@ class Solution {
     public boolean isKBalanced(ListNode head, int k) {
         long total = 0;
         for (ListNode node = head; node != null; node = node.next) total += node.val;
-        long prefix = 0;
+        long before = 0;
         for (ListNode node = head; node != null; node = node.next) {
-            long diff = 2 * prefix + node.val - total;
-            if (Math.abs(diff) > k) return false;
-            prefix += node.val;
+            // before, this node's value and after always add up to total.
+            long after = total - before - node.val;
+            long gap = Math.abs(before - after);
+            if (gap > k) return false;
+            before += node.val;
         }
         return true;
     }
