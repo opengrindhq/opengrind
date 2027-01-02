@@ -1,6 +1,10 @@
-You get a string `s` and a whole number `k`.
+You get a string `s` and an integer `k`.
 
-Look at every block of identical letters in `s`, where each block is taken as large as it can be: the letters just before and just after it are different letters, or there are none. Return `true` if some block has exactly `k` letters. Otherwise return `false`.
+A **block** is a stretch of identical letters in `s` that can't be made longer on either side. For example, `bbbacc` has three blocks: `bbb`, `a` and `cc`.
+
+Return `true` if some block has exactly `k` letters. Otherwise return `false`. Part of a longer block does not count.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
