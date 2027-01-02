@@ -27,7 +27,7 @@ The picture below shows this. The first step is the supplier with only one box s
 
 <figure data-figure="blocks-run"></figure>
 
-The two totals, 19 and 5, are the same as before, from four steps instead of ten.
+The two totals, 19 and 5, are the same as before, with one step per box size instead of one per package.
 
 ### Check the supplier first
 
