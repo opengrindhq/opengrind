@@ -7,10 +7,9 @@ def k_increasing(arr: list[int], k: int) -> int:
         for i in range(start, n, k):
             before = 0
             for j in range(start, i, k):
-                if arr[j] <= arr[i] and best[j] > before:
-                    before = best[j]
+                if arr[j] <= arr[i]:
+                    before = max(before, best[j])
             best[i] = before + 1
-            if before + 1 > longest:
-                longest = before + 1
+            longest = max(longest, before + 1)
         kept += longest
     return n - kept

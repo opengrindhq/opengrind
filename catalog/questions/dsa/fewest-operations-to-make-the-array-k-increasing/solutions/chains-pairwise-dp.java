@@ -8,10 +8,10 @@ class Solution {
             for (int i = start; i < n; i += k) {
                 int before = 0;
                 for (int j = start; j < i; j += k) {
-                    if (arr[j] <= arr[i] && best[j] > before) before = best[j];
+                    if (arr[j] <= arr[i]) before = Math.max(before, best[j]);
                 }
                 best[i] = before + 1;
-                if (before + 1 > longest) longest = before + 1;
+                longest = Math.max(longest, before + 1);
             }
             kept += longest;
         }

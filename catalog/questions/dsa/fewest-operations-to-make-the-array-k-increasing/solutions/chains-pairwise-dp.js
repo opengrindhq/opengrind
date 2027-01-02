@@ -7,10 +7,10 @@ function kIncreasing(arr, k) {
         for (let i = start; i < n; i += k) {
             let before = 0;
             for (let j = start; j < i; j += k) {
-                if (arr[j] <= arr[i] && best[j] > before) before = best[j];
+                if (arr[j] <= arr[i]) before = Math.max(before, best[j]);
             }
             best[i] = before + 1;
-            if (before + 1 > longest) longest = before + 1;
+            longest = Math.max(longest, before + 1);
         }
         kept += longest;
     }
