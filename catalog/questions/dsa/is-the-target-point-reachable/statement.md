@@ -1,13 +1,15 @@
-An unbounded plane of integer points is your playing field. You begin at the point `(1, 1)`. A single step changes the point you stand on in one of four ways:
+You stand at the point `(1, 1)` on a plane of integer points that has no edges. From a point `(x, y)`, one move takes you to one of these four:
 
-- Take the first coordinate away from the second, which gives `(x, y - x)`.
-- Take the second coordinate away from the first, which gives `(x - y, y)`.
-- Double the first coordinate, which gives `(2 * x, y)`.
-- Double the second coordinate, which gives `(x, 2 * y)`.
+- `(x, y - x)`
+- `(x - y, y)`
+- `(2 * x, y)`
+- `(x, 2 * y)`
 
-The grid extends forever in every direction, so a route may pass through points with zero or negative coordinates.
+<figure data-figure="question"></figure>
 
-Given a target point `(target_x, target_y)`, return `true` if the target can be reached from `(1, 1)` in any number of steps, including zero, and `false` otherwise.
+A route may pass through points with zero or negative coordinates.
+
+Given a target point `(target_x, target_y)`, return `true` if some number of moves takes you from `(1, 1)` to the target, and `false` otherwise. Making no moves is allowed, so the target `(1, 1)` gives `true`.
 
 ## Constraints
 

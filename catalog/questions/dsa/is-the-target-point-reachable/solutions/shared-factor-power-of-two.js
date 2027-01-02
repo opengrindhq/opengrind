@@ -2,9 +2,10 @@ function isReachable(targetX, targetY) {
     let a = targetX;
     let b = targetY;
     while (b !== 0) {
-        const next = a % b;
+        const left = a % b;
         a = b;
-        b = next;
+        b = left;
     }
-    return (a & (a - 1)) === 0;
+    const shared = a;
+    return (shared & (shared - 1)) === 0;
 }
