@@ -12,7 +12,11 @@ public:
         }
         long long best = 0, prefix = 0;
         for (int i = 0; i < n; i++) {
-            best = max(best, prefix | suffix[i + 1] | ((long long)nums[i] << k));
+            long long after = suffix[i + 1];
+            long long others = prefix | after;
+            long long doubled = (long long)nums[i] << k;
+            long long candidate = others | doubled;
+            best = max(best, candidate);
             prefix |= nums[i];
         }
         return best;

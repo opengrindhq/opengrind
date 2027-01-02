@@ -7,7 +7,11 @@ class Solution {
         }
         long best = 0, prefix = 0;
         for (int i = 0; i < n; i++) {
-            best = Math.max(best, prefix | suffix[i + 1] | ((long) nums[i] << k));
+            long after = suffix[i + 1];
+            long others = prefix | after;
+            long doubled = (long) nums[i] << k;
+            long candidate = others | doubled;
+            best = Math.max(best, candidate);
             prefix |= nums[i];
         }
         return best;
