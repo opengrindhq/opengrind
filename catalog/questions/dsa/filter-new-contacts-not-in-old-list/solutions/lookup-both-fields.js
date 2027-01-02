@@ -1,9 +1,15 @@
 function filterNewContacts(oldNames, oldPhones, newNames, newPhones) {
-    const names = new Set(oldNames);
-    const phones = new Set(oldPhones);
+    const seenNames = new Set();
+    const seenPhones = new Set();
+    for (let j = 0; j < oldNames.length; j++) {
+        seenNames.add(oldNames[j]);
+        seenPhones.add(oldPhones[j]);
+    }
     const keep = [];
     for (let i = 0; i < newNames.length; i++) {
-        if (!names.has(newNames[i]) && !phones.has(newPhones[i])) keep.push(i);
+        const nameSeen = seenNames.has(newNames[i]);
+        const phoneSeen = seenPhones.has(newPhones[i]);
+        if (!nameSeen && !phoneSeen) keep.push(i);
     }
     return keep;
 }
