@@ -6,8 +6,9 @@ def max_weighted_sum(arr: list[int]) -> int:
     i = 0
     n = len(arr)
     while i + 1 < n:
-        if arr[i] > arr[i + 1]:
-            total += arr[i] - arr[i + 1]
+        change = arr[i] - arr[i + 1]
+        if change > 0:
+            total += change
             i += 2
         else:
             i += 1
