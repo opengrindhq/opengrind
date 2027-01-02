@@ -1,6 +1,10 @@
-You are given a list of item costs. Form packages so that each package holds one item or two items, and every package has the same total cost. Each item can go into at most one package.
+You are given `item_costs`, the cost of each item in a list. The same cost can appear more than once, and a cost can be `0`.
 
-Choose the common total yourself. Return the largest number of packages you can form.
+Pack items into packages. Each package holds one item or two items, and every package must have the same total cost. You choose that total. An item goes into at most one package, and items may be left over.
+
+<figure data-figure="question"></figure>
+
+Return the largest number of packages you can make.
 
 ## Constraints
 

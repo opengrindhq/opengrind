@@ -8,14 +8,17 @@ class Solution {
         }
         int best = 0;
         for (int target = 0; target <= 2 * top; target++) {
-            int packages = counts.getOrDefault(target, 0);
+            int packages = 0;
             for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-                int x = entry.getKey();
-                int cx = entry.getValue();
-                int y = target - x;
-                if (x > y || x == target || y == target) continue;
-                if (x == y) packages += cx / 2;
-                else packages += Math.min(cx, counts.getOrDefault(y, 0));
+                int cost = entry.getKey();
+                int copies = entry.getValue();
+                int partner = target - cost;
+                int made;
+                if (cost == target) made = copies; // each one is a package alone
+                else if (cost == 0 || partner < cost || !counts.containsKey(partner)) continue; // no pair here, or counted from its smaller cost
+                else if (partner == cost) made = copies / 2;
+                else made = Math.min(copies, counts.get(partner));
+                packages += made;
             }
             best = Math.max(best, packages);
         }
