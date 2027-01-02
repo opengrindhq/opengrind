@@ -3,7 +3,12 @@ function extractHashtagStrings(rows) {
     for (const row of rows) {
         for (const s of row) {
             for (let i = 0; i < s.length; i++) {
-                if (s[i] === '#' && (i === 0 || s[i - 1] === ' ') && i + 1 < s.length && /[A-Za-z0-9]/.test(s[i + 1])) {
+                if (s[i] !== '#') continue;
+                // Past either end of the string counts as a space.
+                const before = i > 0 ? s[i - 1] : ' ';
+                const after = i + 1 < s.length ? s[i + 1] : ' ';
+                const isTag = before === ' ' && /[A-Za-z0-9]/.test(after);
+                if (isTag) {
                     result.push(s);
                     break;
                 }
