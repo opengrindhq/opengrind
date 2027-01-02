@@ -1,8 +1,12 @@
-Given a line of text, return the first word that has an even number of letters and is as long as possible among such words.
+You are given a line of text. Return the first word that has the greatest even length.
 
-A word is a run of lowercase letters. Words may be separated by one or more spaces, and the text may begin or end with spaces.
+A word is a run of lowercase letters. One or more spaces sit between words, and the text may begin or end with spaces.
 
-If several words share the greatest even length, return the one that comes first. If no word has an even length, return "00".
+<figure data-figure="question"></figure>
+
+- Only words with an even number of letters count. A longer word with an odd number of letters is ignored.
+- If several words share the greatest even length, return the one that comes first.
+- If no word has an even length, return `"00"`. This includes a text with no words at all.
 
 ## Constraints
 
