@@ -1,8 +1,10 @@
-Given an array of integers `nums`, look at every non-empty subarray: a run of consecutive elements.
+You are given a non-empty array of integers `nums`. A subarray is a run of one or more neighbouring elements.
 
-For a subarray, add its first element to its last element, then subtract the sum of the elements between them. A subarray with one element is a special case: its value is just that element, not twice it. A subarray with two elements has no middle, so its value is the sum of the two.
+The value of a subarray is its first element plus its last element, minus the sum of the elements between them. Two elements have nothing between them, so their value is just their sum. A subarray of one element is worth that element, counted once.
 
-Return the largest value over all non-empty subarrays.
+<figure data-figure="question"></figure>
+
+Return the largest value of any subarray. It can be negative.
 
 ## Constraints
 
