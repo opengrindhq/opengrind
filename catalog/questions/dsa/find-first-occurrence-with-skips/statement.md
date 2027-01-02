@@ -1,6 +1,8 @@
-You are given a row of `N` heights, numbered from position 0, and two integers `K` and `H`. Neighbouring heights differ by at most `K`: for every position `i` from 0 to `N - 2`, the absolute difference between `heights[i]` and `heights[i + 1]` is at most `K`.
+You are given a row of `N` heights, numbered from position 0, and two integers `K` and `H`. Any two heights next to each other differ by at most `K`. Heights may repeat.
 
-Return the smallest position `i` where `heights[i]` equals `H`. If `H` does not appear anywhere in the row, return -1.
+<figure data-figure="question"></figure>
+
+Return the smallest position `i` where `heights[i]` equals `H`. If `H` is nowhere in the row, return -1.
 
 ## Constraints
 
@@ -8,4 +10,4 @@ Return the smallest position `i` where `heights[i]` equals `H`. If `H` does not 
 - `1 <= K <= 10^9`
 - `1 <= heights[i] <= 10^9`
 - `1 <= H <= 10^9`
-- Adjacent heights differ by at most `K`.
+- `|heights[i] - heights[i + 1]| <= K` for every `i` from 0 to `N - 2`
