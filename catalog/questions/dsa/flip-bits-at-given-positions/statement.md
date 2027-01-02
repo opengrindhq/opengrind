@@ -1,6 +1,8 @@
-You are given an integer `num` and a list `positions` of bit positions. Position 1 is the lowest bit of `num`, the one worth 1 in binary. Position 2 is worth 2, position 3 is worth 4, and so on up to position 31.
+You are given an integer `num` and a list `positions`. Each entry of the list is the position of a bit of `num`. Position 1 is the lowest bit, worth 1. Position 2 is worth 2, position 3 is worth 4, and so on, doubling up to position 31.
 
-For each position in the list, in order, flip the bit of `num` at that position: a 0 becomes 1 and a 1 becomes 0. If a position appears more than once, each listed occurrence flips that bit again.
+Go through the list in order. For each position, flip the bit there: a 0 becomes 1, and a 1 becomes 0. A position can appear more than once, and each appearance flips its bit again.
+
+<figure data-figure="question"></figure>
 
 Return the number you end up with.
 
