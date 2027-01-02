@@ -1,13 +1,15 @@
 def minimum_operations(grid: list[list[int]]) -> int:
     rows, cols = len(grid), len(grid[0])
-    counts = [[0] * 10 for _ in range(cols)]
+    # changes[j][v]: how many cells of column j must change to make it all v.
+    changes = [[rows] * 10 for _ in range(cols)]
     for row in grid:
-        for j, value in enumerate(row):
-            counts[j][value] += 1
+        for col, value in enumerate(row):
+            changes[col][value] -= 1
     # best[v]: fewest changes for the columns so far, when the latest column is all v.
-    best = [rows - counts[0][v] for v in range(10)]
+    best = changes[0]
     for j in range(1, cols):
         order = sorted(range(10), key=lambda v: best[v])
         cheapest, runner_up = order[0], order[1]
-        best = [rows - counts[j][v] + best[runner_up if v == cheapest else cheapest] for v in range(10)]
-    return min(best)
+        best = [changes[j][v] + best[runner_up if v == cheapest else cheapest] for v in range(10)]
+    last = best.index(min(best))
+    return best[last]
