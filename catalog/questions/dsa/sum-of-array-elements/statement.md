@@ -1,5 +1,9 @@
 Given an array of integers `nums`, return the sum of all its elements.
 
+Elements can be positive, negative or zero, and values can repeat.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 10^5`
