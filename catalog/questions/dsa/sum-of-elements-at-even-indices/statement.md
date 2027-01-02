@@ -1,4 +1,8 @@
-Given an integer array `nums`, return the sum of the elements located at even indices. Index 0 counts as even, so `nums[0]` is always included.
+Given an integer array `nums`, return the sum of the elements at even indices.
+
+Indices start at 0, and 0 counts as even, so `nums[0]` is always included. Only the index has to be even. The element itself can be even or odd.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
