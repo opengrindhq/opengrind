@@ -1,18 +1,20 @@
-def count_pyramids(grid: list[list[int]]) -> int:
-    def count_apexes(rows):
-        # rows run from the base outward. A fertile cell is one more than the shortest of the three cells
-        # below it; `below` and `height` are padded with a zero at each end so edge cells see barren ground.
-        width = len(rows[0])
-        below = [0] * (width + 2)
-        total = 0
-        for row in rows:
-            height = [0] * (width + 2)
-            for c in range(width):
-                if row[c]:
-                    height[c + 1] = 1 + min(below[c], below[c + 1], below[c + 2])
-                    total += height[c + 1] - 1
+def count_pyramids(grid):
+    rows = len(grid)
+    cols = len(grid[0])
+    total = 0
+    # Step -1 walks from the bottom row up, for pyramids. Step 1 walks from the top row down, for inverse pyramids.
+    for step in (-1, 1):
+        first = rows - 1 if step < 0 else 0
+        # `below` holds the heights of the row just finished. A zero added at each end stands for the barren
+        # ground outside the plot.
+        below = [0] * (cols + 2)
+        for i in range(rows):
+            r = first + i * step
+            height = [0] * (cols + 2)
+            for c in range(cols):
+                if grid[r][c]:
+                    smallest = min(below[c], below[c + 1], below[c + 2])
+                    height[c + 1] = smallest + 1
+                    total += smallest
             below = height
-        return total
-
-    # A pyramid has its apex on top, so its base is the bottom row. An inverse pyramid is the reverse.
-    return count_apexes(grid[::-1]) + count_apexes(grid)
+    return total
