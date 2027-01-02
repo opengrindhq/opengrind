@@ -16,7 +16,7 @@ Each wizard is one fixed point, and the two manas only decide which point wins. 
 6. How much work is that for 5,000 wizards and 5,000 potions?
 7. Look at the formula for one wizard's wait. Which parts change with the potions, and which never do?
 8. Draw each wizard as a point: skill before it across, skill with it up. Show `drop-points` at its start. Which way is good for a point?
-9. A point sits below the straight line joining two others. Can it ever give the largest wait alone? Step through `drop-points`.
+9. A point sits below the straight line from a point on its left to one on its right. Can it ever give the largest wait alone? Step through `drop-points`.
 10. The line that is left gets flatter to the right. What does that say about the wait as you walk along it? Show `search-line`, then step through it.
 
 ## Traps

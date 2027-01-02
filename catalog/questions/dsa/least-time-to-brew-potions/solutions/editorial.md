@@ -38,7 +38,7 @@ The picture below runs all three pairs of the fourth example. Each test rules ou
 
 ### Why nothing is missed
 
-A point leaves the line only when one of two others is at least as good for every pair of manas. In the search, a stretch that gains nothing means no later stretch gains either, because each is flatter. A stretch that gains means every earlier one did too.
+A point leaves the line only when, for every pair of manas, one of two others is at least as good. In the search, a stretch that gains nothing means no later stretch gains either, because each is flatter. A stretch that gains means every earlier one did too.
 
 Keep the top edge, not the bottom one. On the fourth example, the bottom edge gives 49, but the answer is 63. A dropped point here is one on or *below* the line.
 
