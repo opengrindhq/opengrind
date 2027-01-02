@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <climits>
 #include <numeric>
 #include <vector>
@@ -28,8 +29,10 @@ public:
                 if (best[served] == INF) continue;
                 int freeBits = full ^ served;
                 for (int group = freeBits; group > 0; group = (group - 1) & freeBits) {
+                    int covered = served | group;
                     long long total = best[served] + cost[group];
-                    if (total < upcoming[served | group]) upcoming[served | group] = total;
+                    long long kept = min(upcoming[covered], total);
+                    upcoming[covered] = kept;
                 }
             }
             best = upcoming;
