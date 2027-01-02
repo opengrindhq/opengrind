@@ -7,6 +7,7 @@ def equal_split_cuts(text: str) -> list[int]:
         for j in range(i + 1, n + 1):
             piece = text[i:j]
             a = piece.count('a')
-            if a == half_a and len(piece) - a == half_b:
+            b = len(piece) - a
+            if a == half_a and b == half_b:
                 return [i, j]
     return []
