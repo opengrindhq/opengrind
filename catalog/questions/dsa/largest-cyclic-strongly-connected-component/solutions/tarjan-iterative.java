@@ -17,14 +17,15 @@ class Solution {
         int[] workPos = new int[n];
         int wtop = 0;
         int counter = 0, best = 0;
+        int written;  // the last low written on reaching a node or using an edge back
         for (int start = 0; start < n; start++) {
             if (index[start] != -1) continue;
-            index[start] = low[start] = counter++;
             stk[top++] = start;
             onStack[start] = true;
             workV[wtop] = start;
             workPos[wtop] = 0;
             wtop++;
+            index[start] = low[start] = written = counter++;
             while (wtop > 0) {
                 int v = workV[wtop - 1];
                 int pos = workPos[wtop - 1];
@@ -32,14 +33,14 @@ class Solution {
                     workPos[wtop - 1]++;
                     int w = adj.get(v).get(pos);
                     if (index[w] == -1) {
-                        index[w] = low[w] = counter++;
                         stk[top++] = w;
                         onStack[w] = true;
                         workV[wtop] = w;
                         workPos[wtop] = 0;
                         wtop++;
+                        index[w] = low[w] = written = counter++;
                     } else if (onStack[w]) {
-                        low[v] = Math.min(low[v], index[w]);
+                        low[v] = written = Math.min(low[v], index[w]);
                     }
                 } else {
                     wtop--;
@@ -54,7 +55,8 @@ class Solution {
                             onStack[x] = false;
                             size++;
                         } while (x != v);
-                        if ((size > 1 || selfLoop[v]) && size > best) best = size;
+                        boolean cyclic = size > 1 || selfLoop[v];
+                        if (cyclic && size > best) best = size;
                     }
                 }
             }
