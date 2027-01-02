@@ -1,4 +1,12 @@
 function wholeWordTags(sentence, tags) {
-    const words = new Set(sentence.toLowerCase().split(" ").filter(w => w.length > 0));
-    return tags.filter(tag => words.has(tag.toLowerCase()));
+    const words = new Set();
+    for (const word of sentence.toLowerCase().split(" ")) {
+        if (word.length > 0) words.add(word);
+    }
+    const result = [];
+    for (const tag of tags) {
+        const lowered = tag.toLowerCase();
+        if (words.has(lowered)) result.push(tag);
+    }
+    return result;
 }

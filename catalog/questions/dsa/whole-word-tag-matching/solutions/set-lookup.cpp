@@ -18,12 +18,12 @@ public:
             }
         }
         if (!word.empty()) words.insert(word);
-        vector<string> out;
+        vector<string> result;
         for (const string& tag : tags) {
-            string lower;
-            for (char c : tag) lower += (char)tolower((unsigned char)c);
-            if (words.count(lower)) out.push_back(tag);
+            string lowered;
+            for (char c : tag) lowered += (char)tolower((unsigned char)c);
+            if (words.count(lowered)) result.push_back(tag);
         }
-        return out;
+        return result;
     }
 };
