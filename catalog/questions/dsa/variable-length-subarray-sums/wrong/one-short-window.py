@@ -6,5 +6,6 @@ def subarray_sum(nums: list[int]) -> int:
     total = 0
     for i, x in enumerate(nums):
         start = max(0, i - x + 1)
-        total += prefix[i + 1] - prefix[start]
+        window_sum = prefix[i + 1] - prefix[start]
+        total += window_sum
     return total
