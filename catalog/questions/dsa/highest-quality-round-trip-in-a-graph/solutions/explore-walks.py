@@ -13,12 +13,13 @@ def best_round_trip(values: list[int], edges: list[list[int]], max_time: int) ->
         nonlocal best
         if node == 0:
             best = max(best, quality)
+        seconds_left = max_time - spent
         for nxt, time in roads[node]:
-            if spent + time > max_time:
+            if time > seconds_left:
                 continue
-            first_visit = times_on_trip[nxt] == 0
+            gain = values[nxt] if times_on_trip[nxt] == 0 else 0
             times_on_trip[nxt] += 1
-            explore(nxt, spent + time, quality + (values[nxt] if first_visit else 0))
+            explore(nxt, spent + time, quality + gain)
             times_on_trip[nxt] -= 1
 
     explore(0, 0, values[0])

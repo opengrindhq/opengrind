@@ -24,12 +24,13 @@ private:
                  const vector<vector<pair<int, int>>>& roads, vector<int>& timesOnTrip,
                  int maxTime, int& best) {
         if (node == 0) best = max(best, quality);
+        int secondsLeft = maxTime - spent;
         for (auto [next, time] : roads[node]) {
-            if (spent + time > maxTime) continue;
-            bool firstVisit = timesOnTrip[next] == 0;
+            if (time > secondsLeft) continue;
+            int gain = timesOnTrip[next] == 0 ? values[next] : 0;
             timesOnTrip[next]++;
-            explore(next, spent + time, quality + (firstVisit ? values[next] : 0), values, roads,
-                    timesOnTrip, maxTime, best);
+            explore(next, spent + time, quality + gain, values, roads, timesOnTrip,
+                    maxTime, best);
             timesOnTrip[next]--;
         }
     }

@@ -17,13 +17,14 @@ class Solution {
     private void explore(int node, int spent, int quality, int[] values, List<List<int[]>> roads,
                          int[] timesOnTrip, int maxTime, int[] best) {
         if (node == 0) best[0] = Math.max(best[0], quality);
+        int secondsLeft = maxTime - spent;
         for (int[] road : roads.get(node)) {
             int next = road[0], time = road[1];
-            if (spent + time > maxTime) continue;
-            boolean firstVisit = timesOnTrip[next] == 0;
+            if (time > secondsLeft) continue;
+            int gain = timesOnTrip[next] == 0 ? values[next] : 0;
             timesOnTrip[next]++;
-            explore(next, spent + time, quality + (firstVisit ? values[next] : 0), values, roads,
-                    timesOnTrip, maxTime, best);
+            explore(next, spent + time, quality + gain, values, roads, timesOnTrip,
+                    maxTime, best);
             timesOnTrip[next]--;
         }
     }

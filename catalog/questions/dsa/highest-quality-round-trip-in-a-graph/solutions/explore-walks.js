@@ -15,11 +15,12 @@ function bestRoundTrip(values, edges, maxTime) {
     let best = values[0];
     const explore = (node, spent, quality) => {
         if (node === 0) best = Math.max(best, quality);
+        const secondsLeft = maxTime - spent;
         for (const [next, time] of roads[node]) {
-            if (spent + time > maxTime) continue;
-            const firstVisit = timesOnTrip[next] === 0;
+            if (time > secondsLeft) continue;
+            const gain = timesOnTrip[next] === 0 ? values[next] : 0;
             timesOnTrip[next]++;
-            explore(next, spent + time, quality + (firstVisit ? values[next] : 0));
+            explore(next, spent + time, quality + gain);
             timesOnTrip[next]--;
         }
     };
