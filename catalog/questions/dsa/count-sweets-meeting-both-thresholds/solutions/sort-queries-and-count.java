@@ -27,8 +27,9 @@ class Solution {
                 added++;
                 p++;
             }
+            int upTo = upperBound(expirySorted, y);
             int atOrBelow = 0;
-            for (int i = upperBound(expirySorted, y); i > 0; i -= i & -i) {
+            for (int i = upTo; i > 0; i -= i & -i) {
                 atOrBelow += tree[i];
             }
             answers[j] = added - atOrBelow;

@@ -25,8 +25,9 @@ public:
                 added++;
                 p++;
             }
+            int upTo = upper_bound(expirySorted.begin(), expirySorted.end(), y) - expirySorted.begin();
             int atOrBelow = 0;
-            for (int i = upper_bound(expirySorted.begin(), expirySorted.end(), y) - expirySorted.begin(); i > 0; i -= i & -i) atOrBelow += tree[i];
+            for (int i = upTo; i > 0; i -= i & -i) atOrBelow += tree[i];
             answers[j] = added - atOrBelow;
         }
         return answers;
