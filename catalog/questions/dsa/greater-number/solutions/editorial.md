@@ -44,7 +44,7 @@ It is tempting to return the number with the larger size, ignoring the sign. The
 
 <figure data-figure="farther-from-zero"></figure>
 
-Distance from zero says how far a number is, but not on which side. It agrees with the real order only when neither number is below zero.
+Distance from zero says how far a number is, but not on which side. It is a safe guide only when neither number is below zero.
 
 ### Cost
 
