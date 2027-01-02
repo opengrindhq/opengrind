@@ -1,8 +1,10 @@
-Two inputs arrive: a list of integers `nums`, and a positive number `k`. We look for subsequences that follow a rule about their neighbors.
+You are given a list of positive integers `nums` and a positive integer `k`.
 
-A subsequence keeps the order of `nums`, but it may drop any values. Take a subsequence and look at each pair of neighboring values, adding the two together and taking the remainder after division by `k`. The subsequence is accepted when every one of those remainders is the same. A subsequence with one or two values is accepted automatically.
+A subsequence keeps some of the values of `nums`, in their original order. It is valid when the sum of every two neighboring values in it leaves the same remainder when divided by `k`. A subsequence of one or two values is always valid.
 
-Report how many values the longest accepted subsequence holds.
+Return the length of the longest valid subsequence.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
