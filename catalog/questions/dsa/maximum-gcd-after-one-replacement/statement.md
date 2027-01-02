@@ -1,8 +1,14 @@
-You are given `T` test cases. Test case `t` has an array `A` of `N` integers and a bound `M`.
+You are given `T` test cases. Each one has an array `A` of `N` positive integers and a bound `M`.
 
-For each test case, you may replace at most one element of `A` with any integer `X` where `1 <= X <= M`. You may also leave the array as it is. Return the largest GCD the array can have after this choice. The GCD of an array is the largest integer that divides every element.
+In each test case, you may replace at most one element of `A` with any integer from `1` to `M`. You may also leave the array as it is. Return the largest GCD the array can have.
 
-The input is two lists: `arrays`, holding each test case's array, and `bounds`, holding each test case's `M` in the same order. Return one answer per test case, in the same order.
+The GCD of an array is the largest integer that divides every element. The GCD of an array with one element is that element.
+
+The input is two lists. `arrays` holds the array of each test case, and `bounds` holds each `M` in the same order. Return a list with one answer per test case, in that order.
+
+<figure data-figure="question"></figure>
+
+The picture shows the first example, with `A = [8, 12, 5, 20]` and `M = 6`.
 
 ## Constraints
 

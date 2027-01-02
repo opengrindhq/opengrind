@@ -24,11 +24,13 @@ function maxGcdAfterReplace(arrays, bounds) {
         }
         const freq = new Array(hi + 1).fill(0);
         for (const x of a) freq[x]++;
+        const top = Math.min(m, hi);
+        const need = n - 1;
         let best = whole;
-        for (let d = Math.min(m, hi); d > best; d--) {
+        for (let d = top; d > whole; d--) {
             let hits = 0;
             for (let k = d; k <= hi; k += d) hits += freq[k];
-            if (hits >= n - 1) {
+            if (hits >= need) {
                 best = d;
                 break;
             }
