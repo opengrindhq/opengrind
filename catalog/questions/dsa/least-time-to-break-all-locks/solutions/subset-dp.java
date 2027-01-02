@@ -7,12 +7,14 @@ class Solution {
         best[0] = 0;
         for (int mask = 0; mask < (1 << n); mask++) {
             if (best[mask] == Integer.MAX_VALUE) continue;
-            int factor = 1 + Integer.bitCount(mask) * k;
+            int broken = Integer.bitCount(mask);
+            int factor = 1 + broken * k;
             for (int i = 0; i < n; i++) {
                 if ((mask >> i & 1) == 1) continue;
+                int nxt = mask | 1 << i;
                 int minutes = (strength[i] + factor - 1) / factor;  // rounded up
-                int next = mask | 1 << i;
-                best[next] = Math.min(best[next], best[mask] + minutes);
+                int cost = best[mask] + minutes;
+                best[nxt] = Math.min(best[nxt], cost);
             }
         }
         return best[(1 << n) - 1];

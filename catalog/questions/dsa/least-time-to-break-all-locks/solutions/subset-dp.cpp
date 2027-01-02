@@ -12,12 +12,14 @@ public:
         best[0] = 0;
         for (int mask = 0; mask < (1 << n); mask++) {
             if (best[mask] == INT_MAX) continue;
-            int factor = 1 + __builtin_popcount(mask) * k;
+            int broken = __builtin_popcount(mask);
+            int factor = 1 + broken * k;
             for (int i = 0; i < n; i++) {
                 if (mask >> i & 1) continue;
+                int nxt = mask | 1 << i;
                 int minutes = (strength[i] + factor - 1) / factor;  // rounded up
-                int next = mask | 1 << i;
-                best[next] = min(best[next], best[mask] + minutes);
+                int cost = best[mask] + minutes;
+                best[nxt] = min(best[nxt], cost);
             }
         }
         return best[(1 << n) - 1];
