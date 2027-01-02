@@ -16,8 +16,10 @@ function fillSquare(grid, r, c, span, base) {
     }
     const half = span / 2;
     const block = half * half;
-    fillSquare(grid, r, c + half, half, base);
-    fillSquare(grid, r + half, c + half, half, base + block);
-    fillSquare(grid, r + half, c, half, base + 2 * block);
-    fillSquare(grid, r, c, half, base + 3 * block);
+    // The first value of each quarter, laid out as the quarters are.
+    const starts = [[base + 3 * block, base], [base + 2 * block, base + block]];
+    fillSquare(grid, r, c + half, half, starts[0][1]);
+    fillSquare(grid, r + half, c + half, half, starts[1][1]);
+    fillSquare(grid, r + half, c, half, starts[1][0]);
+    fillSquare(grid, r, c, half, starts[0][0]);
 }
