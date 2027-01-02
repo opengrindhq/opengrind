@@ -1,8 +1,12 @@
-Build a table that converts a range of Fahrenheit temperatures to Celsius, returned as a list of strings (nothing is printed).
+Convert a range of Fahrenheit temperatures to Celsius.
 
-Given three integers `start`, `end` and `step`, take each Fahrenheit value `F` that is `start`, `start + step`, `start + 2 * step` and so on, up to and including `end`. For each one, compute its Celsius value as `(F - 32) * 5 / 9`, rounded down to an integer (toward negative infinity).
+You are given three integers `start`, `end` and `step`. Take the Fahrenheit values `start`, `start + step`, `start + 2 * step` and so on, as long as the value is at most `end`. The value `end` is included only when a step lands on it.
 
-Return one string per value, in the order the values are visited. Each string is `F`, a single space, then the Celsius value.
+The Celsius value of `F` is `(F - 32) * 5 / 9`, rounded down to an integer. Rounding down always goes toward negative infinity, so `-3.3` becomes `-4`.
+
+Return a list of strings, one for each value, in the order above. Each string is `F`, one space, then the Celsius value.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
