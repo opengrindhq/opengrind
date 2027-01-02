@@ -1,14 +1,17 @@
-You are given two arrays, `nums` and `removeQueries`, both of length n. Query i deletes the value sitting at position `removeQueries[i]` of `nums`. A deleted position stays empty from then on.
+You are given an array `nums` of n positive integers, and an array `removeQueries` that lists every index of `nums` exactly once, in some order.
 
-The values that remain form runs. A run is a stretch of neighbouring positions that are all still filled, with no empty spot inside it. The worth of a run is the total of its values.
+Remove the numbers one at a time. Query `i` removes the number at index `removeQueries[i]`. It leaves a gap: the other numbers keep their places.
 
-After each query, look at every run and take the biggest worth. If nothing is left, that biggest worth is 0.
+A **segment** is a longest possible stretch of neighbouring numbers that are all still there, with no gap inside. Its sum is the total of its numbers.
 
-Build a list `answer` with n entries. The entry at index i holds the biggest worth found once queries 0 through i have been applied. Each index shows up in `removeQueries` at most once.
+<figure data-figure="question"></figure>
+
+Return an array `answer` of length n, where `answer[i]` is the largest sum of any segment after queries `0` to `i`. When no numbers are left, the largest sum is 0.
 
 ## Constraints
+
 - `n == nums.length == removeQueries.length`
 - `1 <= n <= 10^5`
 - `1 <= nums[i] <= 10^9`
 - `0 <= removeQueries[i] < n`
-- All values in `removeQueries` are unique.
+- All values in `removeQueries` are different.
