@@ -1,8 +1,15 @@
 You are given an array `values` of integers. Its length is always odd.
 
-Repeat the following until only one element is left. Pick an element that has a neighbor on both sides, so the first and the last element can never be picked. Remove it, then merge its two neighbors into one element whose value is the sum of the two. The removed element is gone for good.
+Repeat this step until one value is left:
 
-Return the largest value the final element can have.
+1. Pick any value except the first and the last one.
+2. Remove it, and merge its two neighbors into one value: their sum.
+
+The removed value is gone for good, and each step leaves the array two values shorter.
+
+Return the largest value you can end with.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

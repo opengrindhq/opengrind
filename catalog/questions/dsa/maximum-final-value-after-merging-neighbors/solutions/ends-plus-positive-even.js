@@ -1,8 +1,11 @@
 function maxFinal(values) {
-    const n = values.length;
-    let total = values[0] + values[n - 1];
-    for (let i = 2; i < n - 2; i += 2) {
-        total += Math.max(0, values[i]);
+    const last = values.length - 1;
+    let total = 0;
+    for (let i = 0; i <= last; i += 2) {
+        // An end can't be removed, so it always counts. Any other value counts only if it helps.
+        const isEnd = i === 0 || i === last;
+        const gain = isEnd ? values[i] : Math.max(0, values[i]);
+        total += gain;
     }
     return total;
 }
