@@ -1,23 +1,30 @@
 class Solution {
     public int[] eatCandies(int[] sizes) {
-        int n = sizes.length;
-        int leftTotal = sizes[0];
-        int rightTotal = 0;
+        int leftTotal = sizes[0], rightTotal = 0;
         int moves = 1;
-        int lo = 1, hi = n - 1;
-        int prev = leftTotal;
+        int last = sizes[0];  // what the previous move took
+        int lo = 1, hi = sizes.length - 1;  // the candies still in the row
         boolean leftTurn = false;
         while (lo <= hi) {
-            int s = 0;
+            int taken = 0;
+            while (lo <= hi && taken <= last) {
+                int candy;
+                if (leftTurn) {
+                    candy = sizes[lo];
+                    lo++;
+                } else {
+                    candy = sizes[hi];
+                    hi--;
+                }
+                taken += candy;
+            }
             if (leftTurn) {
-                while (lo <= hi && s <= prev) { s += sizes[lo]; lo++; }
-                leftTotal += s;
+                leftTotal += taken;
             } else {
-                while (lo <= hi && s <= prev) { s += sizes[hi]; hi--; }
-                rightTotal += s;
+                rightTotal += taken;
             }
             moves++;
-            prev = s;
+            last = taken;
             leftTurn = !leftTurn;
         }
         return new int[] {moves, leftTotal, rightTotal};
