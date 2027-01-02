@@ -2,7 +2,7 @@ import heapq
 
 
 def minimum_weight(n: int, edges: list[list[int]], src1: int, src2: int, dest: int) -> int:
-    INF = 1 << 62
+    INF = float("inf")
     forward = [[] for _ in range(n)]
     backward = [[] for _ in range(n)]
     for a, b, w in edges:
@@ -28,5 +28,6 @@ def minimum_weight(n: int, edges: list[list[int]], src1: int, src2: int, dest: i
     to_dest = dijkstra(backward, dest)
     best = INF
     for v in range(n):
-        best = min(best, from_src1[v] + from_src2[v] + to_dest[v])
+        total = from_src1[v] + from_src2[v] + to_dest[v]
+        best = min(best, total)
     return -1 if best >= INF else best

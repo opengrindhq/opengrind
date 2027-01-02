@@ -1,10 +1,17 @@
 You get a directed graph with `n` nodes, numbered from 0 to `n - 1`. `edges[i]` is `[from, to, weight]`: a one-way edge that goes from `from` to `to` and costs `weight`.
 
-You are also given three different nodes: `src1`, `src2` and `dest`. Choose a set of edges so that `dest` can be reached from `src1` using only the chosen edges, and also reached from `src2` using only the chosen edges. The cost of a set is the total weight of its edges.
+You are also given three different nodes: `src1`, `src2` and `dest`. Choose a set of edges so that, using only the chosen edges:
 
-Several edges may join the same pair of nodes.
+- `dest` can be reached from `src1`, and
+- `dest` can be reached from `src2`.
+
+The cost of a set is the total weight of its edges. An edge that both routes use is counted once.
 
 Return the lowest possible cost, or `-1` if no such set exists.
+
+<figure data-figure="question"></figure>
+
+Several edges may go from one node to the same other node.
 
 ## Constraints
 
