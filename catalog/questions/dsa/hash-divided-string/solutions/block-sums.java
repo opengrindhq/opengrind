@@ -4,9 +4,12 @@ class Solution {
         for (int start = 0; start < s.length(); start += k) {
             int total = 0;
             for (int i = start; i < start + k; i++) {
-                total += s.charAt(i) - 'a';
+                int value = s.charAt(i) - 'a';
+                total += value;
             }
-            result.append((char) ('a' + total % 26));
+            int rest = total % 26;
+            char letter = (char) ('a' + rest);
+            result.append(letter);
         }
         return result.toString();
     }
