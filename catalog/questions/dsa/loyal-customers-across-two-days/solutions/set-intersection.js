@@ -1,19 +1,20 @@
 function loyalCustomers(firstCustomers, firstPages, secondCustomers, secondPages) {
     const first = new Map();
-    firstCustomers.forEach((c, i) => {
-        if (!first.has(c)) first.set(c, new Set());
-        first.get(c).add(firstPages[i]);
-    });
     const second = new Map();
-    secondCustomers.forEach((c, i) => {
-        if (!second.has(c)) second.set(c, new Set());
-        second.get(c).add(secondPages[i]);
+    firstCustomers.forEach((customer, i) => {
+        if (!first.has(customer)) first.set(customer, new Set());
+        first.get(customer).add(firstPages[i]);
+    });
+    secondCustomers.forEach((customer, i) => {
+        if (!second.has(customer)) second.set(customer, new Set());
+        second.get(customer).add(secondPages[i]);
     });
     const result = [];
     for (const [customer, pages] of first) {
         if (!second.has(customer)) continue;
-        const all = new Set([...pages, ...second.get(customer)]);
-        if (all.size >= 2) result.push(customer);
+        // A page viewed on both days is in the joined set once.
+        const together = new Set([...pages, ...second.get(customer)]);
+        if (together.size >= 2) result.push(customer);
     }
     return result;
 }
