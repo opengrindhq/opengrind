@@ -20,10 +20,10 @@ Start the run at the first letter that can go down. Keep going while letters go 
 
 ## Traps
 
-- **Running on past the next `a`.** Ask: "What does that `a` turn into?" Let them run `stop-at-a`.
-- **Returning an all-`a` string unchanged.** Ask whether doing nothing is allowed. Let them run `all-a-run`.
+- **Running on past the next a.** Ask: "What does that a turn into?" Let them run `stop-at-a`.
+- **Returning an all-a string unchanged.** Ask whether doing nothing is allowed. Let them run `all-a-run`.
 - **Changing only one letter.** Ask whether the letter after it could go down too. Let them run `repeated-b`.
-- **Starting the run on a leading `a`.** Ask what comes first in the result. Let them run `leading-a-run`.
+- **Starting the run on a leading a.** Ask what comes first in the result. Let them run `leading-a-run`.
 
 ## Prerequisites
 
