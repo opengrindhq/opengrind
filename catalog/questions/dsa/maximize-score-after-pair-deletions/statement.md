@@ -1,8 +1,14 @@
-Given an integer array `nums`, repeat the following operation until at most 2 elements remain. Each operation removes two elements in one of three ways: the first two elements, the last two elements, or the first and the last element. The score of an operation is the sum of the two removed elements.
+You are given an integer array `nums`. While more than two elements remain, do one removal. Each removal takes two elements in one of three ways:
 
-If two elements remain from the start, no operation is done.
+- the first two elements,
+- the last two elements,
+- the first and the last element.
 
-Return the maximum total score you can get.
+A removal scores the sum of the two elements it takes. Stop when one or two elements remain. What remains scores nothing.
+
+<figure data-figure="question"></figure>
+
+Return the highest total score you can get. If `nums` starts with two elements, no removal is done and the score is `0`. Elements can be negative, and so can the answer.
 
 ## Constraints
 
