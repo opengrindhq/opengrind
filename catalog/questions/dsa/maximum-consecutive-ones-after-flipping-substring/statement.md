@@ -1,8 +1,10 @@
-You are given a binary string `s` that holds only the characters `0` and `1`, plus a whole number `k`.
+You are given a string `s` made only of the characters `0` and `1`, and a whole number `k`.
 
-Pick one stretch of exactly `k` consecutive characters of `s`, anywhere along it. Every `0` that falls inside the stretch becomes a `1`. Characters outside the stretch keep their values.
+Make one edit. Pick any `k` neighbouring characters of `s` and turn every `0` among them into a `1`. The ones among them stay as they are, and so does everything outside them.
 
-Return the length of the longest block of `1`s that can appear in the string after this single edit.
+<figure data-figure="question"></figure>
+
+Return the length of the longest block of neighbouring `1`s the string can have after the edit.
 
 ## Constraints
 
