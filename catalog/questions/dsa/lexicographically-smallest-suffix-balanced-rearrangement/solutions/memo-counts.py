@@ -6,9 +6,11 @@ def balanced_rearrangement(s: str, k: int) -> str:
     def feasible(state: tuple[int, ...]) -> bool:
         if state in memo:
             return memo[state]
-        if max(state) - min(state) > k:
+        remaining = sum(state)
+        gap = max(state) - min(state)
+        if gap > k:
             ok = False
-        elif sum(state) == 0:
+        elif remaining == 0:
             ok = True
         else:
             ok = any(feasible(state[:i] + (state[i] - 1,) + state[i + 1:])
