@@ -1,12 +1,13 @@
 class Solution {
     public int maxCoins(int[][] grid) {
-        int free = 0, busy = 0;
+        // empty: the best total when the latest column has no coin; taken: when it has one.
+        int empty = 0, taken = 0;
         for (int j = 0; j < grid[0].length; j++) {
-            int best = Math.max(grid[0][j], grid[1][j]);
-            int nextFree = Math.max(free, busy);
-            busy = free + best;
-            free = nextFree;
+            int coin = Math.max(grid[0][j], grid[1][j]);
+            int nextEmpty = Math.max(empty, taken);
+            taken = empty + coin;
+            empty = nextEmpty;
         }
-        return Math.max(free, busy);
+        return Math.max(empty, taken);
     }
 }
