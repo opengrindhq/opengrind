@@ -1,6 +1,5 @@
-#include <algorithm>
-#include <unordered_map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 using namespace std;
 
@@ -9,9 +8,14 @@ public:
     string divideIntoIncreasing(vector<int>& nums, int k) {
         unordered_map<int, int> counts;
         int most = 0;
+        long long need = 0;
         for (int x : nums) {
-            most = max(most, ++counts[x]);
+            int c = ++counts[x];
+            if (c > most) {
+                most = c;                   // one more copy, one more subsequence
+                need = (long long)most * k;  // and k more places to fill
+            }
         }
-        return (long long)most * k <= (long long)nums.size() ? "YES" : "NO";
+        return need <= (long long)nums.size() ? "YES" : "NO";
     }
 };
