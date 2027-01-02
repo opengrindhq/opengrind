@@ -3,7 +3,7 @@ def frog_jumps(depth: int, up: int, down: int) -> int:
     jumps = 0
     while True:
         jumps += 1
-        height += up
-        if height >= depth:
-            return jumps
-        height -= down
+        top = height + up
+        if top >= depth:
+            return jumps  # out: no slide after this jump
+        height = top - down
