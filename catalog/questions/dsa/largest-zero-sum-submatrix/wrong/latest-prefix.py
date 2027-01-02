@@ -10,9 +10,11 @@ def largest_zero_sum_submatrix(matrix: list[list[int]]) -> int:
             height = bottom - top + 1
             last_seen = {0: 0}
             total = 0
-            for j in range(m):
-                total += column_sums[j]
-                if total in last_seen:
-                    best = max(best, height * (j + 1 - last_seen[total]))
-                last_seen[total] = j + 1
+            for right in range(m):
+                total += column_sums[right]
+                added = right + 1
+                last = last_seen.get(total, added)
+                width = added - last  # 0 when the total is new
+                best = max(best, height * width)
+                last_seen[total] = added
     return best
