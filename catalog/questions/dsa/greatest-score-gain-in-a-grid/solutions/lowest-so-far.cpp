@@ -12,10 +12,14 @@ public:
         int best = INT_MIN;
         for (int i = 0; i < m; i++) {
             for (int j = 0; j < n; j++) {
-                int before = INF;
-                if (i > 0) before = min(before, lowest[i - 1][j]);
-                if (j > 0) before = min(before, lowest[i][j - 1]);
-                if (before != INF) best = max(best, grid[i][j] - before);
+                // The rectangles above and to the left together cover every cell a move here can start from.
+                int above = i > 0 ? lowest[i - 1][j] : INF;
+                int left = j > 0 ? lowest[i][j - 1] : INF;
+                int before = min(above, left);
+                if (before < INF) {
+                    int gain = grid[i][j] - before;
+                    best = max(best, gain);
+                }
                 lowest[i][j] = min(grid[i][j], before);
             }
         }
