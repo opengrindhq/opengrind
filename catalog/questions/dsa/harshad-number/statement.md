@@ -1,6 +1,8 @@
-A whole number counts as a Harshad number when it divides evenly by the sum of its own digits.
+A positive integer is a Harshad number when it divides evenly by the sum of its own digits.
 
-Given a whole number `x`, report the total of its digits when `x` is a Harshad number. If it is not, report `-1` instead.
+You are given a positive integer `x`. If `x` is a Harshad number, return the sum of its digits. If it is not, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

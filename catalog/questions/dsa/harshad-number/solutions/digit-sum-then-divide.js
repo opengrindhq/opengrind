@@ -1,7 +1,11 @@
 function sumOfTheDigitsOfHarshadNumber(x) {
     let digitSum = 0;
-    for (let rest = x; rest > 0; rest = Math.floor(rest / 10)) {
-        digitSum += rest % 10;
+    let rest = x;
+    while (rest > 0) {
+        const digit = rest % 10;
+        digitSum += digit;
+        rest = Math.floor(rest / 10);
     }
-    return x % digitSum === 0 ? digitSum : -1;
+    const leftOver = x % digitSum;
+    return leftOver === 0 ? digitSum : -1;
 }
