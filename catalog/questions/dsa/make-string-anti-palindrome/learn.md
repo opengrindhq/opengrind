@@ -8,7 +8,7 @@ Cut the alphabetical list of letters in the middle. At most one letter is in bot
 
 ## Questions that lead there
 
-1. Show `question`. Which two positions does the first box form a pair with, and what may they not do?
+1. Show `question`. Which position is paired with the first box, and what may those two not do?
 2. What is the smallest arrangement if you ignore the pairs?
 3. Show `arrangements`. At the first step, where does that arrangement break, and why there?
 4. Step through the rest. Which row never changes?
@@ -23,7 +23,7 @@ Cut the alphabetical list of letters in the middle. At most one letter is in bot
 
 - **Returning the letters in alphabetical order.** Ask which two letters meet in the middle. Let them run `sorted-fails-trap`.
 - **Filling the back from the end of the string inward.** The small letters land in the positions that matter least. Let them run `mixed-ten`.
-- **Swapping a clashing letter with the last one.** It removes the clash, but it moves a large letter forward. Let them run `four-letters-three`.
+- **Swapping a clashing letter with the last one.** It can remove the clash, but it moves a large letter forward. Let them run `example-1`.
 - **Forgetting the count check.** Ask how many pairs three copies of a letter need. Let them run `example-2`.
 
 ## Prerequisites
