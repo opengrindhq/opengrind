@@ -6,9 +6,9 @@ def fewest_insertions(target, arr):
     # tails[k]: the smallest place in target that ends an in-order run of length k + 1
     tails = []
     for value in arr:
-        if value not in position:
+        p = position.get(value)
+        if p is None:
             continue
-        p = position[value]
         k = bisect_left(tails, p)
         if k == len(tails):
             tails.append(p)
