@@ -1,14 +1,16 @@
-There are `m` candy types, numbered 1 to `m`. Each candy type gets a cost, and the costs form a permutation of 1 to `m`: every cost from 1 to `m` is used exactly once.
+There are `m` candy types, numbered from 1 to `m`. You set their costs. Each cost from 1 to `m` is used exactly once, so no two candies cost the same.
 
-You are given `n` triples `[L, R, X]`. A triple means that `X` pieces of every candy from number `L` to number `R`, inclusive, are bought. Several triples can cover the same candy, and each purchase counts on its own.
+You are given a list `triples`. Each triple `[L, R, X]` buys `X` pieces of every candy from `L` to `R`, both included. Several triples can cover the same candy, and then their pieces add up. A candy that no triple covers is never bought, but it still gets a cost.
 
-The total cost is the sum, over every purchase, of the cost of the candy bought. Choose the costs so that this total is as small as possible. Among all cost assignments with the smallest total, return the lexicographically smallest one, comparing `answer[0]`, then `answer[1]`, and so on.
+The total is the sum of the costs of all the pieces bought. Choose the costs that make the total as small as possible.
 
-Return `answer`, a list of `m` integers, where `answer[i]` is the cost of candy number `i + 1`.
+Return a list `answer` of `m` integers, where `answer[i]` is the cost of candy `i + 1`. If several choices give the smallest total, return the lexicographically smallest one: the one with the smaller number at the first place where they differ.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= m <= 10^5`
-- `1 <= n <= 10^5`, the number of triples
+- `1 <= triples.length <= 10^5`
 - `1 <= L <= R <= m` for every triple
 - `1 <= X <= 10^4` for every triple

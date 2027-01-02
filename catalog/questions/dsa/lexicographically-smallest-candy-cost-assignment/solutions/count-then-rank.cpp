@@ -8,23 +8,29 @@ public:
     vector<int> candyCosts(int m, vector<vector<int>>& triples) {
         vector<long long> diff(m + 2, 0);
         for (auto& t : triples) {
-            diff[t[0]] += t[2];
-            diff[t[1] + 1] -= t[2];
+            int left = t[0], right = t[1], x = t[2];
+            diff[left] += x;
+            int after = right + 1;  // the first candy past the triple
+            diff[after] -= x;
         }
-        vector<long long> count(m);
-        long long running = 0;
-        for (int i = 1; i <= m; i++) {
-            running += diff[i];
-            count[i - 1] = running;
+        vector<long long> count(m + 1, 0);
+        long long total = 0;
+        for (int candy = 1; candy <= m; candy++) {
+            total += diff[candy];
+            count[candy] = total;
         }
         vector<int> order(m);
-        iota(order.begin(), order.end(), 0);
+        iota(order.begin(), order.end(), 1);
+        // Most bought first, and the lower number first when two are bought equally often.
         sort(order.begin(), order.end(), [&](int a, int b) {
             if (count[a] != count[b]) return count[a] > count[b];
             return a < b;
         });
         vector<int> answer(m);
-        for (int r = 0; r < m; r++) answer[order[r]] = r + 1;
+        for (int cost = 1; cost <= m; cost++) {
+            int candy = order[cost - 1];
+            answer[candy - 1] = cost;
+        }
         return answer;
     }
 };
