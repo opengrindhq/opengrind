@@ -23,7 +23,7 @@ A quarter follows the same rule as the whole grid. Only its first value differs,
 
 - **Swapping the last two quarters.** The top-left is the largest, not the bottom-left. Ask: "Which quarter comes third?" Let them run `n-one`.
 - **Starting every square at 0.** Ask: "Does this quarter know where its values begin?" It passes `n-one`, so let them run `example-1`.
-- **Taking `half` as the size of a block.** A quarter has `half` rows of `half` cells. It passes `n-one` too. Let them run `example-1`.
+- **Counting a quarter by its side.** A quarter of side 2 holds 4 values, not 2. It passes `n-one` too. Let them run `example-1`.
 - **Stopping at 2 by 2 squares.** With `n = 0` the grid is one cell, so the cutting never stops. Let them run `example-2`.
 
 ## Prerequisites
