@@ -1,18 +1,22 @@
 def max_sum(arr1: list[int], arr2: list[int]) -> int:
-    # best[s]: the best score so far when index i is kept (s = 0) or swapped (s = 1).
+    # best[c]: the best score so far when the last index is kept (c = 0) or swapped (c = 1).
     n = len(arr1)
-
-    def top(i, s):
-        return arr1[i] if s == 0 else arr2[i]
-
-    def bottom(i, s):
-        return arr2[i] if s == 0 else arr1[i]
-
-    best = [abs(arr1[0] - arr2[0])] * 2
+    first = abs(arr1[0] - arr2[0])
+    best = [first, first]
     for i in range(1, n):
+        kept, swapped = best
+        bottom_kept = arr2[i - 1]
+        bottom_swapped = arr1[i - 1]
+        gap = abs(arr1[i] - arr2[i])
         next_best = [0, 0]
-        for t in range(2):
-            from_prev = max(best[s] + abs(top(i, t) - bottom(i - 1, s)) for s in range(2))
-            next_best[t] = from_prev + abs(top(i, t) - bottom(i, t))
+        for choice in range(2):
+            top = arr1[i] if choice == 0 else arr2[i]
+            link_kept = abs(top - bottom_kept)
+            link_swapped = abs(top - bottom_swapped)
+            from_kept = kept + link_kept
+            from_swapped = swapped + link_swapped
+            total = max(from_kept, from_swapped) + gap
+            next_best[choice] = total
         best = next_best
-    return max(best)
+    result = max(best)
+    return result
