@@ -24,7 +24,7 @@ Two paths that reach a cell with the same XOR get the same numbers after it, so 
 - **Starting the first cell at value 0.** Ask: "Is the first cell's number part of the XOR?" Let them run `example-1`.
 - **Adding the neighbours' counts without XORing in this cell's number.** Ask: "A path arrives with value 1 and this cell holds 3. What is its value now?" Let them run `example-1`.
 - **Keeping only yes or no for each value.** Ask: "How many paths have this value here?" Let them run `example-2`.
-- **Keeping only the paths whose value is `k` so far.** Ask: "Can a path that isn't at `k` now still end there?" Let them run `example-4`.
+- **Keeping only the paths whose value already equals the target.** Ask: "Can a path with another value now still end on the target?" Let them run `example-4`.
 - **Leaving out the modulo.** Ask how many paths a big grid of zeros has. Let them run `zeros-40`.
 
 ## Prerequisites
