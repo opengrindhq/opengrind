@@ -7,12 +7,15 @@ function maxEqualPackages(itemCosts) {
     }
     let best = 0;
     for (let target = 0; target <= 2 * top; target++) {
-        let packages = counts.get(target) || 0;
-        for (const [x, cx] of counts) {
-            const y = target - x;
-            if (x > y || x === target || y === target) continue;
-            if (x === y) packages += Math.floor(cx / 2);
-            else packages += Math.min(cx, counts.get(y) || 0);
+        let packages = 0;
+        for (const [cost, copies] of counts) {
+            const partner = target - cost;
+            let made;
+            if (cost === target) made = copies; // each one is a package alone
+            else if (cost === 0 || partner < cost || !counts.has(partner)) continue; // no pair here, or counted from its smaller cost
+            else if (partner === cost) made = Math.floor(copies / 2);
+            else made = Math.min(copies, counts.get(partner));
+            packages += made;
         }
         best = Math.max(best, packages);
     }
