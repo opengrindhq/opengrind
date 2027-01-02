@@ -13,29 +13,29 @@ function countEdgeDeletions(n, k, m) {
             binom[i][j] = (binom[i - 1][j - 1] + binom[i - 1][j]) % mod;
         }
     }
+    // graphs[size]: all graphs on size vertices, connected or not
     const graphs = [];
-    for (let s = 0; s <= n; s++) {
-        graphs.push(powMod(2n, BigInt(s * (s - 1) / 2), mod));
+    for (let size = 0; size <= n; size++) {
+        graphs.push(powMod(2n, BigInt(size * (size - 1) / 2), mod));
     }
-    const conn = new Array(n + 1).fill(0n);
-    for (let s = 1; s <= n; s++) {
-        let total = graphs[s];
-        for (let t = 1; t < s; t++) {
-            const term = binom[s - 1][t - 1] * conn[t] % mod * graphs[s - t] % mod;
-            total = (total - term + mod) % mod;
-        }
-        conn[s] = total;
-    }
+    const conn = connectedCounts(n, mod, binom, graphs);
+    // ways[size][pieces]: graphs on size vertices in exactly that many pieces
     const ways = Array.from({length: n + 1}, () => new Array(k + 1).fill(0n));
     ways[0][0] = 1n % mod;
     for (let size = 1; size <= n; size++) {
-        for (let comps = 1; comps <= Math.min(k, size); comps++) {
-            let total = 0n;
-            for (let s = 1; s <= size; s++) {
-                const term = binom[size - 1][s - 1] * conn[s] % mod * ways[size - s][comps - 1] % mod;
-                total = (total + term) % mod;
+        for (let pieces = 1; pieces <= Math.min(k, size); pieces++) {
+            // splits[piece]: graphs where vertex 1's piece has that many vertices
+            const splits = new Array(size + 1).fill(0n);
+            for (let piece = 1; piece <= size; piece++) {
+                const others = size - piece;
+                const choose = binom[size - 1][piece - 1];
+                splits[piece] = choose * conn[piece] % mod * ways[others][pieces - 1] % mod;
             }
-            ways[size][comps] = total;
+            let total = 0n;
+            for (const split of splits) {
+                total += split;
+            }
+            ways[size][pieces] = total % mod;
         }
     }
     let answer = ways[n][k];
@@ -43,6 +43,23 @@ function countEdgeDeletions(n, k, m) {
         answer = (answer - 1n + mod) % mod;
     }
     return Number(answer);
+}
+
+function connectedCounts(n, mod, binom, graphs) {
+    // conn[size]: connected graphs on size vertices
+    const conn = new Array(n + 1).fill(0n);
+    for (let size = 1; size <= n; size++) {
+        let left = graphs[size];
+        // take away the graphs where vertex 1's piece misses someone
+        for (let piece = 1; piece < size; piece++) {
+            const others = size - piece;
+            const choose = binom[size - 1][piece - 1];
+            const split = choose * conn[piece] % mod * graphs[others] % mod;
+            left = (left - split + mod) % mod;
+        }
+        conn[size] = left;
+    }
+    return conn;
 }
 
 function powMod(base, exp, mod) {
