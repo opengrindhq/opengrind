@@ -1,8 +1,13 @@
-You have two lists of whole numbers, `nums1` and `nums2`, of the same length, and a limit `x`.
+You have two lists of integers of the same length, `nums1` and `nums2`, and a limit `x`.
 
-Every second, each value in `nums1` grows by the matching value in `nums2`. Right after that growth, you may reset one value of your choice to zero. At most one value can be reset each second, and you may skip resetting in any second.
+Every second, two things happen in order:
 
-Return the fewest seconds after which the sum of `nums1` is at most `x`, or -1 if no number of seconds makes that possible. If the sum is already at most `x` before any second passes, the answer is 0.
+1. Each value `nums1[i]` grows by `nums2[i]`.
+2. You may reset one value of `nums1` to zero. A reset value keeps growing in later seconds.
+
+Return the fewest seconds after which the sum of `nums1` can be at most `x`, or -1 if that is never possible. If the sum is at most `x` at the start, the answer is 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
