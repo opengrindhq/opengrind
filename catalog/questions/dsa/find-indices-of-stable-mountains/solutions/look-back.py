@@ -1,2 +1,7 @@
 def stable_mountains(height, threshold):
-    return [i for i in range(1, len(height)) if height[i - 1] > threshold]
+    stable = []
+    for i in range(1, len(height)):
+        front = i - 1
+        if height[front] > threshold:
+            stable.append(i)
+    return stable
