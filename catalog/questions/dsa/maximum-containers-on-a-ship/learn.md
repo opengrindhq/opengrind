@@ -23,7 +23,7 @@ The load can't pass either limit, and a load the size of the lower count obeys b
 
 - **Leaving out the deck.** Ask: "How many containers fit on the deck if they weigh nothing?" Let them run `heavy-cap-small-deck`.
 - **Rounding up.** Ask what 8 containers of weight 4 weigh. Let them run `example-1`.
-- **Using `n` for the number of cells.** Ask them to count the cells on the drawn deck. Let them run `example-1`.
+- **Counting one row of the deck as the whole deck.** Ask them to count the cells on the drawn deck. Let them run `example-1`.
 - **Stopping when the total equals the limit.** This one is in the loading loop. Let them run `exact-weight`.
 
 ## Prerequisites
