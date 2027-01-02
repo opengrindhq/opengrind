@@ -26,8 +26,7 @@ def balanced_rearrangement(s: str, k: int) -> str:
         for i, c in enumerate(letters):
             if state[i] > 0:
                 nxt = state[:i] + (state[i] - 1,) + state[i + 1:]
-                can_finish = feasible(nxt)
-                if can_finish:
+                if feasible(nxt):
                     out.append(c)
                     state = nxt
                     break

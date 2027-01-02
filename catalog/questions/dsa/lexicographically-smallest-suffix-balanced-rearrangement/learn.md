@@ -22,9 +22,9 @@ The letters not placed yet are the ending. So the rule for that ending depends o
 ## Traps
 
 - **Skipping the whole string.** It is a suffix too. Let them run `lead-heavy-trap`, where the answer is `"-1"`.
-- **Forgetting letters that have run out.** They count as zero. Comparing only the letters present returns `aabb` on `example-1`.
+- **Forgetting letters that have run out.** They count as zero. Comparing only the letters present returns "aabb" on `example-1`.
 - **Sorting and stopping there.** The sorted string is smallest, but its ending may hold one letter only. Let them run `pairs-k1`.
-- **Checking the letters placed, not the letters left.** The rule is about endings. Let them run `max-length-k1`, where only the second way gives the right start.
+- **Checking the letters placed, not the letters left.** The rule is about endings. Let them run `max-length-k1`. The answer starts "abab", and counting the letters placed gives "abcd".
 
 ## Prerequisites
 
