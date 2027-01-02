@@ -4,15 +4,11 @@ class Solution {
         for (int start = 0; start + window <= order.length; start++) {
             int[] candidate = order.clone();
             Arrays.sort(candidate, start, start + window);
-            if (best == null || lexGreater(candidate, best)) best = candidate;
+            // Walk to the first position where the two arrays differ.
+            int differs = 0;
+            while (best != null && differs < order.length - 1 && candidate[differs] == best[differs]) differs++;
+            if (best == null || candidate[differs] > best[differs]) best = candidate;
         }
         return best;
-    }
-
-    private boolean lexGreater(int[] a, int[] b) {
-        for (int i = 0; i < a.length; i++) {
-            if (a[i] != b[i]) return a[i] > b[i];
-        }
-        return false;
     }
 }
