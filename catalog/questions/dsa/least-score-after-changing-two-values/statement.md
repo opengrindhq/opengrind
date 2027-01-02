@@ -1,8 +1,10 @@
-You are given a list `values` of whole numbers. The gap between two entries is the size of their difference, so the gap between 3 and 10 is 7.
+You are given a list `values` of whole numbers. The gap between two entries is the larger one minus the smaller one. Two equal entries have a gap of 0.
 
-The low score of the list is the smallest gap between any two of its entries. The high score is the largest gap between any two of its entries. The score is the low score plus the high score.
+The low score is the smallest gap between any two entries. The high score is the largest gap between any two entries. The score of the list is the low score plus the high score.
 
-You must change exactly two entries of the list. Each new value can be any whole number. Return the least score the list can have after the two changes.
+<figure data-figure="question"></figure>
+
+Change exactly two entries of the list. Each new value can be any whole number, including one already in the list. Return the least score the list can have after the two changes.
 
 ## Constraints
 
