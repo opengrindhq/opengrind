@@ -8,7 +8,8 @@ def dft(x: list[float]) -> list[float]:
         re = 0.0
         im = 0.0
         for t in range(n):
-            angle = -2 * math.pi * k * t / n
+            parts = k * t
+            angle = -2 * math.pi * parts / n
             re += x[t] * math.cos(angle)
             im += x[t] * math.sin(angle)
         out.append(re)
