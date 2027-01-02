@@ -14,7 +14,7 @@ Every step does the same thing to the last two terms. So two steps make one rule
 4. How many steps is that when `n` is a billion?
 5. What changes from one step to the next, and what stays the same?
 6. Show `two-steps` at its first stage. What does each row of the table say? Why is the bottom row 1 and 0?
-7. Follow the step by itself. How much of the newer term ends up in the new one? Show the second stage, then the check.
+7. Do the step twice in a row. How much of the newer term ends up in the new one? Show the second stage, then the check.
 8. If two steps make one jump, what do two of those jumps make?
 9. We stand at F(1) and want F(6). How many steps away is it, and which jumps add up to that?
 10. Show `doubling`, then step through it. When is a jump taken, and when is it only doubled?
