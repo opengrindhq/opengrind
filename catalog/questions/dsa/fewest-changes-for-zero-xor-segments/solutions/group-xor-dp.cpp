@@ -5,7 +5,10 @@ using namespace std;
 class Solution {
 public:
     int minChanges(vector<int>& nums, int k) {
-        const int V = 1024;
+        // V is the smallest power of two above every value, 1024 at most: no XOR of the values reaches it.
+        int top = *max_element(nums.begin(), nums.end());
+        int V = 1;
+        while (V < 1024 && V <= top) V *= 2;
         const int INF = 1000000000;
         int n = nums.size();
         vector<int> dp(V, INF);
@@ -20,9 +23,10 @@ public:
             }
             int cheapest = *min_element(dp.begin(), dp.end());
             // A value no position in the group holds costs size; the cheapest state covers every value not present.
-            vector<int> fresh(V, cheapest + size);
+            int cost = size;
+            vector<int> fresh(V, cheapest + cost);
             for (int v : present) {
-                int cost = size - cnt[v];
+                cost = size - cnt[v];
                 for (int x = 0; x < V; x++) fresh[x] = min(fresh[x], dp[x ^ v] + cost);
             }
             dp = fresh;

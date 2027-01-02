@@ -1,8 +1,10 @@
-You get `nums` and an integer `k`. For each start index `i` with `i + k <= nums.length`, the window starting at `i` is the `k` consecutive values from `nums[i]` to `nums[i + k - 1]`. Its XOR is those values XORed together.
+You get a list of integers `nums` and a window length `k`. A window is `k` values that stand next to each other in `nums`. Its XOR is all of those values XORed together.
 
 In one change, you replace any single value with any non-negative integer.
 
-Return the fewest changes needed so that the XOR of every window is zero.
+<figure data-figure="question"></figure>
+
+Return the fewest changes that make the XOR of every window zero. If every window's XOR is zero already, return 0.
 
 ## Constraints
 
