@@ -21,9 +21,9 @@ A block can stand for several letters, but a letter has only one code. So go fro
 
 ## Traps
 
-- **One letter per code.** Turning the keys round keeps only one of the letters that share a code. Ask: "Which letter does `pq` stand for here?" Let them run `shared-code-trap`.
+- **One letter per code.** Turning the keys round keeps only one of the letters that share a code. Ask: "Which letters could this block stand for?" Let them run `shared-code-trap`.
 - **A set of codes.** A set only says that some word gives the code, not how many. Ask: "How many words gave this code?" Let them run `mixed-codes`.
-- **Skipping a letter that is not a key.** The rest of the word can then match by accident. Ask what the code of `cart` should be. Let them run `example-4`.
+- **Skipping a letter that is not a key.** The rest of the word can then match by accident. Ask what the code of a word should be when one letter has none. Let them run `example-4`.
 
 ## Prerequisites
 
