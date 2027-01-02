@@ -24,7 +24,7 @@ One edit can change only the run it lands in and the runs beside it, three at mo
 - **Never lowering the best.** Ask what happens when an edit lands inside the longest run. Let them run `shrinking-best`: the answer is 2, not 3.
 - **Fixing only the left side.** An edit also decides whether a run starts one place to its right. Let them run `merge-two-runs`: the answer is 5, not 3.
 - **Trusting the top of the heap.** Its length may have no run left. Let them run `shrinking-best` with the count check taken out.
-- **Recounting too few runs.** Taking out only the run that holds the edit misses the ones beside it. Let them run `split-middle`.
+- **Recounting too few runs.** Taking out only the run that holds the edit misses the ones beside it. Let them run `two-blocks`: the second answer is 3, not 4.
 - **Starting each edit from the first string.** The edits add up. Let them run `alternating-letters`.
 
 ## Prerequisites
