@@ -39,31 +39,40 @@ function minMoves(nums, k, maxChanges) {
             else lo = mid + 1;
         }
         const left = lo, right = t - left;
-        return a * left - (prefix[s] - prefix[s - left]) + (prefix[s + right] - prefix[s]) - a * right;
+        const leftSum = prefix[s] - prefix[s - left];
+        const rightSum = prefix[s + right] - prefix[s];
+        const leftMoves = a * left - leftSum;
+        const rightMoves = rightSum - a * right;
+        return leftMoves + rightMoves;
     };
-    const solve = (a, s, c, jlo, jhi) => {
+    const solve = (a, b, c, jlo, jhi) => {
         if (jlo > jhi) return Infinity;
-        const cnt = upperBound(ones, a + c) - lowerBound(ones, a - c);
+        // Take t existing ones, nearest first, and created = k - t creations that cost c each.
+        const first = lowerBound(ones, a - c), end = upperBound(ones, a + c);
+        const cnt = end - first;
         const t = Math.min(Math.max(cnt, jlo), jhi);
-        return nearestSum(a, s, t) + (k - t) * c;
+        const created = k - t;
+        const slides = nearestSum(a, b, t);
+        const total = slides + created * c;
+        return total;
     };
 
     let best = Infinity;
     for (let a = 0; a < n; a++) {
-        const s = lowerBound(ones, a);
-        const isOne = s < q && ones[s] === a;
+        const b = lowerBound(ones, a);
+        const isOne = b < q && ones[b] === a;
         const r = upperBound(ones, a);
         let dn = Infinity;
-        if (s > 0) dn = a - ones[s - 1];
+        if (b > 0) dn = a - ones[b - 1];
         if (r < q) dn = Math.min(dn, ones[r] - a);
         const z = lowerBound(zeros, a);
         let dz = Infinity;
         if (z > 0) dz = a - zeros[z - 1];
         const z2 = upperBound(zeros, a);
         if (z2 < zeros.length) dz = Math.min(dz, zeros[z2] - a);
-        if (q >= k) best = Math.min(best, nearestSum(a, s, k));
-        if (dz < Infinity) best = Math.min(best, solve(a, s, 1 + dz, Math.max(0, k - maxChanges), Math.min(k, q)));
-        if (dn < dz) best = Math.min(best, solve(a, s, 1 + dn, Math.max(isOne ? 2 : 1, k - maxChanges), Math.min(k, q)));
+        if (q >= k) best = Math.min(best, nearestSum(a, b, k));
+        if (dz < Infinity) best = Math.min(best, solve(a, b, 1 + dz, Math.max(0, k - maxChanges), Math.min(k, q)));
+        if (dn < dz) best = Math.min(best, solve(a, b, 1 + dn, Math.max(isOne ? 2 : 1, k - maxChanges), Math.min(k, q)));
     }
     return best;
 }
