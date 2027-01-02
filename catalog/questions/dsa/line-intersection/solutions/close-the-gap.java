@@ -1,0 +1,22 @@
+class Solution {
+    public double[] lineIntersection(int[] a, int[] b, int[] p, int[] q) {
+        int abx = b[0] - a[0], aby = b[1] - a[1];
+        if (p[0] == q[0]) {
+            // PQ goes straight up, so it has no single height at an x. Read AB's height there.
+            if (abx == 0) return new double[]{-1.0, -1.0};
+            return new double[]{p[0], a[1] + (double) aby * (p[0] - a[0]) / abx};
+        }
+        double gapA = pqAbove(a[0], a[1], p, q);
+        double gapB = pqAbove(b[0], b[1], p, q);
+        double closes = gapA - gapB;
+        if (closes == 0) return new double[]{-1.0, -1.0};
+        double steps = gapA / closes;
+        double x = a[0] + steps * abx, y = a[1] + steps * aby;
+        return new double[]{x, y};
+    }
+
+    /** How far line PQ is above the point (x, y). Below zero when PQ is under it. */
+    private double pqAbove(long x, long y, int[] p, int[] q) {
+        return (double) ((p[1] - y) * (q[0] - p[0]) + (q[1] - p[1]) * (x - p[0])) / (q[0] - p[0]);
+    }
+}
