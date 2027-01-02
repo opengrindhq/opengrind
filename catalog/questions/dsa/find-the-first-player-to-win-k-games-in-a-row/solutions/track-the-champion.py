@@ -11,11 +11,12 @@ def find_winning_player(skills: list[int], k: int) -> int:
             return champion
         challenger = queue.popleft()
         if skills[champion] > skills[challenger]:
+            loser = challenger
             streak += 1
-            queue.append(challenger)
         else:
-            queue.append(champion)
+            loser = champion
             champion = challenger
             streak = 1
+        queue.append(loser)
         if streak == k:
             return champion

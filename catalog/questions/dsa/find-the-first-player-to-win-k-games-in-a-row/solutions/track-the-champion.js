@@ -9,23 +9,25 @@ function findWinningPlayer(skills, k) {
     for (let i = 1; i < n; i++) {
         if (skills[i] > skills[strongest]) strongest = i;
     }
-    // A plain array with a moving head stands in for the queue.
-    const waiting = [];
-    for (let i = 1; i < n; i++) waiting.push(i);
-    let head = 0;
+    // A plain array with a moving front stands in for the queue. At most n - 1 games are played.
+    const queue = [];
+    for (let i = 1; i < n; i++) queue.push(i);
+    let front = 0;
     let champion = 0;
     let streak = 0;
     while (true) {
         if (champion === strongest) return champion;
-        const challenger = waiting[head++];
+        const challenger = queue[front++];
+        let loser;
         if (skills[champion] > skills[challenger]) {
+            loser = challenger;
             streak++;
-            waiting.push(challenger);
         } else {
-            waiting.push(champion);
+            loser = champion;
             champion = challenger;
             streak = 1;
         }
+        queue.push(loser);
         if (streak === k) return champion;
     }
 }
