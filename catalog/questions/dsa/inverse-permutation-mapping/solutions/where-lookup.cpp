@@ -6,10 +6,16 @@ public:
     vector<int> findPositions(vector<int>& a, vector<int>& b) {
         int n = b.size();
         vector<int> where(n + 1, 0);
-        for (int j = 0; j < n; j++) where[b[j]] = j + 1;
+        for (int j = 0; j < n; j++) {
+            int value = b[j];
+            int position = j + 1;
+            where[value] = position;
+        }
         vector<int> result;
-        result.reserve(a.size());
-        for (int value : a) result.push_back(where[value]);
+        for (int wanted : a) {
+            int answer = where[wanted];
+            result.push_back(answer);
+        }
         return result;
     }
 };
