@@ -2,9 +2,12 @@ def max_equal_sum(stack1: list[int], stack2: list[int], stack3: list[int]) -> in
     stacks = [stack1, stack2, stack3]
     sums = [sum(s) for s in stacks]
     tops = [len(s) - 1 for s in stacks]
-    while sums[0] != sums[1] or sums[1] != sums[2]:
-        # A shared sum can't exceed the smallest sum, so the largest stack has to come down.
-        k = sums.index(max(sums))
-        sums[k] -= stacks[k][tops[k]]
+    largest, limit = max(sums), min(sums)
+    while largest > limit:
+        # No shared sum can be above the smallest sum, so the largest stack has to come down.
+        k = sums.index(largest)
+        item = stacks[k][tops[k]]
+        sums[k] -= item
         tops[k] -= 1
-    return sums[0]
+        largest, limit = max(sums), min(sums)
+    return limit
