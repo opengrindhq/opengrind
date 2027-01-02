@@ -24,7 +24,7 @@ Moving one meeting always joins the two gaps beside it. Its own length becomes f
 - **Every meeting can leave.** Ask whether there is always a gap long enough. Let them run `long-first-meeting-stuck`.
 - **A gap beside the meeting counts as room.** Ask what moving into the next-door gap really does. Let them run `longest-gap-touches-it`.
 - **A meeting that can't leave is skipped.** Ask what sliding it still gives. Let them run `too-long-to-jump`.
-- **The left number changes too early.** If gap `i` goes in before meeting `i` is measured, the meeting can jump into its own gap. Let them run `gap-before-is-not-room`.
+- **The left number changes too early.** If the gap just before a meeting goes in before that meeting is measured, the meeting seems to fit there. Let them run `gap-before-is-not-room`.
 - **The gap after the last meeting is missing.** Ask where the free time ends when the last meeting ends early. Let them run `one-long-break`.
 
 ## Prerequisites
