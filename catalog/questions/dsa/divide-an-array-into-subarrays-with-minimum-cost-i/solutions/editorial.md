@@ -42,7 +42,7 @@ Read each later number once. Three things can happen:
 - It is not below the lowest, but it is below the second. It becomes the second.
 - It is below neither. We already hold two numbers at least as low, so forget it.
 
-The picture below runs this on the fourth example. Watch the orange line: it only ever drops, and no number on or above it is needed.
+The picture below runs this on the fourth example. Watch the orange line: it only ever drops, and a number read later that is on or above it is not needed.
 
 <figure data-figure="keep-two"></figure>
 
