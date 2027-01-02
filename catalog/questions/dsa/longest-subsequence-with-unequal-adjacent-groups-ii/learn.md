@@ -20,7 +20,7 @@ Only a chain's last word decides which word may come next. So for each word, the
 
 ## Traps
 
-- **Keeping each word that fits.** Ask whether keeping a word now can shut out a longer chain. Show `greedy` and step through it. Let them run `first-fit-blocks`.
+- **Keeping each word that fits.** Ask whether keeping a word now can shut out a longer chain. Show greedy and step through it. Let them run `first-fit-blocks`.
 - **Looking back only one word.** Ask whether two picks have to sit side by side in the list. Let them run `skip-middle-word`.
 - **Joining the nearest word that fits.** Ask whether the nearest one always has the longest chain. Let them run `example-4`.
 - **Ending at the last word.** Ask whether the longest chain has to hold the last word. Let them run `example-4` and look at hat.
