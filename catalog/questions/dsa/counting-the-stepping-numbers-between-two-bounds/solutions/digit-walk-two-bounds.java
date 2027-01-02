@@ -2,7 +2,11 @@ class Solution {
     private static final long MOD = 1_000_000_007L;
 
     public int countSteppingNumbers(String low, String high) {
-        long answer = countUpTo(high) - countUpTo(low) + (isStepping(low) ? 1 : 0);
+        // The range includes both ends, so low is added back when it is stepping itself.
+        long upToHigh = countUpTo(high);
+        long upToLow = countUpTo(low);
+        int addBack = isStepping(low) ? 1 : 0;
+        long answer = upToHigh - upToLow + addBack;
         return (int) (((answer % MOD) + MOD) % MOD);
     }
 

@@ -7,7 +7,11 @@ class Solution {
 public:
     int countSteppingNumbers(string low, string high) {
         const long long MOD = 1000000007LL;
-        long long answer = countUpTo(high) - countUpTo(low) + (isStepping(low) ? 1 : 0);
+        // The range includes both ends, so low is added back when it is stepping itself.
+        long long upToHigh = countUpTo(high);
+        long long upToLow = countUpTo(low);
+        int addBack = isStepping(low) ? 1 : 0;
+        long long answer = upToHigh - upToLow + addBack;
         return (int)(((answer % MOD) + MOD) % MOD);
     }
 

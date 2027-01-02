@@ -5,7 +5,11 @@
  */
 function countSteppingNumbers(low, high) {
     const MOD = 1000000007;
-    const answer = countUpTo(high) - countUpTo(low) + (isStepping(low) ? 1 : 0);
+    // The range includes both ends, so low is added back when it is stepping itself.
+    const upToHigh = countUpTo(high);
+    const upToLow = countUpTo(low);
+    const addBack = isStepping(low) ? 1 : 0;
+    const answer = upToHigh - upToLow + addBack;
     return ((answer % MOD) + MOD) % MOD;
 }
 
