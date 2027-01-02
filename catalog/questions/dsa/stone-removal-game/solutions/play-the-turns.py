@@ -5,5 +5,5 @@ def can_alice_win(n: int) -> bool:
         n -= need
         need -= 1
         bob_to_move = not bob_to_move
-    # The player on the turn that cannot be taken is the one who loses.
+    # When the loop stops, the player whose turn it is can't take it and loses.
     return bob_to_move
