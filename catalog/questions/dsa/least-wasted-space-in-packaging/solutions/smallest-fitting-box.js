@@ -24,15 +24,20 @@ function minWastedSpace(packages, boxes) {
     };
     let found = false;
     let best = 0;
-    for (const box of boxes) {
-        const sizes = [...box].sort((a, b) => a - b);
-        if (sizes[sizes.length - 1] < sorted[n - 1]) continue; // the largest package doesn't fit this supplier
+    for (const supplier of boxes) {
+        const sizes = [...supplier].sort((a, b) => a - b);
+        const largest = sizes[sizes.length - 1];
+        if (largest < sorted[n - 1]) continue; // the largest package doesn't fit this supplier
         let waste = 0;
-        let start = 0; // packages before this index are already placed
-        for (const b of sizes) {
-            // Packages larger than the previous box and at most b use the box b, the smallest that fits them.
-            const end = firstGreater(b);
-            waste += b * (end - start) - (prefix[end] - prefix[start]);
+        let start = 0; // packages before this index already have a box
+        for (const box of sizes) {
+            // Packages above the last size and up to this one take this box, the smallest that fits them.
+            const end = firstGreater(box);
+            const count = end - start;
+            const room = box * count;
+            const packed = prefix[end] - prefix[start];
+            const gap = room - packed;
+            waste += gap;
             start = end;
         }
         best = found ? Math.min(best, waste) : waste;

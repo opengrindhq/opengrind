@@ -10,16 +10,21 @@ class Solution {
         for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + sorted[i];
         boolean found = false;
         long best = 0;
-        for (int[] box : boxes) {
-            int[] sizes = box.clone();
+        for (int[] supplier : boxes) {
+            int[] sizes = supplier.clone();
             Arrays.sort(sizes);
-            if (sizes[sizes.length - 1] < sorted[n - 1]) continue;  // the largest package doesn't fit this supplier
+            int largest = sizes[sizes.length - 1];
+            if (largest < sorted[n - 1]) continue;  // the largest package doesn't fit this supplier
             long waste = 0;
-            int start = 0;  // packages before this index are already placed
-            for (int b : sizes) {
-                // Packages larger than the previous box and at most b use the box b, the smallest that fits them.
-                int end = firstGreater(sorted, b);
-                waste += (long) b * (end - start) - (prefix[end] - prefix[start]);
+            int start = 0;  // packages before this index already have a box
+            for (int box : sizes) {
+                // Packages above the last size and up to this one take this box, the smallest that fits them.
+                int end = firstGreater(sorted, box);
+                int count = end - start;
+                long room = (long) box * count;
+                long packed = prefix[end] - prefix[start];
+                long gap = room - packed;
+                waste += gap;
                 start = end;
             }
             best = found ? Math.min(best, waste) : waste;
