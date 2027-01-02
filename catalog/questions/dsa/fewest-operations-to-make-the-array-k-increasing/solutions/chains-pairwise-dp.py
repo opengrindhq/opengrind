@@ -1,11 +1,16 @@
 def k_increasing(arr: list[int], k: int) -> int:
+    n = len(arr)
+    best = [0] * n  # best[i]: the most values kept in i's chain, when arr[i] is the last one kept
     kept = 0
     for start in range(k):
-        chain = arr[start::k]
-        best = [1] * len(chain)  # best[i] is the longest kept run that ends at chain[i]
-        for i in range(len(chain)):
-            for j in range(i):
-                if chain[j] <= chain[i] and best[j] + 1 > best[i]:
-                    best[i] = best[j] + 1
-        kept += max(best, default=0)
-    return len(arr) - kept
+        longest = 0
+        for i in range(start, n, k):
+            before = 0
+            for j in range(start, i, k):
+                if arr[j] <= arr[i] and best[j] > before:
+                    before = best[j]
+            best[i] = before + 1
+            if before + 1 > longest:
+                longest = before + 1
+        kept += longest
+    return n - kept

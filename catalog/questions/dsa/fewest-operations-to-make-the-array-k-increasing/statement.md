@@ -1,8 +1,12 @@
-Consider an array `arr` that holds `n` positive integers, indexed from 0, together with a positive integer `k`.
+You are given an array `arr` of `n` positive integers, indexed from 0, and a positive integer `k`.
 
-Call the array K-increasing when, for every position `i` from `k` up to `n - 1`, the value at `i - k` is at most the value at `i`. Each value must be at least the value sitting `k` places before it.
+The array is **K-increasing** when every value is at least the value `k` places before it. That is, `arr[i - k] <= arr[i]` for every `i` from `k` to `n - 1`. Equal values are fine, and the first `k` positions have nothing to satisfy.
 
-A single operation replaces one element with any positive integer you like. Return the fewest operations needed to turn `arr` into a K-increasing array.
+<figure data-figure="question"></figure>
+
+One operation replaces one element with any positive integer.
+
+Return the fewest operations that make `arr` K-increasing. Return 0 if it already is.
 
 ## Constraints
 

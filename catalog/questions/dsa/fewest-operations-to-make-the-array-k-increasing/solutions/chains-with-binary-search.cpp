@@ -8,16 +8,19 @@ public:
         int n = arr.size();
         int kept = 0;
         for (int start = 0; start < k; ++start) {
-            vector<int> tails;  // tails[j] is the smallest last value of a kept run of length j + 1
+            // The positions start, start + k, ... form one chain that must not go down.
+            vector<int> ends;  // ends[m]: the smallest last value of m + 1 kept values
             for (int i = start; i < n; i += k) {
-                auto it = upper_bound(tails.begin(), tails.end(), arr[i]);
-                if (it == tails.end()) {
-                    tails.push_back(arr[i]);
+                int x = arr[i];
+                // The first end bigger than x.
+                int place = upper_bound(ends.begin(), ends.end(), x) - ends.begin();
+                if (place == (int)ends.size()) {
+                    ends.push_back(x);
                 } else {
-                    *it = arr[i];
+                    ends[place] = x;
                 }
             }
-            kept += tails.size();
+            kept += ends.size();
         }
         return n - kept;
     }
