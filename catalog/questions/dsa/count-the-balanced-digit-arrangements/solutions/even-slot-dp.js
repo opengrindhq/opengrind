@@ -31,10 +31,13 @@ function countBalancedPermutations(num) {
     for (let i = 1; i <= length; i++) fact.push(mulmod(fact[i - 1], i));
     for (let i = 0; i <= length; i++) inv.push(powmod(fact[i], MOD - 2));
 
+    const kinds = [];
+    for (let d = 0; d < 10; d++) if (cnt[d] > 0) kinds.push(d);
+
     // ways[j][s]: weight of choosing j digits for even indices with sum s, over the digit values so far.
     let ways = Array.from({ length: evenSlots + 1 }, () => new Array(half + 1).fill(0));
     ways[0][0] = 1;
-    for (let d = 0; d < 10; d++) {
+    for (const d of kinds) {
         const nxt = Array.from({ length: evenSlots + 1 }, () => new Array(half + 1).fill(0));
         for (let j = 0; j <= evenSlots; j++) {
             for (let s = 0; s <= half; s++) {

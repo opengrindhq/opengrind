@@ -20,6 +20,7 @@ class Solution {
         long[][] ways = new long[evenSlots + 1][half + 1];
         ways[0][0] = 1;
         for (int d = 0; d < 10; d++) {
+            if (cnt[d] == 0) continue;
             long[][] nxt = new long[evenSlots + 1][half + 1];
             for (int j = 0; j <= evenSlots; j++) {
                 for (int s = 0; s <= half; s++) {
