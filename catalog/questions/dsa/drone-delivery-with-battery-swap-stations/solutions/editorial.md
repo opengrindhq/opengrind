@@ -22,7 +22,7 @@ The drone swapped while it still had 1 of its 2 units, so it gained just 1. At C
 
 **What the drone can do next depends on three things: its cell, its charge and its vouchers.** So visit each combination of the three once, not each cell once. Such a combination is called a state.
 
-The picture below gives every state a square of its own. A move goes one row down. A swap leads to the top row of the other grid, where the voucher is spent. Watch column C, which is reached in three different squares.
+The picture below gives every state a square of its own. A move goes one row down. A swap leads to the top row of the other grid, where the voucher is spent. Watch column C, which is reached in four different squares.
 
 <figure data-figure="squares"></figure>
 
