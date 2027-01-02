@@ -44,4 +44,4 @@ Don't simulate the leftover toggles either. `k` can be a billion, and only wheth
 
 ### Cost
 
-Building the keys reads each cell once, and counting zeros reads each pattern once. That is O(n m) time. The map may hold every row, so it takes O(n m) space.
+Building the keys reads each cell once, and counting zeros reads each pattern once. That is O(n m) time with a hash map. The C++ code uses an ordered map, which adds a log n factor. The map may hold every row, so it takes O(n m) space.
