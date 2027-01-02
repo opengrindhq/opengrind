@@ -21,7 +21,7 @@ A block's letter depends only on that block's letters, so each block starts its 
 ## Traps
 
 - **One sum for the whole string.** The first letter still comes out right. Let them run `reset-trap` and ask what the second block started from.
-- **Counting a as 1.** Ask what a block holding only `a` should give. Let them run `one-letter`.
+- **Counting a as 1.** Ask what a block with just the letter a should give. Let them run `one-letter`.
 - **Forgetting the remainder.** A sum of 26 has no letter of its own. Let them run `sum-to-twenty-six`.
 - **Dividing by 25.** The values end at 25, but there are 26 of them. Let them run `example-2`, where the sum is exactly 25.
 
