@@ -23,7 +23,7 @@ The letters just matched are the front of the string being laid down. So that st
 ## Traps
 
 - **Sending a tie the wrong way.** Ask: "Both overlaps are 1. Which string goes first?" Let them run `tie-swap`.
-- **No fall back after a full match.** Ask what comes after the last letter of the string being laid down. Let them run `contained`.
+- **No fall back after a full match.** Ask what comes after the last letter of the string being laid down. Let them run `contained`. Python and Java stop with an error there; C++ and JavaScript still pass, by accident.
 - **Starting from nothing after a full match.** Ask which letters of the match could begin a later row. Let them run `example-4`.
 - **Trying lengths from the shortest up.** Ask whether the first length that fits is the longest. Let them run `second-overlap-wins`.
 - **Mixing up the two directions.** Ask whose end and whose front each call compares. Let them run `example-1`.

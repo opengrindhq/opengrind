@@ -10,7 +10,7 @@ The picture below joins `abaa` and `ababaab`. The first grid measures the first 
 
 The overlaps are 1 and 2. The second is longer, so `str2` goes first. Compare the lengths with `>=`, because a tie keeps `str1` first. With `ab` and `ba`, both overlaps are 1, and the answer is `abba`.
 
-It is correct, because no length is skipped. But each row may read almost all of its letters before it fails. Take `aaa…a` and `aaa…ab`, each 100,000 letters long. Measuring the overlap that ends in `b` takes about 5 billion comparisons. The time is O(min(n, m)²), where `n` and `m` are the two lengths. The space is O(1) beyond the answer.
+It is correct, because no length is skipped. But each row may read almost all of its letters before it fails. Take `aaa…a` and `aaa…ab`, each 100,000 letters long. Measuring the second overlap, from the end of the string with the `b`, takes about 5 billion comparisons. The time is O(min(n, m)²), where `n` and `m` are the two lengths. The space is O(1) beyond the answer.
 
 ## Prefix function scan
 
