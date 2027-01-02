@@ -18,19 +18,20 @@ public:
             vector<int>& row = best.try_emplace(x, k + 1, 0).first->second;
             vector<int> extended(k + 1);
             for (int j = 0; j <= k; j++) {
-                int length = row[j] + 1;
+                // Repeat x: one longer, no switch paid.
+                int stay = row[j] + 1;
+                extended[j] = stay;
                 if (j > 0) {
+                    // Switch to x: the longest entry under a different value, with one switch fewer.
                     const auto& entry = top[j - 1];
-                    pair<int, int> other = entry[0].second == x ? entry[1] : entry[0];
-                    length = max(length, other.first + 1);
+                    int other = entry[0].second == x ? entry[1].first : entry[0].first;
+                    int switched = other + 1;
+                    extended[j] = max(stay, switched);
                 }
-                extended[j] = length;
             }
             for (int j = 0; j <= k; j++) {
-                if (extended[j] > row[j]) {
-                    row[j] = extended[j];
-                    insertTop(top[j], extended[j], x);
-                }
+                row[j] = extended[j];
+                insertTop(top[j], extended[j], x);
             }
             answer = max(answer, extended[k]);
         }

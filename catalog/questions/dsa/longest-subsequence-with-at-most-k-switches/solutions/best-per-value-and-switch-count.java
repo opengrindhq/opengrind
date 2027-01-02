@@ -10,19 +10,20 @@ class Solution {
             int[] row = best.computeIfAbsent(x, key -> new int[k + 1]);
             int[] extended = new int[k + 1];
             for (int j = 0; j <= k; j++) {
-                int length = row[j] + 1;
+                // Repeat x: one longer, no switch paid.
+                int stay = row[j] + 1;
+                extended[j] = stay;
                 if (j > 0) {
+                    // Switch to x: the longest entry under a different value, with one switch fewer.
                     int[] entry = top[j - 1];
                     int other = entry[1] == x ? entry[2] : entry[0];
-                    length = Math.max(length, other + 1);
+                    int switched = other + 1;
+                    extended[j] = Math.max(stay, switched);
                 }
-                extended[j] = length;
             }
             for (int j = 0; j <= k; j++) {
-                if (extended[j] > row[j]) {
-                    row[j] = extended[j];
-                    insertTop(top[j], extended[j], x);
-                }
+                row[j] = extended[j];
+                insertTop(top[j], extended[j], x);
             }
             answer = Math.max(answer, extended[k]);
         }

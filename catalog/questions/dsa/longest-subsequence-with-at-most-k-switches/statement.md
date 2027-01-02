@@ -1,8 +1,12 @@
-Pick a subsequence from `nums`, a list of integers: keep some of its elements in their original order and drop the rest. Here `k` is a non-negative integer, and `nums` has at least one element.
+You are given `nums`, a list of integers, and `k`, a number of switches.
 
-Count the places where two neighbouring kept elements hold different values. A subsequence is acceptable when that count is at most `k`.
+Keep some elements of `nums` in their original order and drop the rest. Each place where two neighbouring kept elements hold different values is one **switch**.
 
-Report the length of the longest acceptable subsequence.
+Return the length of the longest subsequence you can keep with at most `k` switches.
+
+<figure data-figure="question"></figure>
+
+Values can repeat. You may use fewer than `k` switches, or none.
 
 ## Constraints
 
