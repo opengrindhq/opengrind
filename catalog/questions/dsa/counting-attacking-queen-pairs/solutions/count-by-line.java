@@ -1,22 +1,24 @@
 class Solution {
     public int countAttackingPairs(int n, int[] rows, int[] cols) {
-        Map<Integer, Integer> byRow = new HashMap<>();
-        Map<Integer, Integer> byCol = new HashMap<>();
-        Map<Integer, Integer> byDiff = new HashMap<>();
-        Map<Integer, Integer> bySum = new HashMap<>();
+        Map<Integer, Integer> rowCounts = new HashMap<>();
+        Map<Integer, Integer> colCounts = new HashMap<>();
+        Map<Integer, Integer> diagonalCounts = new HashMap<>();
+        Map<Integer, Integer> antiCounts = new HashMap<>();
         for (int i = 0; i < rows.length; i++) {
-            byRow.merge(rows[i], 1, Integer::sum);
-            byCol.merge(cols[i], 1, Integer::sum);
-            byDiff.merge(rows[i] - cols[i], 1, Integer::sum);
-            bySum.merge(rows[i] + cols[i], 1, Integer::sum);
+            int r = rows[i], c = cols[i];
+            int diagonal = r - c, anti = r + c;
+            rowCounts.merge(r, 1, Integer::sum);
+            colCounts.merge(c, 1, Integer::sum);
+            diagonalCounts.merge(diagonal, 1, Integer::sum);
+            antiCounts.merge(anti, 1, Integer::sum);
         }
-        long total = pairs(byRow) + pairs(byCol) + pairs(byDiff) + pairs(bySum);
-        return (int) (total % 1000000007L);
-    }
-
-    private long pairs(Map<Integer, Integer> counts) {
+        List<Map<Integer, Integer>> groups = List.of(rowCounts, colCounts, diagonalCounts, antiCounts);
         long total = 0;
-        for (int k : counts.values()) total += (long) k * (k - 1) / 2;
-        return total;
+        for (int g = 0; g < groups.size(); g++) {
+            long pairs = 0;
+            for (long k : groups.get(g).values()) pairs += k * (k - 1) / 2;
+            total += pairs;
+        }
+        return (int) (total % 1000000007L);
     }
 }
