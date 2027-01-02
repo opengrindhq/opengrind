@@ -17,10 +17,11 @@ A cell's partners are exactly the block that starts one step down and one step r
 7. Some cells are in both blocks. Does that spoil the largest value? Would it spoil a sum? Now show the whole block.
 8. Which cell must be filled first? Show `fill`, then step through it.
 9. The table is ready. Which entry does the cell at row c, column d read? Show `compare`, then step through it.
+10. What goes wrong if each cell reads its own entry instead? Show `own-block`, then step through it.
 
 ## Traps
 
-- **Comparing a cell with its own table entry.** Show `own-block` and step through it. Ask: "Which cells does this block take in that the rules don't allow?" Let them run `all-negative` or `same-row-trap`.
+- **Comparing a cell with its own table entry.** Show the picture from the last question again. Ask: "Which cells does this block take in that the rules don't allow?" Let them run `all-negative` or `same-row-trap`.
 - **Subtracting the smallest value from the largest.** Ask where the two cells sit. Let them run `example-1`: the rules allow 4, not 10.
 - **Starting the best answer at 0.** Ask whether every difference could be negative. Let them run `decreasing`.
 - **Filling the border with 0.** Ask what the corner's entry becomes when the corner is negative. Let them run `all-negative`.
