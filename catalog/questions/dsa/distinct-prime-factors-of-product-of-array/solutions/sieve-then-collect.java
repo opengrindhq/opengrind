@@ -14,10 +14,12 @@ class Solution {
         }
         Set<Integer> primes = new HashSet<>();
         for (int value : nums) {
-            while (value > 1) {
-                int p = smallest[value];
-                primes.add(p);
-                while (value % p == 0) value /= p;
+            int left = value;
+            while (left > 1) {
+                int number = left;
+                int prime = smallest[number];
+                primes.add(prime);
+                while (left % prime == 0) left /= prime;
             }
         }
         return primes.size();

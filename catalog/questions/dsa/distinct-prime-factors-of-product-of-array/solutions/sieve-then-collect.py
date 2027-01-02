@@ -9,9 +9,11 @@ def distinct_prime_factors(nums: list[int]) -> int:
                     smallest[multiple] = p
     primes = set()
     for value in nums:
-        while value > 1:
-            p = smallest[value]
-            primes.add(p)
-            while value % p == 0:
-                value //= p
+        left = value
+        while left > 1:
+            number = left
+            prime = smallest[number]
+            primes.add(prime)
+            while left % prime == 0:
+                left //= prime
     return len(primes)

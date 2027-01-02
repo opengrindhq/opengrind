@@ -19,10 +19,12 @@ public:
         }
         set<int> primes;
         for (int value : nums) {
-            while (value > 1) {
-                int p = smallest[value];
-                primes.insert(p);
-                while (value % p == 0) value /= p;
+            int left = value;
+            while (left > 1) {
+                int number = left;
+                int prime = smallest[number];
+                primes.insert(prime);
+                while (left % prime == 0) left /= prime;
             }
         }
         return (int)primes.size();
