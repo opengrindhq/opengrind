@@ -5,15 +5,16 @@ using namespace std;
 class Solution {
 public:
     long long findTheArrayConcVal(vector<int>& nums) {
+        int left = 0, right = (int)nums.size() - 1;
         long long total = 0;
-        int left = 0;
-        int right = (int)nums.size() - 1;
         while (left < right) {
-            total += stoll(to_string(nums[left]) + to_string(nums[right]));
+            string front = to_string(nums[left]), back = to_string(nums[right]);
+            string joined = front + back;
+            total += stoll(joined);
             left++;
             right--;
         }
-        if (left == right) total += nums[left];
+        if (left == right) total += nums[left];  // one number is left, with no partner
         return total;
     }
 };
