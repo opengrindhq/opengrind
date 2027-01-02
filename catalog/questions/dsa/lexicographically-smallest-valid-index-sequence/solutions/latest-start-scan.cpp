@@ -16,18 +16,21 @@ public:
             latest[j] = pos;
         }
         vector<int> seq;
-        int j = 0;
+        int placed = 0;
         bool changed = false;
-        for (int i = 0; i < n && j < m; i++) {
-            if (word1[i] == word2[j]) {
+        for (int i = 0; i < n && placed < m; i++) {
+            char need = word2[placed];
+            // rest: the latest index where the letters after word2[placed] can start.
+            int rest = latest[placed + 1];
+            if (word1[i] == need) {
                 seq.push_back(i);
-                j++;
-            } else if (!changed && latest[j + 1] > i) {
+                placed++;
+            } else if (!changed && rest > i) {
                 seq.push_back(i);
-                j++;
+                placed++;
                 changed = true;
             }
         }
-        return j == m ? seq : vector<int>();
+        return placed == m ? seq : vector<int>();
     }
 };

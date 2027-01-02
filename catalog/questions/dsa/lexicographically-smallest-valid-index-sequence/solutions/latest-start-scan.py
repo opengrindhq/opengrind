@@ -12,16 +12,19 @@ def smallest_valid_indices(word1: str, word2: str) -> list[int]:
             break
         latest[j] = pos
     seq = []
-    j = 0
+    placed = 0
     changed = False
     for i in range(n):
-        if j == m:
+        if placed == m:
             break
-        if word1[i] == word2[j]:
+        need = word2[placed]
+        # rest: the latest index where the letters after word2[placed] can start.
+        rest = latest[placed + 1]
+        if word1[i] == need:
             seq.append(i)
-            j += 1
-        elif not changed and latest[j + 1] > i:
+            placed += 1
+        elif not changed and rest > i:
             seq.append(i)
-            j += 1
+            placed += 1
             changed = True
-    return seq if j == m else []
+    return seq if placed == m else []
