@@ -22,10 +22,10 @@ A one is worth two to the power of the number of characters kept after it. Going
 ## Traps
 
 - **Deciding from the left.** Early ones are kept and then doubled by all that follows. Let them run `one-then-zeros`.
-- **Counting only the ones after a one.** Ask what `10` is worth. Let them run `zero-after-one`.
+- **Counting only the ones after a one.** Ask what the string one, zero is worth. Let them run `zero-after-one`.
 - **Stopping at the first one that doesn't fit.** Zeros further left are still free. Let them run `example-3`.
-- **Filling the lengths upward in place.** One character gets used more than once. Let them run `example-2`.
-- **Needing the value to stay under `k`.** A value equal to `k` is allowed. Let them run `single-one`.
+- **Filling all the lengths upward in place.** One character gets used more than once. Let them run `example-2`.
+- **Needing the value to stay under k.** A value equal to k is allowed. Let them run `single-one`.
 
 ## Prerequisites
 

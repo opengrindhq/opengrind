@@ -12,7 +12,7 @@ The picture below uses `s = "101101"` with `k = 5`. Each row is the one above af
 
 <figure data-figure="lengths"></figure>
 
-This is dynamic programming: each row is built only from the row before. The code keeps one row and fills it from the longest length down. Going up would read a box already changed in this step, and use one character twice. On `s = "10111"` with `k = 5` that returns 5, but the answer is 3.
+This is dynamic programming: each row is built only from the row before. The code keeps one row and fills it from the longest length down. Going up through all the lengths would read a box already changed in this step, and use one character twice. Then on `s = "10111"` with `k = 5` it returns 5, but the answer is 3.
 
 There are up to `n` lengths for each of `n` characters. That is O(n²) time and O(n) space.
 
