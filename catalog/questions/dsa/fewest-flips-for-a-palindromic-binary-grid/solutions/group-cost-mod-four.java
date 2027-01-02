@@ -5,9 +5,11 @@ class Solution {
         // cheapest[r]: fewest flips so far, when the 1s counted so far leave remainder r modulo 4.
         int[] cheapest = {0, INF, INF, INF};
         for (int i = 0; i < (m + 1) / 2; i++) {
-            int[] rows = (m - 1 - i == i) ? new int[] {i} : new int[] {i, m - 1 - i};
+            int mirrorRow = m - 1 - i;
+            int[] rows = (mirrorRow == i) ? new int[] {i} : new int[] {i, mirrorRow};
             for (int j = 0; j < (n + 1) / 2; j++) {
-                int[] cols = (n - 1 - j == j) ? new int[] {j} : new int[] {j, n - 1 - j};
+                int mirrorCol = n - 1 - j;
+                int[] cols = (mirrorCol == j) ? new int[] {j} : new int[] {j, mirrorCol};
                 int size = rows.length * cols.length;
                 int ones = 0;
                 for (int r : rows) {
@@ -15,8 +17,9 @@ class Solution {
                         ones += grid[r][c];
                     }
                 }
+                int zeros = size - ones;
                 // Setting the group to 0 flips its ones; setting it to 1 flips its zeros.
-                int[] costs = {ones, size - ones};
+                int[] costs = {ones, zeros};
                 int[] nxt = {INF, INF, INF, INF};
                 for (int r = 0; r < 4; r++) {
                     if (cheapest[r] >= INF) {
