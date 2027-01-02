@@ -1,10 +1,12 @@
-You are given two kinds of rides, land rides and water rides.
+A park has land rides and water rides. A visitor takes exactly one land ride and one water ride, in either order.
 
-Land ride `i` can begin no earlier than `land_start[i]`, and it takes `land_duration[i]` time. Water ride `j` can begin no earlier than `water_start[j]`, and it takes `water_duration[j]` time.
+Land ride `i` opens at time `land_start[i]` and takes `land_duration[i]`. Water ride `j` opens at time `water_start[j]` and takes `water_duration[j]`. A ride can begin at its opening time or at any later time.
 
-A visitor takes exactly one land ride and exactly one water ride, in either order. The second ride can begin only once the first one is finished. The visitor may wait between the two rides.
+The second ride can begin only once the first one is over, and may begin at that same moment. The visitor may wait between the two.
 
-Return the earliest time at which both rides are completed.
+<figure data-figure="question"></figure>
+
+Return the earliest time at which both rides can be finished.
 
 ## Constraints
 
