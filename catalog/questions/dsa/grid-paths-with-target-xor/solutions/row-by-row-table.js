@@ -1,23 +1,36 @@
+/**
+ * @param {number[][]} grid
+ * @param {number} k
+ * @return {number}
+ */
 function countPathsWithXorValue(grid, k) {
-  const MOD = 1000000007;
-  const m = grid.length, n = grid[0].length;
-  let above = null;  // the finished counts for the row above
-  for (let r = 0; r < m; r++) {
-    const current = [];
-    for (let j = 0; j < n; j++) {
-      const g = grid[r][j];
-      const ways = new Array(16).fill(0);  // ways[x]: paths to this cell whose XOR is x
-      if (r === 0 && j === 0) {
-        ways[g] = 1;
-      } else {
-        for (let x = 0; x < 16; x++) {
-          if (r > 0) ways[x ^ g] = (ways[x ^ g] + above[j][x]) % MOD;
-          if (j > 0) ways[x ^ g] = (ways[x ^ g] + current[j - 1][x]) % MOD;
+    const MOD = 1000000007;
+    const VALUES = 16; // every number is below 16, so every XOR is too
+    const m = grid.length;
+    const n = grid[0].length;
+    const none = new Array(VALUES).fill(0); // what a missing neighbour sends: no paths for any value
+    let above = new Array(n).fill(none); // for each column, the counts of the cell in the row above
+    for (let i = 0; i < m; i++) {
+        const row = [];
+        let left = none;
+        for (let j = 0; j < n; j++) {
+            const number = grid[i][j];
+            const counts = new Array(VALUES).fill(0);
+            if (i === 0 && j === 0) {
+                counts[number] = 1; // one path so far: the first cell alone
+            } else {
+                for (let x = 0; x < VALUES; x++) {
+                    // A path worth x here was worth `before` until this cell's number was XORed in.
+                    const before = x ^ number;
+                    const fromAbove = above[j][before];
+                    const fromLeft = left[before];
+                    counts[x] = (fromAbove + fromLeft) % MOD;
+                }
+            }
+            row.push(counts);
+            left = counts;
         }
-      }
-      current.push(ways);
+        above = row;
     }
-    above = current;
-  }
-  return above[n - 1][k];
+    return above[n - 1][k];
 }
