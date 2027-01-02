@@ -1,9 +1,17 @@
-You get three lists to build a cipher object: `keys`, a list of distinct lowercase letters; `values`, where `values[i]` is the two-letter code for `keys[i]`; and `dictionary`, a list of allowed words. Several keys may share the same code.
+You get three lists to build a cipher object.
+
+- `keys` is a list of distinct lowercase letters.
+- `values[i]` is the two-letter code for `keys[i]`. Several keys may share the same code.
+- `dictionary` is a list of distinct words.
 
 Build an object with two operations.
 
-- `encrypt(word1)` replaces each letter of `word1` with the code of its key and joins the codes in order. If a letter of `word1` is not one of the keys, return the empty string.
-- `decrypt(word2)` treats `word2` as a list of two-letter blocks. A dictionary word counts when it has one letter per block, each letter is a key, and that key's code equals the block. Return how many dictionary words count.
+- `encrypt(word1)` replaces each letter of `word1` with its code and joins the codes in order. If any letter of `word1` is not a key, return the empty string.
+- `decrypt(word2)` cuts `word2` into two-letter blocks, from the start. A dictionary word fits when it has one letter per block, every letter is a key, and each letter's code equals its block. Return how many dictionary words fit, which can be 0.
+
+The picture below shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
