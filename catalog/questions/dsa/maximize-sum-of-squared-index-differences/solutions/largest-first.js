@@ -1,9 +1,9 @@
 function maxSquaredIndexSum(x) {
-    const sorted = [...x].sort((a, b) => b - a);
+    const order = [...x].sort((a, b) => b - a);
     let total = 0;
-    for (let i = 0; i < sorted.length; i++) {
-        const d = sorted[i] - i;
-        total += d * d;
+    for (let i = 0; i < order.length; i++) {
+        const gap = order[i] - i;
+        total += gap * gap;
     }
     return total;
 }
