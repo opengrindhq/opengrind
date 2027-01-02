@@ -4,8 +4,11 @@ def longest_consecutive_subarray(arr):
     for i in range(n):
         lo = hi = arr[i]
         for j in range(i, n):
-            lo = min(lo, arr[j])
-            hi = max(hi, arr[j])
-            if hi - lo == j - i:
-                best = max(best, j - i + 1)
+            value = arr[j]
+            lo = min(lo, value)
+            hi = max(hi, value)
+            places = hi - lo + 1
+            length = j - i + 1
+            if places == length:
+                best = max(best, length)
     return best

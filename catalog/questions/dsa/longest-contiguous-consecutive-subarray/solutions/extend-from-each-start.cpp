@@ -10,9 +10,12 @@ public:
         for (int i = 0; i < n; i++) {
             int lo = arr[i], hi = arr[i];
             for (int j = i; j < n; j++) {
-                lo = min(lo, arr[j]);
-                hi = max(hi, arr[j]);
-                if (hi - lo == j - i) best = max(best, j - i + 1);
+                int value = arr[j];
+                lo = min(lo, value);
+                hi = max(hi, value);
+                int places = hi - lo + 1;
+                int length = j - i + 1;
+                if (places == length) best = max(best, length);
             }
         }
         return best;

@@ -4,9 +4,12 @@ function longestConsecutiveSubarray(arr) {
     for (let i = 0; i < n; i++) {
         let lo = arr[i], hi = arr[i];
         for (let j = i; j < n; j++) {
-            lo = Math.min(lo, arr[j]);
-            hi = Math.max(hi, arr[j]);
-            if (hi - lo === j - i) best = Math.max(best, j - i + 1);
+            const value = arr[j];
+            lo = Math.min(lo, value);
+            hi = Math.max(hi, value);
+            const places = hi - lo + 1;
+            const length = j - i + 1;
+            if (places === length) best = Math.max(best, length);
         }
     }
     return best;
