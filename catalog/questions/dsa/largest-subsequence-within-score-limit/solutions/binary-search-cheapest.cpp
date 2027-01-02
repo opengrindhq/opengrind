@@ -5,30 +5,28 @@ using namespace std;
 class Solution {
 public:
     int longestWithinLimit(vector<int>& values, int limit) {
-        int lo = 0, hi = (int)values.size();
+        int n = (int)values.size();
+        int lo = 0, hi = n;
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (minScore(values, mid) <= limit) {
+            // What each position costs when mid of them are chosen.
+            vector<long long> costs(n);
+            for (int i = 0; i < n; i++) {
+                costs[i] = (long long)mid * (i + 1) + values[i];
+            }
+            vector<long long> cheapest = costs;
+            sort(cheapest.begin(), cheapest.end());
+            cheapest.resize(mid);
+            long long total = 0;
+            for (long long cost : cheapest) {
+                total += cost;
+            }
+            if (total <= limit) {
                 lo = mid;
             } else {
                 hi = mid - 1;
             }
         }
         return lo;
-    }
-
-private:
-    long long minScore(vector<int>& values, int k) {
-        int n = (int)values.size();
-        vector<long long> costs(n);
-        for (int i = 0; i < n; i++) {
-            costs[i] = (long long)k * (i + 1) + values[i];
-        }
-        sort(costs.begin(), costs.end());
-        long long total = 0;
-        for (int i = 0; i < k; i++) {
-            total += costs[i];
-        }
-        return total;
     }
 };
