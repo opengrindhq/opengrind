@@ -4,14 +4,10 @@ function largestAfterWindowSort(order, window) {
         const candidate = order.slice();
         const middle = candidate.slice(start, start + window).sort((x, y) => x - y);
         for (let i = 0; i < window; i++) candidate[start + i] = middle[i];
-        if (best === null || lexGreater(candidate, best)) best = candidate;
+        // Walk to the first position where the two arrays differ.
+        let differs = 0;
+        while (best !== null && differs < order.length - 1 && candidate[differs] === best[differs]) differs++;
+        if (best === null || candidate[differs] > best[differs]) best = candidate;
     }
     return best;
-}
-
-function lexGreater(a, b) {
-    for (let i = 0; i < a.length; i++) {
-        if (a[i] !== b[i]) return a[i] > b[i];
-    }
-    return false;
 }
