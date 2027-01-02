@@ -34,7 +34,7 @@ The best time for the first 2 laps is the same however the race goes on. So keep
 
 To fill box `i`, try every length for the last run. Add the box for the laps before it, a switch if there are any, and the price of the run. Keep the smallest total.
 
-In the picture below, blue marks the laps before and their box. The other tint marks the last run and its price.
+In the picture below, blue marks the laps before and their box. Purple marks the last run and its price. Orange marks the box being filled.
 
 <figure data-figure="boxes"></figure>
 
