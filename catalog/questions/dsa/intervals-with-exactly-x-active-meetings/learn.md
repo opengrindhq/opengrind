@@ -18,10 +18,11 @@ The count can only change where a meeting starts or ends. So one count holds for
 8. What should the box at 4 hold, where one meeting ends and another starts?
 9. Now get every count from those boxes. Show `walk`, then step through it.
 10. Why must the moments be in time order before the walk?
+11. What if we forget to look at the last window before adding a gap? Show `split`, then step through it.
 
 ## Traps
 
-- **Not joining gaps that touch.** A change of 0 still cuts a gap in two. Show `split`, and let them run `touching-trap`.
+- **Not joining gaps that touch.** A change of 0 still cuts a gap in two. Let them run `touching-trap`.
 - **Counting a meeting at its own end.** Asking `start <= t <= end` counts it one gap too long. Let them run `example-1`.
 - **Walking the moments in the order they were written.** The meetings come in any order. Let them run `unsorted`.
 - **Ordering numbers as text in JavaScript.** A plain `sort()` puts 100 before 20. Let them run `nested`.
