@@ -1,8 +1,10 @@
-You have `days` days. On each day you either ascend `up` metres, or descend `down` metres, or stay where you are. You never ascend and descend on the same day.
+You have `days` days and start at elevation 0. On each day you do one of three things: ascend exactly `up` metres, descend exactly `down` metres, or stay where you are.
 
-You start at elevation 0, and after the last day you must be back at elevation 0.
+After the last day you must be back at elevation 0.
 
-Return the largest total distance you can ascend over all the days.
+<figure data-figure="question"></figure>
+
+Return the largest total number of metres you can ascend over all the days. If you can't ascend at all and still get back, return 0.
 
 ## Constraints
 

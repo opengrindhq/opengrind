@@ -1,10 +1,12 @@
 function maxAscent(days, up, down) {
-    const g = gcd(up, down);
-    const blockDays = (up + down) / g;
-    const blockGain = (up * down) / g;
-    return Math.floor(days / blockDays) * blockGain;
-}
-
-function gcd(a, b) {
-    return b === 0 ? a : gcd(b, a % b);
+    let a = up, b = down;
+    while (b > 0) [a, b] = [b, a % b];
+    const g = a; // the greatest common divisor
+    const ups = down / g;   // ascending days in one block
+    const downs = up / g;   // descending days in one block
+    const blockDays = ups + downs;
+    const blockGain = ups * up;
+    const blocks = Math.floor(days / blockDays);
+    const total = blocks * blockGain;
+    return total;
 }
