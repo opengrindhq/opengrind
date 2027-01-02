@@ -8,8 +8,8 @@ function smallestString(s) {
         chars[n - 1] = "z";
         return chars.join("");
     }
-    for (let i = start; i < n && chars[i] !== "a"; i++) {
-        chars[i] = String.fromCharCode(chars[i].charCodeAt(0) - 1);
+    for (let end = start; end < n && chars[end] !== "a"; end++) {
+        chars[end] = String.fromCharCode(chars[end].charCodeAt(0) - 1);
     }
     return chars.join("");
 }

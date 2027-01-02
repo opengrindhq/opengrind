@@ -9,7 +9,7 @@ class Solution {
             chars[n - 1] = 'z';
             return new String(chars);
         }
-        for (int i = start; i < n && chars[i] != 'a'; i++) chars[i]--;
+        for (int end = start; end < n && chars[end] != 'a'; end++) chars[end]--;
         return new String(chars);
     }
 }
