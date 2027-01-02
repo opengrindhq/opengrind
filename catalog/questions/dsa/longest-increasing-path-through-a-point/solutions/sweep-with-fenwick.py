@@ -4,10 +4,13 @@ def max_path_length(coordinates: list[list[int]], k: int) -> int:
     m = len(ys)
     rank = {y: i + 1 for i, y in enumerate(ys)}
     order = sorted(range(n), key=lambda i: coordinates[i][0])
+    low_first = [rank[y] for _, y in coordinates]
+    high_first = [m + 1 - r for r in low_first]
 
-    def longest_ending(sweep: list[int], key_rank: list[int]) -> list[int]:
-        # Points come in increasing x (groups of equal x are handled together), so a stored
-        # point always has a smaller x; the tree gives the best stored path with a smaller key.
+    counts = []  # first the longest path ending at each point, then the longest starting there
+    for sweep, key_rank in ((order, low_first), (order[::-1], high_first)):
+        # Points with the same x are handled together, so a stored point always has another x.
+        # The tree gives the longest stored path among the points with a smaller rank.
         tree = [0] * (m + 1)
         best = [0] * n
         start = 0
@@ -18,11 +21,13 @@ def max_path_length(coordinates: list[list[int]], k: int) -> int:
                 end += 1
             for t in range(start, end):
                 p = sweep[t]
-                i, res = key_rank[p] - 1, 0
+                r = key_rank[p]
+                longest = 0  # among the stored points with a smaller rank
+                i = r - 1
                 while i > 0:
-                    res = max(res, tree[i])
+                    longest = max(longest, tree[i])
                     i -= i & -i
-                best[p] = res + 1
+                best[p] = longest + 1
             for t in range(start, end):
                 p = sweep[t]
                 i = key_rank[p]
@@ -30,9 +35,7 @@ def max_path_length(coordinates: list[list[int]], k: int) -> int:
                     tree[i] = max(tree[i], best[p])
                     i += i & -i
             start = end
-        return best
+        counts.append(best)
 
-    before = longest_ending(order, [rank[y] for _, y in coordinates])
-    mirror = [m + 1 - rank[y] for _, y in coordinates]
-    after = longest_ending(order[::-1], mirror)
+    before, after = counts
     return before[k] + after[k] - 1
