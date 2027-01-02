@@ -6,5 +6,6 @@ function canAliceWin(n) {
         need--;
         bobToMove = !bobToMove;
     }
+    // When the loop stops, the player whose turn it is can't take it and loses.
     return bobToMove;
 }
