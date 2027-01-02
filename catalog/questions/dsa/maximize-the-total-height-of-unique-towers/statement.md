@@ -1,6 +1,8 @@
-Tower `i` can be given any whole-number height from 1 up to `maximum_height[i]`. No two towers may end up with the same height.
+You are building a row of towers. Tower `i` may have any whole-number height from 1 up to its cap, `maximum_height[i]`. No two towers may have the same height. Caps can repeat.
 
-Choose a height for every tower so that the total of all the heights is as large as possible. Return that largest total. If no set of heights can follow the rules, return `-1`.
+<figure data-figure="question"></figure>
+
+Choose the heights so that their total is as large as possible. Return that total. If there is no way to give every tower a different height, return `-1`.
 
 ## Constraints
 
