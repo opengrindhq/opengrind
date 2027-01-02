@@ -10,7 +10,7 @@ The picture below runs this on the fourth example, `arr = [15, 8, 15, 30, 8, 42,
 
 <figure data-figure="look-back"></figure>
 
-Stopping at the first match matters. Without it, the last 15 would count twice, once for each earlier 15.
+One match is enough. Each element counts once at most: adding one for every match would count the last 15 twice.
 
 When all 5,000 values differ, this makes about 12.5 million checks. That is O(n²) time: twice the elements, four times the checks. It stores only a few variables, so it uses O(1) space.
 
