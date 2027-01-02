@@ -1,15 +1,17 @@
-You are given a binary string `s`. A `1` is an active section, and a `0` is an inactive section.
+You are given a string `s` of `1`s and `0`s. A `1` is an active section and a `0` is an inactive one.
 
-A run is a maximal block of equal characters in a row.
+A run is a stretch of equal characters that can't be made longer on either side.
 
-You may make at most one trade. A trade has two steps, done in order:
+You may make at most one trade. A trade has two steps, in this order:
 
-1. Pick a run of `1`s that has a `0` on both sides, and turn every `1` in that run into a `0`.
-2. In the string as it now stands, pick a run of `0`s that has a `1` on both sides, and turn every `0` in that run into a `1`.
+1. Pick a run of `1`s with a `0` on both sides. Turn all of it into `0`s.
+2. In the string as it is now, pick a run of `0`s with a `1` on both sides. Turn all of it into `1`s.
 
-Imagine a `1` added at each end of `s`. Those two added `1`s are never counted, but they do count as sides when a run is checked.
+When you check the sides of a run, imagine an extra `1` before the start of `s` and another after its end. These two are never changed and never counted.
 
-Return the largest number of active sections you can have after making at most one trade.
+<figure data-figure="question"></figure>
+
+Return the largest number of active sections `s` can have after at most one trade.
 
 ## Constraints
 

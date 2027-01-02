@@ -11,8 +11,14 @@ class Solution {
             i = j;
         }
         int best = 0;
-        for (int k = 1; k + 1 < runs.size(); k++)
-            if (runs.get(k)[0] == '1') best = Math.max(best, runs.get(k - 1)[1] + runs.get(k + 1)[1]);
+        for (int k = 1; k + 1 < runs.size(); k++) {
+            if (runs.get(k)[0] == '1') {
+                int left = runs.get(k - 1)[1];
+                int right = runs.get(k + 1)[1];
+                int gain = left + right;
+                best = Math.max(best, gain);
+            }
+        }
         return ones + best;
     }
 }
