@@ -1,11 +1,15 @@
 class Solution {
     public String sortString(String s) {
-        int[] counts = new int[26];
-        for (char ch : s.toCharArray()) counts[ch - 'a']++;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 26; i++) {
-            for (int k = 0; k < counts[i]; k++) sb.append((char) ('a' + i));
+        int[] counts = new int[26]; // one count for each letter, a to z
+        for (char ch : s.toCharArray()) {
+            int slot = ch - 'a'; // a is slot 0, z is slot 25
+            counts[slot]++;
         }
-        return sb.toString();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 26; i++) {
+            char letter = (char) ('a' + i);
+            for (int k = 0; k < counts[i]; k++) out.append(letter);
+        }
+        return out.toString();
     }
 }
