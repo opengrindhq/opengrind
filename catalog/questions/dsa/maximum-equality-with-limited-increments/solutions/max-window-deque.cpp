@@ -6,19 +6,28 @@ using namespace std;
 class Solution {
 public:
     int maxEqualLength(vector<int>& a, int x) {
-        deque<int> maxes;
+        deque<int> maxes;  // positions whose values fall from front to back
         long long total = 0;
-        int best = 0, left = 0;
+        int left = 0, best = 0;
         for (int right = 0; right < (int)a.size(); right++) {
-            total += a[right];
-            while (!maxes.empty() && a[maxes.back()] <= a[right]) maxes.pop_back();
+            int value = a[right];
+            total += value;
+            // No larger than value, and it leaves sooner.
+            while (!maxes.empty() && a[maxes.back()] <= value) maxes.pop_back();
             maxes.push_back(right);
-            while ((long long)(right - left + 1) * a[maxes.front()] - total > x) {
+            int size = right - left + 1;
+            long long high = a[maxes.front()];
+            // Raising every element in the window to its largest costs this much.
+            long long cost = size * high - total;
+            while (cost > x) {
                 total -= a[left];
                 if (maxes.front() == left) maxes.pop_front();
                 left++;
+                size--;
+                high = a[maxes.front()];
+                cost = size * high - total;
             }
-            best = max(best, right - left + 1);
+            best = max(best, size);
         }
         return best;
     }

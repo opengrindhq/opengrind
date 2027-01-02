@@ -1,6 +1,8 @@
-You are given an array `a` of `n` integers and a budget `x`. One operation adds 1 to a single element, and the same element may be raised again and again. You may use at most `x` operations in total.
+You are given an array `a` of `n` positive integers and a budget `x`. One operation adds 1 to a single element. The same element may be raised again and again, and no element can be lowered. You may use at most `x` operations in total.
 
-Return the length of the longest contiguous subarray that can be made to hold equal values.
+Return the length of the longest contiguous subarray (elements next to each other) that can be made to hold equal values.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
