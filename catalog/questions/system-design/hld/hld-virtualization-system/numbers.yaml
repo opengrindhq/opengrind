@@ -1,0 +1,251 @@
+# The numbers of this story. Each one shows only where it decides something; the outline names which step shows
+# which. Every value under given is an assumption about the provider and its hosts, or a limit we chose.
+given:
+  - id: hosts
+    label: Physical servers in the region
+    value: 10000
+    unit: hosts
+  - id: vms_per_host
+    label: Virtual machines on one host, on average
+    value: 20
+    unit: machines
+  - id: record_bytes
+    label: One machine's record in the database
+    value: 2000
+    unit: bytes
+  - id: creates_s
+    label: Creates in the busiest second
+    value: 50
+    unit: creates a second
+  - id: report_s
+    label: How often an agent reports, and sends its heartbeat
+    value: 5
+    unit: seconds
+  - id: missed
+    label: Missed heartbeats before a host is marked down
+    value: 6
+    unit: heartbeats
+  - id: place_s
+    label: Finding a new host for a machine and saving it
+    value: 2
+    unit: seconds
+  - id: shut_out_s
+    label: Storage shutting out the old host and settling the volume
+    value: 3
+    unit: seconds
+  - id: boot_s
+    label: A slow boot
+    value: 60
+    unit: seconds
+  - id: start_rate
+    label: Machines a second we start after a rack fails
+    value: 40
+    unit: machines a second
+  - id: vm_mem_gb
+    label: shop-db's memory
+    value: 16
+    unit: GB
+  - id: copy_gb_s
+    label: How fast memory is copied between two hosts
+    value: 1
+    unit: GB a second
+  - id: dirty_gb_s
+    label: How fast shop-db changes its memory
+    value: 0.1
+    unit: GB a second
+  - id: fast_gb_s
+    label: How fast a busy machine changes its memory
+    value: 0.9
+    unit: GB a second
+  - id: disk_ms
+    label: Waiting for the last disk writes to be confirmed, at their slowest
+    value: 24
+    unit: ms
+  - id: commit_ms
+    label: One write to the record, at its slowest
+    value: 20
+    unit: ms
+  - id: open_ms
+    label: Opening the volume with the new number, at its slowest
+    value: 40
+    unit: ms
+  - id: wake_ms
+    label: Waking the machine and moving its address, at their slowest
+    value: 100
+    unit: ms
+  - id: give_up_ms
+    label: How long a frozen machine waits before its host asks to cancel
+    value: 300
+    unit: ms
+  - id: drain_min
+    label: Emptying one host
+    value: 30
+    unit: minutes
+  - id: patch_min
+    label: Patching and restarting one host
+    value: 12
+    unit: minutes
+  - id: test_min
+    label: Testing one host
+    value: 30
+    unit: minutes
+  - id: patch_batch
+    label: Hosts patched at the same time
+    value: 100
+    unit: hosts
+  - id: rack_hosts
+    label: Hosts in one rack
+    value: 40
+    unit: hosts
+  - id: silent_racks
+    label: Silent racks we still restart without asking a person
+    value: 2
+    unit: racks
+
+sums:
+  - id: machines
+    label: Virtual machines in the region
+    formula: hosts * vms_per_host
+    unit: machines
+    how: '{{hosts}} times {{vms_per_host}} each'
+  - id: records_bytes
+    label: The records of every machine
+    formula: machines * record_bytes
+    unit: bytes
+    how: '{{machines}} times {{record_bytes}} each'
+  - id: list_reads
+    label: Lists the agents ask for
+    formula: hosts / report_s
+    unit: requests a second
+    how: '{{hosts}}, each asking once every {{report_s}}'
+  - id: dead_after_s
+    label: Silence before a host is marked down
+    formula: missed * report_s
+    unit: seconds
+    how: '{{missed}} missed in a row, one every {{report_s}}'
+  - id: recover_s
+    label: From a host's last heartbeat to its machine running elsewhere
+    formula: dead_after_s + place_s + report_s + shut_out_s + boot_s
+    unit: seconds
+    how: '{{dead_after_s}} silent, {{place_s}} to place, {{report_s}} to the next list, {{shut_out_s}} to shut the old host out, {{boot_s}} to boot'
+  - id: rack_machines
+    label: Machines that stop when one rack loses power
+    formula: rack_hosts * vms_per_host
+    unit: machines
+    how: '{{rack_hosts}} times {{vms_per_host}} each'
+  - id: rack_recover_s
+    label: From a rack's last heartbeat to its last machine running
+    formula: recover_s + rack_machines / start_rate
+    unit: seconds
+    how: '{{recover_s}} for one machine, plus {{rack_machines}} started at {{start_rate}}'
+  - id: stop_copy_s
+    label: Copying all of shop-db's memory once
+    formula: vm_mem_gb / copy_gb_s
+    unit: seconds
+    how: '{{vm_mem_gb}} at {{copy_gb_s}}'
+  - id: left_one
+    label: Memory changed during the first round
+    formula: stop_copy_s * dirty_gb_s
+    unit: GB
+    how: 'the first round takes {{stop_copy_s}}, and shop-db changes {{dirty_gb_s}}'
+  - id: round_two_s
+    label: The second round
+    formula: left_one / copy_gb_s
+    unit: seconds
+    how: '{{left_one}} at {{copy_gb_s}}'
+  - id: left_two
+    label: Memory changed during the second round
+    formula: round_two_s * dirty_gb_s
+    unit: GB
+    how: 'the second round takes {{round_two_s}}, and shop-db changes {{dirty_gb_s}}'
+  - id: round_three_s
+    label: The third round
+    formula: left_two / copy_gb_s
+    unit: seconds
+    how: '{{left_two}} at {{copy_gb_s}}'
+  - id: left_three
+    label: Memory changed during the third round
+    formula: round_three_s * dirty_gb_s * 1000
+    unit: MB
+    how: 'the third round takes {{round_three_s}}, and shop-db changes {{dirty_gb_s}}'
+  - id: last_copy_ms
+    label: Copying the last of it, with shop-db frozen
+    formula: left_three / copy_gb_s
+    unit: ms
+    how: '{{left_three}} at {{copy_gb_s}}'
+  - id: pause_ms
+    label: The whole pause of a planned move
+    formula: disk_ms + last_copy_ms + commit_ms + open_ms + wake_ms
+    unit: ms
+    how: '{{disk_ms}} for the last disk writes, {{last_copy_ms}} to copy, {{commit_ms}} to save, {{open_ms}} to open the volume, {{wake_ms}} to wake'
+  - id: cancel_ms
+    label: The whole pause when a move is cancelled
+    formula: disk_ms + last_copy_ms + give_up_ms + commit_ms + wake_ms
+    unit: ms
+    how: 'the same pause, with {{give_up_ms}} of waiting, and no volume to open'
+  - id: refused_ms
+    label: The whole pause when the worker dies just after the write
+    formula: cancel_ms + open_ms
+    unit: ms
+    how: '{{cancel_ms}} until the cancel is refused and the machine wakes, plus {{open_ms}} to open the volume'
+  
+  - id: commit_at_ms
+    label: From the freeze to the write that moves shop-db
+    formula: disk_ms + last_copy_ms + commit_ms
+    unit: ms
+    how: '{{disk_ms}} for the last disk writes, {{last_copy_ms}} to copy, and {{commit_ms}} to save'
+    aside: true
+  - id: placed_at_s
+    label: From the last heartbeat to the volume open on the new host
+    formula: dead_after_s + place_s + report_s + shut_out_s
+    unit: seconds
+    how: '{{dead_after_s}} silent, {{place_s}} to place, {{report_s}} to the next list, {{shut_out_s}} to shut the old host out'
+    aside: true
+  - id: fast_one
+    label: What a busy machine changed during the first round
+    formula: vm_mem_gb / copy_gb_s * fast_gb_s
+    unit: GB
+    how: 'the first round takes {{stop_copy_s}}, and the machine changes {{fast_gb_s}}'
+    aside: true
+  - id: fast_two
+    label: What a busy machine changed during the second round
+    formula: fast_one / copy_gb_s * fast_gb_s
+    unit: GB
+    how: 'the second round copies {{fast_one}}, and the machine changes {{fast_gb_s}}'
+    aside: true
+  - id: fast_three
+    label: What a busy machine changed during the third round
+    formula: fast_two / copy_gb_s * fast_gb_s
+    unit: GB
+    how: 'the third round copies {{fast_two}}, and the machine changes {{fast_gb_s}}'
+    aside: true
+  - id: host_patch_min
+    label: One host emptied, patched and tested
+    formula: drain_min + patch_min + test_min
+    unit: minutes
+    how: '{{drain_min}} to empty it, {{patch_min}} to patch and restart it, {{test_min}} to test it'
+  - id: patch_serial_days
+    label: Patching every host, one after another
+    formula: hosts * host_patch_min / 60 / 24
+    unit: days
+    how: '{{hosts}} times {{host_patch_min}} each'
+  - id: patch_days
+    label: Patching every host, a batch at a time
+    formula: patch_serial_days / patch_batch
+    unit: days
+    how: '{{patch_serial_days}} of work, shared by {{patch_batch}} at a time'
+  - id: spare_hosts
+    label: Empty hosts we hold back
+    formula: rack_hosts + patch_batch
+    unit: hosts
+    how: '{{rack_hosts}} for a lost rack, and {{patch_batch}} being patched'
+  - id: silent_limit
+    label: Silent hosts past which nothing restarts by itself
+    formula: silent_racks * rack_hosts
+    unit: hosts
+    how: '{{silent_racks}} of {{rack_hosts}} each'
+  - id: spare_share
+    label: Share of the fleet held back
+    formula: 100 * spare_hosts / hosts
+    unit: '%'
+    how: '{{spare_hosts}} out of {{hosts}}'
