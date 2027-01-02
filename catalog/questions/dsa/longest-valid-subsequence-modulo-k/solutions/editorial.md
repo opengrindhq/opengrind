@@ -24,7 +24,7 @@ Now a value `v` with remainder `m` does no searching:
 2. Add one, for `v` itself. A box that says 0 means no such value has come yet, so `v` starts a chain of 1.
 3. Put the result in box `m`, if it is longer than what is there.
 
-The picture below runs this on the same four values. Watch the arrow: each step reads one box and fills another. When a value must follow its own remainder, it reads and fills the same box.
+The picture below runs this on the same four values. Watch the arrow: it runs from the box read to the box for the value's own remainder. When a value must follow its own remainder, the two are the same box, and no arrow is drawn.
 
 <figure data-figure="one-box"></figure>
 
