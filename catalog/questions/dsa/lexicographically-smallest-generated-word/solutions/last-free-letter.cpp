@@ -9,6 +9,7 @@ public:
         int size = n + m - 1;
         string word(size, 'a');
         vector<bool> fixed(size, false);
+        // Every T clue fixes its whole window. Two clues that disagree make the answer impossible.
         for (int i = 0; i < n; i++) {
             if (str1[i] == 'T') {
                 for (int j = 0; j < m; j++) {
@@ -19,18 +20,16 @@ public:
                 }
             }
         }
+        // An F clue fails only when its window spells str2. Break it at its last free letter, which is
+        // the smallest change to the word.
         for (int i = 0; i < n; i++) {
-            if (str1[i] == 'F' && word.compare(i, m, str2) == 0) {
-                bool done = false;
-                for (int p = i + m - 1; p >= i; p--) {
-                    if (!fixed[p]) {
-                        word[p] = 'b';
-                        fixed[p] = true;
-                        done = true;
-                        break;
-                    }
-                }
-                if (!done) return "";
+            string window = word.substr(i, m);
+            if (str1[i] == 'F' && window == str2) {
+                int last = i + m - 1;
+                while (last >= i && fixed[last]) last--;
+                if (last < i) return "";
+                word[last] = 'b';
+                fixed[last] = true;
             }
         }
         return word;

@@ -1,11 +1,15 @@
 You are given two strings. `str1` has length `n` and uses only the letters `T` and `F`. `str2` has length `m` and uses lowercase letters.
 
-A word of length `n + m - 1` is good when, for every index `i` from `0` to `n - 1`:
+Each letter of `str1` is a clue about a word of length `n + m - 1`. The clue at index `i` looks at the `m` letters of the word that start at index `i`:
 
-- if `str1[i]` is `T`, the `m` letters starting at position `i` spell `str2` exactly;
-- if `str1[i]` is `F`, the `m` letters starting at position `i` do not spell `str2`.
+- if `str1[i]` is `T`, they must spell `str2` exactly;
+- if `str1[i]` is `F`, they must not spell `str2`.
 
-Return the smallest good word in dictionary order. If no good word exists, return an empty string.
+The picture shows the fourth example, with one line for each clue.
+
+<figure data-figure="question"></figure>
+
+Return the smallest word in dictionary order that obeys every clue. The word uses lowercase letters only. If no word obeys them all, return an empty string.
 
 ## Constraints
 

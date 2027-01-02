@@ -3,6 +3,7 @@ function smallestWord(str1, str2) {
     const size = n + m - 1;
     const word = new Array(size).fill("a");
     const fixed = new Array(size).fill(false);
+    // Every T clue fixes its whole window. Two clues that disagree make the answer impossible.
     for (let i = 0; i < n; i++) {
         if (str1[i] === "T") {
             for (let j = 0; j < m; j++) {
@@ -13,18 +14,16 @@ function smallestWord(str1, str2) {
             }
         }
     }
+    // An F clue fails only when its window spells str2. Break it at its last free letter, which is
+    // the smallest change to the word.
     for (let i = 0; i < n; i++) {
-        if (str1[i] === "F" && word.slice(i, i + m).join("") === str2) {
-            let done = false;
-            for (let p = i + m - 1; p >= i; p--) {
-                if (!fixed[p]) {
-                    word[p] = "b";
-                    fixed[p] = true;
-                    done = true;
-                    break;
-                }
-            }
-            if (!done) return "";
+        const window = word.slice(i, i + m).join("");
+        if (str1[i] === "F" && window === str2) {
+            let last = i + m - 1;
+            while (last >= i && fixed[last]) last--;
+            if (last < i) return "";
+            word[last] = "b";
+            fixed[last] = true;
         }
     }
     return word.join("");

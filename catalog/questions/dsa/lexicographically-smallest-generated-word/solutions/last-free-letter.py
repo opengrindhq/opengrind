@@ -12,15 +12,16 @@ def smallest_word(str1: str, str2: str) -> str:
                     return ""
                 word[p] = str2[j]
                 fixed[p] = True
-    # A F clue fails only when its window spells str2. Break it at its last free letter, which is
+    # An F clue fails only when its window spells str2. Break it at its last free letter, which is
     # the smallest change to the word.
     for i in range(n):
-        if str1[i] == "F" and word[i:i + m] == list(str2):
-            for p in range(i + m - 1, i - 1, -1):
-                if not fixed[p]:
-                    word[p] = "b"
-                    fixed[p] = True
-                    break
-            else:
+        window = "".join(word[i:i + m])
+        if str1[i] == "F" and window == str2:
+            last = i + m - 1
+            while last >= i and fixed[last]:
+                last -= 1
+            if last < i:
                 return ""
+            word[last] = "b"
+            fixed[last] = True
     return "".join(word)
