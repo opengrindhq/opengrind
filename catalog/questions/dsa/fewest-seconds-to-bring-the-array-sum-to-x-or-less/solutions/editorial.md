@@ -33,11 +33,13 @@ Sort the values by step, smallest first. Each new value then has the biggest ste
 - **Leave it alone.** The saving is what the earlier values gave for the same number of seconds.
 - **Reset it last, at second `t`.** It saves `start + step × t`, plus the best the earlier values gave in `t - 1` seconds.
 
-Keep the larger. The picture below fills the table for the third example. Watch the arrow into each box: it shows which choice removed more.
+Keep the larger. The picture below fills the table for the third example. At each step, compare the blue box with the orange box plus the new value. The larger one is written.
 
 <figure data-figure="savings"></figure>
 
-Building answers from smaller ones like this is called dynamic programming. Each row only reads the row above, so one row is enough in code. Fill it from the last second down to the first. Going up would reset the same value twice: `nums1 = [4, 4, 4, 4]`, `nums2 = [1, 2, 3, 4]`, `x = 10` would return 3 instead of 4.
+Building answers from smaller ones like this is called dynamic programming. Each row only reads the row above, so one row is enough in code.
+
+Fill that row from the last second down to the first. Going up would reset the same value twice: `nums1 = [4, 4, 4, 4]`, `nums2 = [1, 2, 3, 4]`, `x = 10` would return 3 instead of 4.
 
 ### Find the earliest second
 

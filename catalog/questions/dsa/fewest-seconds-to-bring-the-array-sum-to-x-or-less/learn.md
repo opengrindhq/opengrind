@@ -15,7 +15,7 @@ A reset at second `s` lowers the final total by exactly what the value has reach
 5. Would you always reset the biggest value? Show `biggest`, then step through it.
 6. Two values will both be reset. Which should go later, and what changes if you swap them?
 7. Go through the values from the smallest step up. What are the two choices for each new one?
-8. Show `savings`, then step through it. Before each step, ask which box the arrow will come from.
+8. Show `savings`, then step through it. Before each step, ask whether blue or orange will win.
 9. How do you get the lowest total for a second from its saving? Show `check`.
 10. If one second is enough, must two be enough? Show `halving`.
 
