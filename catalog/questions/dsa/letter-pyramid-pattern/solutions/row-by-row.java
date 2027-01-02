@@ -7,7 +7,8 @@ class Solution {
                 if (k > 0) letters.append(' ');
                 letters.append((char) ('A' + k));
             }
-            String pad = " ".repeat(n - i);
+            int side = n - i;  // one space on each side for every row still below
+            String pad = " ".repeat(side);
             rows.add(pad + letters + pad);
         }
         return rows;

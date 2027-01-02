@@ -1,6 +1,10 @@
-Given a number `n`, build a pyramid of letters with `n` rows.
+Given an integer `n`, build a pyramid of letters with `n` rows.
 
-Row `i` (counting from 1 at the top) holds the first `i` letters of the alphabet, starting at `A`, with a single space between neighbouring letters. Every row is padded with spaces on both sides so that all rows are exactly `2 * n - 1` characters wide and the letters of each row sit in the middle.
+Counting from 1 at the top, row `i` holds the first `i` letters of the alphabet in capitals, starting at `A`. One space stands between neighbouring letters.
+
+Every row is exactly `2 * n - 1` characters wide. The letters sit in the middle, with the same number of spaces on the left and on the right. The spaces on the right are part of the row too.
+
+<figure data-figure="question"></figure>
 
 Return the rows as a list of strings, top row first.
 

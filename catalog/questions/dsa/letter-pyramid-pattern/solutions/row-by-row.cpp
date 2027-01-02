@@ -12,7 +12,8 @@ public:
                 if (k > 0) letters += ' ';
                 letters += (char)('A' + k);
             }
-            string pad(n - i, ' ');
+            int side = n - i;  // one space on each side for every row still below
+            string pad(side, ' ');
             rows.push_back(pad + letters + pad);
         }
         return rows;
