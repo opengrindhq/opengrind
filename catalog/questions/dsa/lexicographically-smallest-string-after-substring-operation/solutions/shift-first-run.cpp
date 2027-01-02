@@ -12,7 +12,7 @@ public:
             s[n - 1] = 'z';
             return s;
         }
-        for (int i = start; i < n && s[i] != 'a'; i++) s[i]--;
+        for (int end = start; end < n && s[end] != 'a'; end++) s[end]--;
         return s;
     }
 };
