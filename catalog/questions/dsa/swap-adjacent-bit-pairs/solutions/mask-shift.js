@@ -1,3 +1,7 @@
 function swapBitPairs(n) {
-    return ((n & 0xAAAAAAAA) >>> 1) | ((n & 0x55555555) << 1);
+    const evens = n & 0xAAAAAAAA;  // the bits at even positions, the rest 0
+    const down = evens >>> 1;
+    const odds = n & 0x55555555;  // the bits at odd positions, the rest 0
+    const up = odds << 1;
+    return down | up;
 }
