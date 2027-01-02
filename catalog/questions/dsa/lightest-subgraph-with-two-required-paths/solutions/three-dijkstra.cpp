@@ -42,8 +42,10 @@ public:
         vector<long long> toDest = dijkstra(backward, dest);
         long long best = INF;
         for (int v = 0; v < n; v++)
-            if (fromSrc1[v] < INF && fromSrc2[v] < INF && toDest[v] < INF)
-                best = min(best, fromSrc1[v] + fromSrc2[v] + toDest[v]);
+            if (fromSrc1[v] < INF && fromSrc2[v] < INF && toDest[v] < INF) {
+                long long total = fromSrc1[v] + fromSrc2[v] + toDest[v];
+                best = min(best, total);
+            }
         return best < INF ? best : -1;
     }
 };

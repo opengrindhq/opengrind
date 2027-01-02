@@ -59,7 +59,8 @@ function minimumWeight(n, edges, src1, src2, dest) {
     let best = Infinity;
     for (let v = 0; v < n; v++) {
         if (fromSrc1[v] < Infinity && fromSrc2[v] < Infinity && toDest[v] < Infinity) {
-            best = Math.min(best, fromSrc1[v] + fromSrc2[v] + toDest[v]);
+            const total = fromSrc1[v] + fromSrc2[v] + toDest[v];
+            best = Math.min(best, total);
         }
     }
     return best < Infinity ? best : -1;
