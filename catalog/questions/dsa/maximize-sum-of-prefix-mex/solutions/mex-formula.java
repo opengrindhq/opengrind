@@ -5,6 +5,8 @@ class Solution {
         long k = 0;
         while (present.contains((int) k)) k++;
         long n = arr.length;
-        return k * (k + 1) / 2 + (n - k) * k;
+        long climb = k * (k + 1) / 2; // slots 1 to k earn 1, 2, ..., k
+        long flat = (n - k) * k; // every later slot earns k
+        return climb + flat;
     }
 }
