@@ -6,15 +6,19 @@ using namespace std;
 class Solution {
 public:
     int maxYSum(vector<int>& x, vector<int>& y) {
-        unordered_map<int, int> best;
+        unordered_map<int, int> best;  // x-value -> largest y seen with it
         for (size_t i = 0; i < x.size(); i++) {
-            auto it = best.find(x[i]);
-            if (it == best.end() || y[i] > it->second) best[x[i]] = y[i];
+            int key = x[i], value = y[i];
+            auto old = best.find(key);
+            if (old == best.end() || value > old->second) best[key] = value;
         }
+
+        if (best.size() < 3) return -1;
         vector<int> values;
-        for (auto& kv : best) values.push_back(kv.second);
-        if (values.size() < 3) return -1;
+        for (auto& entry : best) values.push_back(entry.second);
         sort(values.rbegin(), values.rend());
-        return values[0] + values[1] + values[2];
+        int total = 0;
+        for (int rank = 0; rank < 3; rank++) total += values[rank];
+        return total;
     }
 };

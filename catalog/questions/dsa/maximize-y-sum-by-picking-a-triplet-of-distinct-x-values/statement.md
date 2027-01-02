@@ -1,8 +1,10 @@
-You are given two integer arrays `x` and `y` of the same length. Each index `i` has an x-value `x[i]` and a y-value `y[i]`.
+You are given two lists of integers, `x` and `y`, of the same length. Position `i` has an x-value, `x[i]`, and a y-value, `y[i]`.
 
-Choose three different indices so that their three x-values are pairwise distinct. Add up the three y-values at those indices. Return the largest sum you can get.
+Pick three positions whose x-values are all different. Return the largest possible sum of their three y-values.
 
-If there are fewer than three distinct x-values in the array, no valid choice exists, so return -1.
+If no such three positions exist, return -1. The y-values can be negative, so a real sum can be negative too, even -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
