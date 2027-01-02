@@ -1,6 +1,10 @@
-A gold bar must pay a worker for `days` days. The whole bar counts as one, and each day's share is one `days`th of it.
+A gold bar is made of `days` equal shares. It pays a worker for `days` days.
 
-At the end of day `d`, the worker must hold exactly `d` shares. You may cut the bar into pieces. You may take pieces back from the worker and hand them out again as change, so the pieces the worker holds can change from day to day.
+At the end of day `d`, for every `d` from `1` to `days`, the worker must hold exactly `d` shares.
+
+<figure data-figure="question"></figure>
+
+You may cut the bar into pieces. One cut splits one piece in two. On any day, you may take pieces back from the worker as change and use them again later.
 
 Return the fewest cuts that make every day's payment possible.
 
