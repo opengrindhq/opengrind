@@ -1,9 +1,11 @@
 def missing_digit(equation: str) -> int:
-    a, b_text, c = equation.replace("=", " ").replace("/", " ").split()
+    a_text, b_text, c_text = equation.replace("=", " ").replace("/", " ").split()
+    a, c = int(a_text), int(c_text)
     for digit in range(10):
-        b_filled = b_text.replace("x", str(digit))
-        if b_filled[0] == "0":
+        filled = b_text.replace("x", str(digit))
+        if filled[0] == "0":
             continue
-        if int(a) == int(b_filled) * int(c):
+        product = int(filled) * c
+        if product == a:
             return digit
     return -1
