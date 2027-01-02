@@ -1,0 +1,177 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design tagging for a social app. People tag friends and add hashtags to their posts, and anyone can open a hashtag and see its posts. Take me from the moment someone publishes a post to the moment a stranger finds it.
+clarifications:
+- ask: What does a tag's page show?
+  answer: The newest posts first, twenty at a time, as far back as you scroll. Every post with the tag must be there.
+- ask: How soon must a new post be on its tags' pages?
+  answer: The tags are on the post the moment it's published. On a normal day, its tags' pages have it within {{listed_within}}.
+- ask: How fast must a removed tag or a deleted post disappear?
+  answer: Within {{listed_within}} too, even on a bad day.
+- ask: How many tags can one post have?
+  answer: At most {{max_tags}}, people and hashtags together. Most have about {{tags_per_post}}.
+- ask: How many posts are there?
+  answer: About {{posts_day}}, and {{posts_peak}} at the busiest moment.
+  shows: question
+- ask: How busy can one tag get?
+  answer: 'At a big event, {{hot_posts}} carry one tag, and its page gets {{hot_opens}}.'
+- ask: What can one database machine take?
+  answer: Plan with about {{db_writes}} written, or {{db_reads}} read.
+- ask: Are posts from private accounts listed?
+  answer: No, only public ones. A post that turns private is treated like a delete.
+- ask: Is a tagged person told again when the post is edited?
+  answer: No. They hear once per post.
+- ask: Do we rank posts, or show what's trending?
+  answer: Not now. Newest first is enough.
+path:
+- phase: Scope, and how fast a removal must work
+  minutes: 5
+  steps: []
+- phase: 'A first design: tags on the post, and a tag''s page'
+  minutes: 8
+  steps: [keep-tags, tag-lists, newest-first]
+- phase: 'Many machines: every list complete, and a tagged person told once'
+  minutes: 12
+  steps: [split, never-missed, tell-tomas]
+- phase: Edits, late changes and deletes
+  minutes: 10
+  steps: [edit, late-change, delete]
+- phase: One very busy tag
+  minutes: 10
+  steps: [busy-page, busy-list]
+probes:
+- step: tag-lists
+  first: How does a stranger go from a hashtag to its posts?
+  push:
+  - Show me one row of what you'd store.
+  good: Keeps a second table with a row for each tag on each post, and sorts it newest first inside a tag. Doesn't keep a growing list of ids in one row.
+- step: newest-first
+  first: Someone reads the first page for a minute, then asks for more. New posts have arrived. What do they get?
+  push:
+  - What does the phone send you with that second request?
+  good: Continues from the last post id the reader saw, so nothing repeats and a deep page costs the same as the first. Counting rows to skip would repeat posts.
+- step: split
+  first: The lists don't fit one machine's writes. What do you split them by?
+  push:
+  - How many machines does one page ask?
+  - What does that choice make harder?
+  good: Splits by tag, so a page asks one machine, and says that splitting by post would send every page to every machine. Sees that a post and its rows are now on different machines, and that a busy tag sits on one.
+- step: never-missed
+  first: Your server saves the post, updates one list, and dies. What now?
+  push:
+  - What if it dies between saving the post and sending the message?
+  - Your worker stops halfway through its job. What happens?
+  good: Saves a note of the work in the post's own transaction. A worker follows it, moves on only when all rows are written, and can safely do it again. A dead worker's posts are late by {{worker_silence}} or so.
+- step: tell-tomas
+  first: Could a tagged person's phone buzz twice for one post?
+  push:
+  - Where exactly could a crash cause that?
+  good: Saves a row with the post and person as its key before sending, and marks it once sent. Admits that a crash between the push and the mark can buzz again, and prefers that to never telling them.
+- step: late-change
+  first: 'A worker freezes while adding a tag, and another one takes its place. Then the author removes that tag. Then the frozen one wakes up. What does the tag''s page show?'
+  push:
+  - How would the row know which change is newer?
+  - What's left in the table after a removal?
+  - 'Now turn it round: a tag is taken off, then put back, and the "off" arrives last. What''s on the page?'
+  good: Gives every change the post's version, and checks it in the same step as the write. Keeps a marker for removed rows, and cleans it up only after old changes can no longer arrive. Sees that a late removal hides a post no page would ever think to load.
+- step: delete
+  first: Someone deletes a post while your workers are ten minutes behind. Who can still see it?
+  push:
+  - Does that also help with a row that was never written?
+  good: Checks each post as the page loads it, so a deleted one is hidden within seconds. Knows this hides extra rows but never finds missing ones.
+- step: busy-page
+  first: 'One tag''s page gets {{hot_opens}}. Walk me through one of those requests.'
+  push:
+  - What does a deleted post do on that page?
+  - What happens in the moment the kept page runs out?
+  good: Keeps the finished page on each page server for about a second, so {{page_servers}} make {{hot_refreshes}}. Adds that second to the removal promise, and lets one request rebuild while others wait.
+- step: busy-list
+  first: '{{hot_posts}} carry one tag. Your lists are split by tag. What happens?'
+  push:
+  - How did you pick the number of parts?
+  - What do readers of other tags notice before you've fixed it?
+  good: Cuts only that tag's list into parts by post id, and builds a page from the newest of every part. Works out that {{list_parts}} leave room on top of the usual {{usual_rate}}. Limits what one list may take, and sets the refused rows aside, so other tags are on time. Most of the busy tag's newest posts are missing for about {{cut_after}}, and fill in over {{gap_fills}} more.
+- step: cut-a-list
+  first: You change how a tag is stored while people are posting. Where do you look for an older post?
+  good: The time in the post's own id decides its layout, so a row is never in two places. The change is announced ahead, and the old list's machine refuses rows that belong in the parts. About {{waiting_rows}} are waiting by then, and go into the one list.
+- step: how-long-shown
+  first: Add it up for me. What's the longest a deleted post can be seen?
+  push:
+  - And the longest before a new post is on every page?
+  good: Sums the slow cases along the path, about {{shown_direct}} when pages read the post itself and {{shown_copy}} with a copy in front. Never checks against a copy that may be behind without a limit on its age. A new post is on every page within {{listed_slow}} when nothing is down.
+- step: tomas-untags
+  first: A tagged person takes their own tag off. The author edits the post again. What happens?
+  good: The refusal is saved with the post as a new version, and each later edit respects it, though the name is still in the text.
+- step: missing-rows
+  first: How would you find out that a post is missing from its tag's page?
+  good: A nightly job looks for the rows of every post that changed that day, and writes with the post's version, so it's safe beside live edits. Watches the age of the oldest waiting note.
+- step: lost-machine
+  first: A machine that holds tag lists dies in the middle of the evening. What's lost, and what do people see?
+  push:
+  - The worker had already moved on. Who writes that machine's last few rows again?
+  - And if it's a machine that holds the posts?
+  good: A row counts only once it's on two machines, so nothing that was called saved is lost. Another copy takes over after {{takeover}}. Until then pages read a copy, which is safe because each post is still checked, and new rows wait. A post whose machine is down is left out, since a copy might not know it was deleted.
+wrong_roads:
+- says: Keep one row per tag, with a list of all its post ids
+  exposes: A busy tag's row grows to millions of ids, and every new post changes that same row.
+- says: Split the tag rows by post id
+  exposes: Every page asks every machine, so adding machines adds no room for readers.
+  shows: two-splits@by-post
+- says: Save the post, then send a message to the workers
+  exposes: A crash between the two means no message is ever sent, and the post is on no list.
+- says: The last write wins
+  exposes: A frozen worker's old change can be the last to land.
+  shows: race@old-lands-last
+- says: Hide deleted posts by waiting for the workers
+  exposes: When they're behind, a deleted post shows for minutes.
+- says: Start a new list every hour for a busy tag
+  exposes: Every new post still goes to the newest list, so the same machine takes them all.
+  shows: where-rows-go@by-hour
+levels:
+  mid: Saves the tags with the post, and keeps a table from each tag to its posts, newest first, with pages that continue from the last post seen. Splits it by tag once pushed, updates it through a queue, and tells a tagged person once.
+  senior: Splits by tag without a push, and says what it costs. Saves the work left in the post's own transaction. Gives rows versions so an old change can't undo a new one, and checks each post as the page loads. Finds both problems of a busy tag, its opens and its posts.
+  staff: 'Says which mistakes the check at load hides and which it can''t. Adds up how long a deleted post can show. Cuts a busy list while people post to it, works out the number of parts, and keeps one busy list from delaying the rest. Says what''s lost when a list''s machine dies. Plans how a missing row would be found.'
+rubric:
+- dimension: requirements
+  strong: Asks what a tag's page shows, how soon a post must appear, and how fast a removal must work. Sees that removal is the stricter promise.
+  weak: Starts drawing, and never asks about edits, deletes or private posts.
+  level:
+    mid: Asks what the page shows and how soon a post must be there.
+    senior: Asks how fast a removal must work, and what happens on a bad day.
+    staff: Also asks who can be tagged, and whether an edit tells them again.
+- dimension: estimation
+  strong: Works out rows a second from posts and tags, then compares rows, opens and one tag's posts with what one machine takes.
+  weak: Opens with storage sums that decide nothing, or never looks at one busy tag.
+  level:
+    mid: Compares the rows a second with one machine.
+    senior: Compares one tag's opens and posts with one machine, without being asked.
+    staff: Works out how many parts a busy list needs on top of the machine's usual load.
+- dimension: architecture
+  strong: Posts and tag lists in two tables, split by post and by tag, joined by a saved note and workers that can repeat their work.
+  weak: One database with a search over the text, or lists the server writes one by one and hopes.
+  level:
+    mid: Reaches the two tables and a worker that fills the second.
+    senior: Ties the work left to the post's own transaction, and adds the check at load.
+    staff: Keeps one busy list from holding up the others, and can rebuild any list from the posts.
+- dimension: deepDive
+  strong: Shows an old change landing late, and fixes it with versions checked in the same step as the write. Knows why a removed row leaves a marker.
+  weak: Says messages arrive in order, and stops there.
+  level:
+    mid: Sees the problem once shown the two changes crossing.
+    senior: Finds it alone, and explains when a marker can be cleaned up.
+    staff: Explains why both the versions and the check at load are needed, and what each can't do.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: two trips for a page, lists a second behind, a second of delay for a kept page, more machines asked for a busy tag.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of updating lists later, once asked.
+    senior: Weighs splitting by tag against splitting by post, and picks one with its cost.
+    staff: Names a cost for every choice unasked, and what a reader would see when it goes wrong.
+- dimension: communication
+  strong: Follows one post from publish to delete, and says what breaks before adding a part.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Never hand over a fix. When a candidate is stuck, give them a small case: one post, one tag, and two changes. The good answers above are for judging, not for saying. Most candidates reach a table from tag to posts quickly, so move on once it''s sorted. Listen for what happens when a server dies between two writes, and for an old change that lands late. Many say "messages arrive in order": ask what a frozen worker does when it wakes. A search engine is a fair first version; ask how many machines one page asks. A shared cache for the busy page is a fair answer too if they give its limit: one machine answers about {{cache_reads}}, so it may just fit, with no room to spare. Cutting a list by the hour and keeping only its newest posts both fail here. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out, so the busy tag gets asked.'
