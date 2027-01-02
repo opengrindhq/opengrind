@@ -1,8 +1,10 @@
 A frog sits at the bottom of a well that is `depth` centimetres deep.
 
-Each jump carries the frog `up` centimetres higher. If a jump takes it to the top or above, it is out and stops. Otherwise it slides back `down` centimetres before its next jump. Each jump counts, including the one that gets it out.
+Each jump carries the frog `up` centimetres higher. If a jump takes it to the top or above, it is out and stops. Otherwise it slides back `down` centimetres before its next jump.
 
-Return the number of jumps the frog makes before it gets out.
+<figure data-figure="question"></figure>
+
+Return the number of jumps the frog makes, counting the one that gets it out.
 
 ## Constraints
 
