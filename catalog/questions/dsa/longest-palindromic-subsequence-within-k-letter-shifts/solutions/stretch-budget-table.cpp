@@ -10,25 +10,27 @@ public:
         int n = (int)s.size();
         // best[i][j][c]: the longest palindromic subsequence of s[i..j] that costs at most c operations.
         vector<vector<vector<int>>> best(n, vector<vector<int>>(n));
-        for (int length = 1; length <= n; length++) {
+        for (int p = 0; p < n; p++) {
+            best[p][p].assign(k + 1, 1);
+        }
+        for (int length = 2; length <= n; length++) {
             for (int i = 0; i + length - 1 < n; i++) {
                 int j = i + length - 1;
-                if (i == j) {
-                    best[i][j].assign(k + 1, 1);
-                    continue;
-                }
-                int gap = abs(s[i] - s[j]);
+                char first = s[i], last = s[j];
+                int gap = abs(first - last);
                 // The shorter way around the alphabet, since it wraps from a to z.
                 int cost = min(gap, 26 - gap);
+                // Drop the first letter or the last letter.
+                const vector<int>& withoutFirst = best[i + 1][j];
+                const vector<int>& withoutLast = best[i][j - 1];
                 vector<int> row(k + 1);
                 for (int c = 0; c <= k; c++) {
-                    row[c] = max(best[i + 1][j][c], best[i][j - 1][c]);
+                    row[c] = max(withoutFirst[c], withoutLast[c]);
                 }
-                if (cost <= k) {
-                    for (int c = cost; c <= k; c++) {
-                        int inner = (j > i + 1) ? best[i + 1][j - 1][c - cost] : 0;
-                        row[c] = max(row[c], inner + 2);
-                    }
+                // Keep both ends as a matched pair, paying its cost, and add the best palindrome inside.
+                for (int c = cost; c <= k; c++) {
+                    int inside = length > 2 ? best[i + 1][j - 1][c - cost] : 0;
+                    row[c] = max(row[c], inside + 2);
                 }
                 best[i][j] = row;
             }

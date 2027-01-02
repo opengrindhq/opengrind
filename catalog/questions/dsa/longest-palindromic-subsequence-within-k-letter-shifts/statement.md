@@ -1,10 +1,12 @@
 You are given a string `s` of lowercase letters and an integer `k`.
 
-A single move shifts one letter to its neighbour in the alphabet, either the letter just before it or just after it. The alphabet wraps around, so `a` and `z` are neighbours. Each move costs one operation.
+One operation shifts one letter to a neighbour in the alphabet, the letter just before it or just after it. The alphabet wraps around, so `a` and `z` are neighbours.
 
-Find the length of the longest palindromic subsequence you can make from `s` using at most `k` operations in total. A subsequence keeps the order of the letters it takes but may skip any letters. A palindrome reads the same forwards and backwards. Letters you skip are left alone and cost nothing.
+Use at most `k` operations in total, then take a subsequence of `s` that is a palindrome. Return the length of the longest one you can get.
 
-Return that length.
+A subsequence keeps its letters in order but may skip any of them. A palindrome reads the same forwards and backwards. A single letter counts as one.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
