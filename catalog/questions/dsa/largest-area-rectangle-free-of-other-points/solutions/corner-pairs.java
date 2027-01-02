@@ -11,13 +11,13 @@ class Solution {
                 boolean blocked = false;
                 for (int[] p : points) {
                     int x = p[0], y = p[1];
-                    boolean corner = (x == x1 || x == x2) && (y == y1 || y == y2);
-                    if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !corner) {
+                    if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !((x == x1 || x == x2) && (y == y1 || y == y2))) {
                         blocked = true;
                         break;
                     }
                 }
-                if (!blocked) best = Math.max(best, (x2 - x1) * (y2 - y1));
+                int area = (x2 - x1) * (y2 - y1);
+                if (!blocked) best = Math.max(best, area);
             }
         }
         return best;
