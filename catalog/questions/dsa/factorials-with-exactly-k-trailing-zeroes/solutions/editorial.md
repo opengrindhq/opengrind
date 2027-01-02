@@ -46,7 +46,7 @@ The search finds the first `x` with at least `k` zeroes. It may have more. For `
 
 ### A trap
 
-Dividing by 5 only once misses the extra 5 in 25, 50 and so on. That count climbs by one each time and never skips a value. On `gap-at-seventeen` it returns 5, but the answer is 0: `70!` ends in 16 zeroes and `75!` in 18.
+Dividing by 5 only once misses the extra 5 in 25, 50 and so on. That count climbs by one each time and never skips a value. For `k = 17` it returns 5, but the answer is 0: `70!` ends in 16 zeroes and `75!` in 18.
 
 ### Cost
 
