@@ -15,10 +15,11 @@ function minJourney(grid) {
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     for (let head = 0; head < queue.length; head++) {
         const [r, c] = queue[head];
+        const steps = dist[r][c] + 1; // what a neighbour reached from here gets
         for (const [dRow, dCol] of dirs) {
             const nr = r + dRow, nc = c + dCol;
             if (nr >= 0 && nr < n && nc >= 0 && nc < m && dist[nr][nc] < 0 && grid[nr][nc] !== '#') {
-                dist[nr][nc] = dist[r][c] + 1;
+                dist[nr][nc] = steps;
                 queue.push([nr, nc]);
             }
         }
@@ -26,13 +27,21 @@ function minJourney(grid) {
     if (dist[pr][pc] < 0) return -1;
     // Leg two: mark the cells reachable from P going only down or right.
     const reach = Array.from({ length: n }, () => new Array(m).fill(false));
-    for (let r = pr; r < n; r++) {
-        for (let c = pc; c < m; c++) {
-            if (grid[r][c] === '#') continue;
-            if (r === pr && c === pc) reach[r][c] = true;
-            else reach[r][c] = (r > pr && reach[r - 1][c]) || (c > pc && reach[r][c - 1]);
+    for (let row = pr; row < n; row++) {
+        for (let col = pc; col < m; col++) {
+            if (grid[row][col] === '#') continue;
+            if (row === pr && col === pc) {
+                reach[row][col] = true;
+            } else {
+                const fromAbove = row > pr && reach[row - 1][col];
+                const fromLeft = col > pc && reach[row][col - 1];
+                reach[row][col] = fromAbove || fromLeft;
+            }
         }
     }
     if (!reach[er][ec]) return -1;
-    return dist[pr][pc] + (er - pr) + (ec - pc);
+    // Every route down and right from P to D has this same length.
+    const first = dist[pr][pc];
+    const second = (er - pr) + (ec - pc);
+    return first + second;
 }

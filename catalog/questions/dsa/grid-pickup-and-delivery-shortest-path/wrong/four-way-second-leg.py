@@ -4,11 +4,7 @@ from collections import deque
 def min_journey(grid: list[list[str]]) -> int:
     # Wrong on purpose: the loaded leg gets the same four-way search as the first leg.
     n, m = len(grid), len(grid[0])
-    spots = {}
-    for r in range(n):
-        for c in range(m):
-            if grid[r][c] in 'SPD':
-                spots[grid[r][c]] = (r, c)
+    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m) if grid[r][c] in 'SPD'}
 
     def distances(start):
         dist = [[-1] * m for _ in range(n)]
@@ -16,11 +12,12 @@ def min_journey(grid: list[list[str]]) -> int:
         queue = deque([start])
         while queue:
             r, c = queue.popleft()
-            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                nr, nc = r + dr, c + dc
-                if 0 <= nr < n and 0 <= nc < m and dist[nr][nc] < 0 and grid[nr][nc] != '#':
-                    dist[nr][nc] = dist[r][c] + 1
-                    queue.append((nr, nc))
+            fresh = [(r + dr, c + dc) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                     if 0 <= r + dr < n and 0 <= c + dc < m
+                     and dist[r + dr][c + dc] < 0 and grid[r + dr][c + dc] != '#']
+            for nr, nc in fresh:
+                dist[nr][nc] = dist[r][c] + 1
+            queue.extend(fresh)
         return dist
 
     to_pickup = distances(spots['S'])
