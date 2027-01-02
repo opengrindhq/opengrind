@@ -37,8 +37,9 @@ function minValidStrings(words, target) {
         let lo = 0, hi = Math.min(longest, n - i);
         while (lo < hi) {
             const mid = (lo + hi + 1) >> 1;
-            const a = (h1[i + mid] - mulmod(h1[i], pw1[mid], P1) + P1) % P1;
-            const b = (h2[i + mid] - mulmod(h2[i], pw2[mid], P2) + P2) % P2;
+            const stop = i + mid;  // where a piece of mid letters ends
+            const a = (h1[stop] - mulmod(h1[i], pw1[mid], P1) + P1) % P1;
+            const b = (h2[stop] - mulmod(h2[i], pw2[mid], P2) + P2) % P2;
             if (known.has(a + ',' + b)) {
                 lo = mid;
             } else {
@@ -79,7 +80,8 @@ function minValidStrings(words, target) {
     best[0] = 0;
     for (let j = 1; j <= n; j++) {
         const i = j - 1;
-        if (best[i] >= 0 && reach[i] > 0) push([best[i], i + reach[i]]);
+        const end = i + reach[i];
+        if (best[i] >= 0 && reach[i] > 0) push([best[i], end]);
         while (heap.length > 0 && heap[0][1] < j) pop();
         if (heap.length > 0) best[j] = heap[0][0] + 1;
     }

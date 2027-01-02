@@ -38,8 +38,9 @@ public:
             int lo = 0, hi = min(longest, n - i);
             while (lo < hi) {
                 int mid = (lo + hi + 1) / 2;
-                long long a = ((h1[i + mid] - h1[i] * pw1[mid]) % P1 + P1) % P1;
-                long long b = ((h2[i + mid] - h2[i] * pw2[mid]) % P2 + P2) % P2;
+                int stop = i + mid;  // where a piece of mid letters ends
+                long long a = ((h1[stop] - h1[i] * pw1[mid]) % P1 + P1) % P1;
+                long long b = ((h2[stop] - h2[i] * pw2[mid]) % P2 + P2) % P2;
                 if (known.count(a * P2 + b)) {
                     lo = mid;
                 } else {
@@ -54,7 +55,8 @@ public:
         priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> heap;
         for (int j = 1; j <= n; j++) {
             int i = j - 1;
-            if (best[i] >= 0 && reach[i] > 0) heap.push({best[i], i + reach[i]});
+            int end = i + reach[i];
+            if (best[i] >= 0 && reach[i] > 0) heap.push({best[i], end});
             while (!heap.empty() && heap.top().second < j) heap.pop();
             if (!heap.empty()) best[j] = heap.top().first + 1;
         }

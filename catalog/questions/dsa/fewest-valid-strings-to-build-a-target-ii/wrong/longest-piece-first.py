@@ -11,6 +11,7 @@ def min_valid_strings(words: list[str], target: str) -> int:
             step = k
         if step == 0:
             return -1
-        i += step
+        last = i + step - 1  # the last letter this piece covers
+        i = last + 1
         count += 1
     return count

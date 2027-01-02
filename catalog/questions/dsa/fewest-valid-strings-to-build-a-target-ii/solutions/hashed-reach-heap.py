@@ -30,8 +30,9 @@ def min_valid_strings(words: list[str], target: str) -> int:
         lo, hi = 0, min(longest, n - i)
         while lo < hi:
             mid = (lo + hi + 1) // 2
-            a = (h1[i + mid] - h1[i] * pw1[mid]) % P1
-            b = (h2[i + mid] - h2[i] * pw2[mid]) % P2
+            stop = i + mid  # where a piece of mid letters ends
+            a = (h1[stop] - h1[i] * pw1[mid]) % P1
+            b = (h2[stop] - h2[i] * pw2[mid]) % P2
             if a * P2 + b in known:
                 lo = mid
             else:
@@ -44,8 +45,9 @@ def min_valid_strings(words: list[str], target: str) -> int:
     heap = []  # (pieces needed to reach the start, last end that piece covers)
     for j in range(1, n + 1):
         i = j - 1
+        end = i + reach[i]
         if best[i] >= 0 and reach[i] > 0:
-            heapq.heappush(heap, (best[i], i + reach[i]))
+            heapq.heappush(heap, (best[i], end))
         while heap and heap[0][1] < j:
             heapq.heappop(heap)
         if heap:
