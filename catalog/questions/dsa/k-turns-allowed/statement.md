@@ -4,6 +4,8 @@ Count the paths from the top-left cell to the bottom-right cell. A path may only
 
 A turn is a change of direction at a cell along the path: the path arrives at the cell moving right and leaves moving down, or arrives moving down and leaves moving right. Only paths with at most `k` turns count.
 
+<figure data-figure="question"></figure>
+
 Return the number of such paths, modulo 1000000007. If the grid is one cell, the path that stays on that cell is the only path, and it makes no turns.
 
 ## Constraints
