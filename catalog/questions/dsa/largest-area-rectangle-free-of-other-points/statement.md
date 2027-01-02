@@ -1,12 +1,16 @@
-You are given `points`, a list of distinct points on an infinite plane. `points[i]` is `[x, y]`.
+You are given `points`, a list of distinct points on a plane, in any order. `points[i]` is `[x, y]`, and both are integers.
 
-Find the largest area of a rectangle that meets all of these rules:
+Find the rectangle, or box for short, with the largest area that meets all of these rules:
 
 - Its four corners are four of the given points.
 - Its sides run parallel to the axes, and its width and height are both above zero.
-- No other given point lies inside it or on its border.
+- No other given point lies inside it or on its edges.
 
-Return that largest area, or `-1` if no rectangle meets the rules.
+Return its area, or `-1` if no box meets the rules.
+
+The picture shows the points of the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

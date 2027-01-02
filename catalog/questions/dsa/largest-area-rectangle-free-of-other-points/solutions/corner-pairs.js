@@ -11,13 +11,13 @@ function largestFreeRectangle(points) {
             if (!occupied.has(x1 * 101 + y2) || !occupied.has(x2 * 101 + y1)) continue;
             let blocked = false;
             for (const [x, y] of points) {
-                const corner = (x === x1 || x === x2) && (y === y1 || y === y2);
-                if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !corner) {
+                if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !((x === x1 || x === x2) && (y === y1 || y === y2))) {
                     blocked = true;
                     break;
                 }
             }
-            if (!blocked) best = Math.max(best, (x2 - x1) * (y2 - y1));
+            const area = (x2 - x1) * (y2 - y1);
+            if (!blocked) best = Math.max(best, area);
         }
     }
     return best;

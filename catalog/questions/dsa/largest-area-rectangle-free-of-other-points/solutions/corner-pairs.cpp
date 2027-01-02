@@ -16,13 +16,13 @@ public:
                 bool blocked = false;
                 for (auto& p : points) {
                     int x = p[0], y = p[1];
-                    bool corner = (x == x1 || x == x2) && (y == y1 || y == y2);
-                    if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !corner) {
+                    if (x1 <= x && x <= x2 && y1 <= y && y <= y2 && !((x == x1 || x == x2) && (y == y1 || y == y2))) {
                         blocked = true;
                         break;
                     }
                 }
-                if (!blocked) best = max(best, (x2 - x1) * (y2 - y1));
+                int area = (x2 - x1) * (y2 - y1);
+                if (!blocked) best = max(best, area);
             }
         }
         return best;
