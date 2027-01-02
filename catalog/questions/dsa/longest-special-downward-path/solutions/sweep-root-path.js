@@ -13,11 +13,10 @@ function longestSpecialPath(edges, nums) {
     const maxValue = nums.reduce((m, x) => Math.max(m, x), 0);
     const copies = Array.from({ length: maxValue + 1 }, () => []);  // value -> depths of its copies on the current path
     const parent = new Array(n).fill(-1);
-    const depth = new Array(n).fill(0);
     const savedTriple = new Array(n).fill(-1);
     const dist = new Array(n).fill(0);
-    const pathDist = new Array(n).fill(0);
-    const pairLimits = [];  // sorted: for each value seen twice, the depth of its second-latest copy
+    const path = [];  // the nodes from the root down to the current node, one at each depth
+    const pairLimits = [];  // sorted: for each value on the path at least twice, the depth of its second-latest copy
     let tripleLimit = -1;
     let bestLen = -1, bestNodes = 0;
     // A value v >= 0 enters node v; -(v + 1) leaves it.
@@ -26,6 +25,7 @@ function longestSpecialPath(edges, nums) {
         const item = stack.pop();
         if (item < 0) {
             const v = -item - 1;
+            path.pop();
             const lst = copies[nums[v]];
             lst.pop();
             const k = lst.length;
@@ -35,8 +35,8 @@ function longestSpecialPath(edges, nums) {
             continue;
         }
         const v = item;
-        const d = depth[v];
-        pathDist[d] = dist[v];
+        const d = path.length;  // v's depth
+        path.push(v);
         const lst = copies[nums[v]];
         const k = lst.length;
         savedTriple[v] = tripleLimit;
@@ -48,7 +48,8 @@ function longestSpecialPath(edges, nums) {
         lst.push(d);
         const secondPair = pairLimits.length >= 2 ? pairLimits[pairLimits.length - 2] : -1;
         const low = Math.max(tripleLimit, secondPair) + 1;
-        const length = dist[v] - pathDist[low];
+        const top = path[low];  // the highest node a special path down to v can start from
+        const length = dist[v] - dist[top];
         const nodes = d - low + 1;
         if (length > bestLen || (length === bestLen && nodes < bestNodes)) {
             bestLen = length;
@@ -58,7 +59,6 @@ function longestSpecialPath(edges, nums) {
         for (const [u, w] of adj[v]) {
             if (u !== parent[v]) {
                 parent[u] = v;
-                depth[u] = d + 1;
                 dist[u] = dist[v] + w;
                 stack.push(u);
             }

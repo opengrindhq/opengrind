@@ -11,10 +11,11 @@ class Solution {
         for (int x : nums) maxValue = Math.max(maxValue, x);
         List<List<Integer>> copies = new ArrayList<>();  // value -> depths of its copies on the current path
         for (int x = 0; x <= maxValue; x++) copies.add(new ArrayList<>());
-        int[] parent = new int[n], depth = new int[n], savedTriple = new int[n];
+        int[] parent = new int[n], savedTriple = new int[n];
         Arrays.fill(parent, -1);
-        long[] dist = new long[n], pathDist = new long[n];
-        TreeSet<Integer> pairLimits = new TreeSet<>();  // for each value seen twice, the depth of its second-latest copy
+        long[] dist = new long[n];
+        List<Integer> path = new ArrayList<>();  // the nodes from the root down to the current node, one at each depth
+        TreeSet<Integer> pairLimits = new TreeSet<>();  // for each value on the path at least twice, the depth of its second-latest copy
         int tripleLimit = -1;
         long bestLen = -1;
         int bestNodes = 0;
@@ -25,6 +26,7 @@ class Solution {
             int item = stack.pop();
             if (item >= n) {
                 int v = item - n;
+                path.remove(path.size() - 1);
                 List<Integer> lst = copies.get(nums[v]);
                 lst.remove(lst.size() - 1);
                 int k = lst.size();
@@ -34,8 +36,8 @@ class Solution {
                 continue;
             }
             int v = item;
-            int d = depth[v];
-            pathDist[d] = dist[v];
+            int d = path.size();  // v's depth
+            path.add(v);
             List<Integer> lst = copies.get(nums[v]);
             int k = lst.size();
             savedTriple[v] = tripleLimit;
@@ -48,7 +50,8 @@ class Solution {
             int secondPair = -1;
             if (pairLimits.size() >= 2) secondPair = pairLimits.lower(pairLimits.last());
             int low = Math.max(tripleLimit, secondPair) + 1;
-            long length = dist[v] - pathDist[low];
+            int top = path.get(low);  // the highest node a special path down to v can start from
+            long length = dist[v] - dist[top];
             int nodes = d - low + 1;
             if (length > bestLen || (length == bestLen && nodes < bestNodes)) {
                 bestLen = length;
@@ -59,7 +62,6 @@ class Solution {
                 int u = e[0];
                 if (u != parent[v]) {
                     parent[u] = v;
-                    depth[u] = d + 1;
                     dist[u] = dist[v] + e[1];
                     stack.push(u);
                 }
