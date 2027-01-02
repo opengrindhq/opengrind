@@ -1,0 +1,194 @@
+# The interviewer's notes for virtual reality streaming, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that shows big 3D scenes to people in headsets, and lets them share a room. Think of a trainer and a learner at the same jet engine, in different countries. How would you build it?
+clarifications:
+- ask: Can the headset draw the scene itself?
+  answer: No. Our scenes are far too big for it. It can draw a plain empty room, and it can move a finished picture around.
+- ask: How far may the picture lag behind a moving head?
+  answer: '{{motion_limit}}. Beyond that, people start to feel sick.'
+- ask: Are the people in a room near each other?
+  answer: No. A trainer can be on another continent. A room holds up to 20 people.
+  shows: question
+- ask: What does the same view mean, if each person stands somewhere else?
+  answer: The same things in the same places, and one answer to who holds what. Seeing someone else about a quarter of a second late is fine.
+- ask: What connection do people have?
+  answer: Good home Wi-Fi, most of the time. It should still work, looking worse, on a quarter of what the full picture needs.
+- ask: What must never happen?
+  answer: A view that has stopped without telling the person. And anything from a private room shown to someone outside it.
+- ask: How many people use it at once?
+  answer: '{{peak_people}} at the busiest time, all over the world.'
+- ask: How often does the headset show a picture?
+  answer: '{{frames_per_s}}.'
+- ask: How big is a scene, and how much can a headset hold?
+  answer: The jet engine is {{scene_size}}. The headset has {{headset_memory}} of memory.
+- ask: How fast do heads turn, and how long is a round trip?
+  answer: Say {{turn_speed}} for a normal turn. A slow round trip to a server near the person is {{round_trip}}. Half across the world, it's {{far_trip}}.
+- ask: Do we handle voice?
+  answer: Not now. It's sent on its own, like any group call.
+- ask: Is a lesson booked ahead?
+  answer: Usually, yes. Showrooms are not.
+path:
+- phase: Scope, and how much lag is allowed
+  minutes: 5
+  steps: []
+- phase: 'One person: drawing far away while the head moves'
+  minutes: 12
+  steps:
+  - draw-far
+  - turn-late
+  - aim-ahead
+  - wider-frame
+- phase: 'The connection: lost packets and a narrow link'
+  minutes: 8
+  steps:
+  - lost-pieces
+  - narrow-link
+- phase: 'Two people: where to draw, and who decides'
+  minutes: 8
+  steps:
+  - near-each
+  - one-owner
+- phase: 'Failures and privacy'
+  minutes: 12
+  steps:
+  - say-stopped
+  - ready-spare
+  - one-room-only
+probes:
+- step: turn-late
+  first: Walk me through one frame, from the head to the eyes. How long does it take?
+  push:
+  - Say there were no distance at all. Would that be enough?
+  - What in your design still works if the network pauses for a moment?
+  good: Adds up the trip and gets about {{frame_delay}}, against {{motion_limit}}. Sees that even with no distance the rest takes {{next_door_delay}}. Lets the headset shift the finished picture from its own sensors just before it is shown, in about {{warp_delay}}, for every refresh.
+- step: aim-ahead
+  first: She keeps turning to the right. What does she see at the right edge?
+  push:
+  - Which pose is each frame drawn for?
+  good: Finds the empty strip of about {{late_angle}}. Has the headset send the pose it expects when the frame lands, from the turning speed and how long recent frames took.
+- step: wider-frame
+  first: She's sitting still, and then someone calls her name. What happens at the edge?
+  push:
+  - How would you choose the size of that?
+  - What happens on a turn faster than you planned for?
+  good: Says a still head gives no warning. Sizes the miss at about {{start_miss}}, half of a full-speed turn, and draws about {{margin_deg}} extra on each side. Knows it costs {{margin_pixels}} as many pixels. Fades the edge when even that isn't enough.
+- step: lost-pieces
+  first: Her Wi-Fi drops a packet of a frame. What happens next?
+  push:
+  - What does that do to the frames behind it?
+  - What if it loses a whole burst?
+  good: Doesn't wait for a resend. Sends about a tenth more packets, so lost ones can be rebuilt, over UDP. Says {{broken_frames}} of frames would have a hole without it, if packets are lost on their own. A burst costs about {{lost_run}}, until the server hears and builds on the last good frame.
+- step: narrow-link
+  first: Someone else at home starts a big download. What does she notice?
+  push:
+  - How do you find out before she does?
+  - In what order do you give things up?
+  good: Never lets a queue build, since a second of it makes a frame almost a second old. Watches packets spread out, then drops sharpness at the edges before the number of frames. Climbs back slowly. Keeps the headset's own correction at full speed.
+- step: near-each
+  first: The trainer is in Singapore, and the learner is in Madrid. Where do you draw each view?
+  push:
+  - Why not draw both in one place?
+  - What do you tell someone who is far from everything?
+  good: 'Draws each near its own person. Shows why one place fails: with a {{far_trip}} round trip, a sudden turn misses by about {{far_miss}}, far past the border. Turns away people over about {{max_trip}} from everywhere, because every sudden turn would show them a dark edge.'
+- step: one-owner
+  first: They both reach for the same wrench. What does each of them see?
+  push:
+  - How long does the trainer wait to hold something?
+  - The learner drops out while holding it. Now what?
+  good: 'One server owns the room, and takes grabs in the order they arrive. Gives the trainer''s wait as about {{grab_far}}, made of the trip there and back, an update''s wait and a frame. Sends a grab again with the same id until it''s answered. Frees the object after {{free_after}} of silence.'
+- step: say-stopped
+  first: Her frames stop arriving. Describe the next five seconds, as she sees them.
+  push:
+  - How does she know the difference between a quiet room and a dead one?
+  - Frames are arriving on time. Can the view still be out of date?
+  good: Sees that the headset's correction hides a dead stream. Measures two ages on the headset, the frames' and the room's. Shows a notice at about {{warn_ms}}, then fades to a room the headset draws itself after {{safe_s}}. Explains why a last picture left up makes people sick.
+- step: ready-spare
+  first: The machine drawing her view dies in the middle of the lesson. How does she get back?
+  push:
+  - How do you decide that it's dead?
+  - It wasn't dead, only cut off. What stops it from acting for her?
+  good: 'Keeps spares with the scene loaded, since loading takes {{scene_load}}. Asks the old server if it is drawing, hearing the room and hearing her. If only the room is missing, checks the room server before moving anyone, since a dead one makes everybody call at once. Ends its session before starting the new one, so the room server and the headset refuse it. Adds up about {{back_within}}.'
+- step: one-room-only
+  first: The lesson ends, and a stranger gets that same machine. What could go wrong?
+  push:
+  - What if a packet goes to the wrong headset?
+  - How do the two ends agree on a secret?
+  good: 'Names three ways out: an uninvited guest, what is left in memory, a stray packet. Stops each with a sign-in, a guest list and a pass, a confirmed wipe, and a secret per session that covers both directions. The session service vouches for each end. Locks the links between our own servers too, since grabs and updates cross half the world.'
+- step: lean
+  first: She leans to the side instead of turning. What does she see?
+  good: Near things should slide more than far ones, and one shift can't do that. Sends how far away each pixel is, and fills the gaps that open. Lets the headset draw her hands itself.
+- step: room-dies
+  first: The server that owns the room dies. What does everyone see, and what is lost?
+  good: 'Everyone gets the notice, then the plain room, for about {{back_within}}, and nobody is moved to a spare. The session service misses three regular messages and starts another, with a number that goes up with each owner and the list of live sessions. So the old owner is refused, and so is a guest who was removed. The new one writes its number to the store before it reads who holds what, which was saved before it was announced. Positions come back from the GPU servers.'
+  push:
+  - Every headset calls for help at once. How many people do you move?
+  - A guest was removed a few seconds before. What keeps them out of the new one?
+  - Now the service that gives out passes is down too. How long does a running lesson last?
+- step: gpu-bill
+  first: What does this cost to run, and what would you cut first?
+  good: One GPU each, so {{gpus}} with spares, as a floor. Adds servers being wiped and each region's own busy hour. Bandwidth is about {{all_sent}} with everyone on the full stream. Cuts by sharing a GPU for light scenes, but not for private rooms.
+wrong_roads:
+- says: Put servers in every city, so the lag is small enough
+  exposes: With no distance at all, the rest of a frame's trip still takes {{next_door_delay}}, twice what's allowed.
+  shows: delay-parts
+- says: Send frames over TCP so none are damaged
+  exposes: One lost packet holds back every newer frame for a round trip.
+  shows: resend-wait
+- says: Keep a few seconds of video ready on the headset
+  exposes: Nobody knows where she will look in a few seconds.
+- says: Show a warning only when frames stop
+  exposes: Frames can keep coming and all show an old room, when the GPU server has lost the room server.
+- says: Each GPU server decides what its own person holds
+  exposes: Two people can hold one wrench, each in their own view.
+  shows: two-hands@two-copies
+- says: Hand a used machine straight to the next person
+  exposes: The last private picture is still in its memory, and can be sent before the first new one is drawn.
+  shows: wrong-eyes@ways
+levels:
+  mid: Draws on a server and streams video. With a nudge, sees that the last correction must happen on the headset. Lowers quality on a weak connection, puts servers near people, and gives the room one owner. Shows a notice when frames stop.
+  senior: Adds up a frame's trip without being asked, and keeps the head's loop off the network. Guesses ahead and sizes a border for the guess's mistakes. Sends repair packets and never waits for lost ones. Watches the room's age as well as the frames', and keeps spares with the scene loaded.
+  staff: 'Sees that the trick that hides lag also hides a dead stream, and designs for it. Ends the old session before starting a new one, and says who refuses it. Adds up the time to get back. Handles a lost grab and a vanished holder. Covers all three ways a picture could leak, and names the cost of a GPU each, with spares, wipes and regions.'
+rubric:
+- dimension: requirements
+  strong: Asks how much lag is allowed, where people are, what "the same view" means and what must never happen. Separates the view, which differs, from the room, which doesn't.
+  weak: Treats it as video streaming, and never asks about lag or what must never happen.
+  level:
+    mid: Asks about lag and the number of people.
+    senior: Asks what the headset can do by itself, and what has to agree between people.
+    staff: Also pins down how stale other people may look, and what a stopped view must show.
+- dimension: estimation
+  strong: Adds up one frame's trip against the limit, and works out the border from a sudden turn. Counts GPUs with spares.
+  weak: Gives no lag budget, or opens with storage sums that decide nothing.
+  level:
+    mid: Lists the parts of a frame's trip once asked.
+    senior: Adds them up, and shows that distance alone can't be the fix.
+    staff: Sizes the border, the spares and the time to get back, each from a stated case.
+- dimension: architecture
+  strong: A GPU server near each person, a correction on the headset, one room server, a session service with spares, and a guest list.
+  weak: One central server that draws for everyone.
+  level:
+    mid: Reaches drawing on servers near people and one shared room, with help.
+    senior: Splits the short loop from the long one, and the room from the views, unprompted.
+    staff: Adds ending old sessions, spares by scene and a saved record of who holds what, each tied to a failure.
+- dimension: deepDive
+  strong: Explains why the correction can't cross the network, why the border is small once we guess, and why a room's age matters as well as a frame's.
+  weak: Names a technique without saying what it fixes or what it leaves.
+  level:
+    mid: Explains the headset's correction once shown the numbers.
+    senior: Finds the empty edge and the stale room alone.
+    staff: Follows a cut-off server to the end, and shows what refuses it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: pixels for the border, data for the repair, waiting for the room''s answer, money for spares.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a GPU each.
+    senior: Weighs soft edges against fewer frames, and says which goes first.
+    staff: Says when two servers a person, or drawing partly on the headset, would be the better choice.
+- dimension: communication
+  strong: Follows one frame or one person, and says what goes wrong before fixing it.
+  weak: Draws every box first, and can't say what the person in the headset sees.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, and says what the user sees at each failure.
+    staff: Keeps time, and steers to the failures that hide themselves.
+notes: 'Never hand over a fix. When a candidate is stuck, ask what the person in the headset sees at that moment. Listen for the lag budget: many candidates move servers closer and stop there. Ask them to take the distance away and add up the rest. Don''t say that the headset can correct a picture beyond the clarification that it can move a finished one around. A candidate who offers only a guess of the head''s position, or only a wider picture, has half of it: ask what happens when she starts to turn, or how wide it must be. Either alone fails, so never say that either could work. On stopped views, let them describe the five seconds first. If they only watch frames, use the push about frames that arrive on time. For two people grabbing one thing, showing it at once and undoing it is an acceptable choice if they name the jump. Push on the cut-off server only with a strong candidate. Judge by what was reached alone: a step reached after a nudge counts a level lower. Keep to the phase minutes, so failures and privacy always get asked.'
