@@ -1,8 +1,15 @@
+#include <algorithm>
 #include <cmath>
 #include <vector>
 using namespace std;
 
 class Solution {
+    double totalAt(const vector<vector<int>>& positions, double x, double y) {
+        double sum = 0;
+        for (auto& p : positions) sum += std::hypot(p[0] - x, p[1] - y);
+        return sum;
+    }
+
 public:
     double getMinDistSum(vector<vector<int>>& positions) {
         double x = 0, y = 0;
@@ -28,8 +35,9 @@ public:
             y = ny;
             if (moved < 1e-11) break;
         }
-        double sum = 0;
-        for (auto& p : positions) sum += std::hypot(p[0] - x, p[1] - y);
-        return sum;
+        // The rounds can leave a customer's own spot, so try those spots too.
+        double best = totalAt(positions, x, y);
+        for (auto& p : positions) best = min(best, totalAt(positions, p[0], p[1]));
+        return best;
     }
 };

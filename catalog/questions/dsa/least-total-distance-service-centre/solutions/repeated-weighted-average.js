@@ -23,7 +23,13 @@ function getMinDistSum(positions) {
         y = ny;
         if (moved < 1e-11) break;
     }
-    let sum = 0;
-    for (const [px, py] of positions) sum += Math.hypot(px - x, py - y);
-    return sum;
+    const totalAt = (cx, cy) => {
+        let sum = 0;
+        for (const [px, py] of positions) sum += Math.hypot(px - cx, py - cy);
+        return sum;
+    };
+    // The rounds can leave a customer's own spot, so try those spots too.
+    let best = totalAt(x, y);
+    for (const [px, py] of positions) best = Math.min(best, totalAt(px, py));
+    return best;
 }

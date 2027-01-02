@@ -1,10 +1,10 @@
 ## Pattern
 
-Improve a guess step by step. When the total has a single lowest value, every move that lowers it leads there.
+Improve a guess step by step. When the total has a single lowest value, a spot that no small move can improve is the best.
 
 ## Key insight
 
-Every customer pulls the centre equally hard, near or far. Weights of 1 divided by distance make an average with equal pulls, so moving to it again and again settles on the best spot.
+Every customer pulls the centre equally hard, near or far. Weights of 1 divided by distance make an average with equal pulls, so moving to it again and again usually settles on the best spot. Check each customer's own spot too.
 
 ## Questions that lead there
 
@@ -25,6 +25,7 @@ Every customer pulls the centre equally hard, near or far. Weights of 1 divided 
 - **Returning the total at the average.** Ask who drags the average. Let them run `lopsided-cluster`: it gives 13.33, and the best is 10.
 - **Weighting by distance, not by 1 divided by it.** Ask which customer should count for more. Let them run `outlier`.
 - **Dividing by zero.** The centre can start on a customer. Let them run `star`.
+- **Trusting only the last centre.** Ask what the skip does when that customer is the best spot. Let them run `heavy-spot`: it gives 1,500, and the best is 100.
 - **Stopping after a fixed few rounds.** Ask how they know the centre has settled. Let them run `example-4` with four rounds, then `example-3` with 100.
 - **Trying only whole-number spots.** Let them run `outlier`, where the best spot has fractions.
 - **Dropping the middle third too.** Let them run `example-4` with the narrowing search.

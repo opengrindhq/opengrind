@@ -14,7 +14,7 @@ A map has two directions, so search twice. An outer search narrows x. To judge o
 
 The best totals of the upright lines also fall once and then rise. Take the best spots on two lines. Halfway between them, the total is at most the average of their two totals. So there is never a hump between two lines, and no second dip.
 
-Drop only the outer third. The best spot may be in the middle one. Dropping both gives 14.26 on `example-4`, where the answer is 14.
+Drop only the outer third. The best spot may be in the middle one. Dropping both gives 14.27 on `example-4`, where the answer is 14.
 
 ### Cost
 
@@ -48,8 +48,10 @@ If the centre stops between customers, the pulls cancel. The total has only one 
 
 Then the distance is 0, and `1 / 0` has no value. The code skips that customer for the round. In `star`, the average is already on a customer. Without the skip, Python stops with an error.
 
-The skip has a weak side. If the centre lands exactly on the best customer, the next round sends it away again. With many customers at one place, the last round can end far from the best spot. The code here doesn't guard against this. To be safe, add up the total in every round and return the lowest one seen.
+The skip has a weak side. If the centre lands exactly on the best customer, the next round can send it away again. In `heavy-spot`, fifteen customers share one place and one is far away. The centre jumps between the two places for ever, and the last round ends on the far one: a total of 1,500, when the best is 100.
+
+So when the rounds are over, work out the total at every customer's own spot too. Return the lowest.
 
 ### Cost
 
-Each round reads the `n` customers once, so `r` rounds take O(n × r) time. Most inputs settle within a few hundred rounds, and the code never runs more than 5,000. A fixed handful of rounds is not enough: after 100, `example-3` is still 0.0001 too high. Only a few numbers are kept, so space is O(1).
+Each round reads the `n` customers once, so `r` rounds take O(n × r) time. Trying every customer's spot adds O(n²). Most inputs settle within a few hundred rounds, and the code never runs more than 5,000. A fixed handful of rounds is not enough: after 100, `example-3` is still 0.0001 too high. Only a few numbers are kept, so space is O(1).
