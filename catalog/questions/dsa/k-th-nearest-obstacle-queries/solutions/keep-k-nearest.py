@@ -2,11 +2,13 @@ import heapq
 
 
 def results_array(queries: list[list[int]], k: int) -> list[int]:
-    kept = []  # stored negated, so the top is the largest distance kept
+    kept = []  # a max-heap: heapq puts the smallest on top, so each distance goes in negated
     out = []
     for x, y in queries:
-        heapq.heappush(kept, -(abs(x) + abs(y)))
+        distance = abs(x) + abs(y)
+        heapq.heappush(kept, -distance)
         if len(kept) > k:
-            heapq.heappop(kept)  # drop the farthest of the k nearest
-        out.append(-kept[0] if len(kept) == k else -1)
+            heapq.heappop(kept)  # one too many, so the farthest leaves
+        answer = -kept[0] if len(kept) == k else -1
+        out.append(answer)
     return out
