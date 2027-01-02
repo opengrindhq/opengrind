@@ -1,27 +1,30 @@
-def prefix_function(s: str) -> list[int]:
-    pi = [0] * len(s)
+def fail_table(s: str) -> list[int]:
+    # table[i] is the length of the longest shorter prefix of s that also ends at letter i.
+    table = [0] * len(s)
     k = 0
     for i in range(1, len(s)):
         while k > 0 and s[i] != s[k]:
-            k = pi[k - 1]
+            k = table[k - 1]
         if s[i] == s[k]:
             k += 1
-        pi[i] = k
-    return pi
+        table[i] = k
+    return table
 
 
 def overlap(a: str, b: str) -> int:
     # Longest prefix of b that is also a suffix of a.
-    pi = prefix_function(b)
+    n, m = len(a), len(b)
+    fail = fail_table(b)
     k = 0
-    for ch in a:
-        if k == len(b):
-            k = pi[k - 1]
+    for i, ch in enumerate(a):
+        if k == m:
+            k = fail[k - 1]
         while k > 0 and b[k] != ch:
-            k = pi[k - 1]
+            k = fail[k - 1]
         if b[k] == ch:
             k += 1
-    return k
+        start = i - k + 1  # the earliest start in a that still fits b
+    return n - start
 
 
 def join_by_overlap(str1: str, str2: str) -> str:
