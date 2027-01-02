@@ -1,11 +1,13 @@
-Given a string `s` of lowercase letters, play a game on its positions. Start with the window covering the whole string: `l = 0` and `r = n - 1`, where `n` is the length of `s`.
+You are given a string `s` of `n` lowercase letters. A window is a run of neighbouring positions in `s`. It starts as the whole string.
 
-Repeat until the window is empty:
-- Pick any position `i` inside the window, and append `s[i]` to the answer.
-- Then either set `l` to `i + 1`, which keeps only the positions right of `i`, or set `r` to `i - 1`, which keeps only the positions left of `i`.
+Repeat these two moves until the window is empty:
+- Pick any position `i` in the window, and add `s[i]` to the end of your answer.
+- Keep one side: either only the positions left of `i`, or only the positions right of `i`. That side, which may be empty, is the new window.
 
-Return the largest answer you can build. Compare answers lexicographically, the way a dictionary orders words.
+Return the largest answer you can build. Compare answers in dictionary order, so `b` is larger than `az`, and `ba` is larger than `b`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
-- `1 <= n <= 100`, where `n` is the length of `s`
+- `1 <= n <= 100`
 - `s` contains only the letters `a` to `z`
