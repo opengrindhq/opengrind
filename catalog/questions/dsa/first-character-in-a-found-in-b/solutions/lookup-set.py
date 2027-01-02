@@ -1,6 +1,9 @@
 def first_shared_index(a: str, b: str) -> int:
-    seen = set(b)
+    b_letters = set()
+    for letter in b:
+        b_letters.add(letter)
     for i, ch in enumerate(a):
-        if ch in seen:
+        shared = ch in b_letters
+        if shared:
             return i
     return -1

@@ -4,10 +4,15 @@ using namespace std;
 
 class Solution {
 public:
-    int firstSharedIndex(string a, string b) {
-        unordered_set<char> seen(b.begin(), b.end());
+    int firstSharedIndex(const string& a, const string& b) {
+        unordered_set<char> bLetters;
+        for (char letter : b) {
+            bLetters.insert(letter);
+        }
         for (int i = 0; i < (int)a.size(); i++) {
-            if (seen.count(a[i])) return i;
+            char ch = a[i];
+            bool shared = bLetters.count(ch) > 0;
+            if (shared) return i;
         }
         return -1;
     }
