@@ -7,10 +7,14 @@ public:
     vector<string> formatAuthors(vector<vector<string>>& authors) {
         vector<string> out;
         for (size_t i = 0; i < authors.size(); i++) {
-            out.push_back(to_string(i + 1) + ". " + authors[i][0]);
-            for (size_t j = 1; j < authors[i].size(); j++) {
-                char letter = (char)('A' + (j - 1));
-                out.push_back(string(1, letter) + ". " + authors[i][j]);
+            size_t number = i + 1;
+            const vector<string>& row = authors[i];
+            out.push_back(to_string(number) + ". " + row[0]);
+            // position counts the books before this one, so it starts at 0 for each author.
+            for (size_t position = 0; position + 1 < row.size(); position++) {
+                const string& book = row[position + 1];
+                char letter = (char)('A' + position);
+                out.push_back(string(1, letter) + ". " + book);
             }
         }
         return out;
