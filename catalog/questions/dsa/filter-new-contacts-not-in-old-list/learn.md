@@ -23,7 +23,7 @@ A new contact doesn't need to know which old contact it matches, only whether on
 - **Checking only the name.** Ask: "Is the same phone enough on its own to drop a contact?" Let them run `phone-only-trap`.
 - **One set for both fields.** Ask: "Can a name match a phone number?" Let them run `cross-field-trap`.
 - **Dropping only when both fields match.** Ask: "Does the rule say and, or does it say or?" Let them run `single-drop`.
-- **Turning phones into numbers.** Ask: "Are `0123` and `123` the same text?" Let them run `leading-zero-phone`.
+- **Turning phones into numbers.** Ask: "Are 0123 and 123 the same text?" Let them run `leading-zero-phone`.
 - **Dropping repeats inside the new list.** Ask: "Does the rule ever compare two new contacts?" Let them run `repeated-old`.
 
 ## Prerequisites
