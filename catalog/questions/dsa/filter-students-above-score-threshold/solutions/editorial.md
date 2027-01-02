@@ -14,7 +14,7 @@ There is a trap here too. After a deletion, the next student slides into the pla
 
 <figure data-figure="skipped"></figure>
 
-It hands back `ivo`, who scored exactly 80. Nobody ever checked him. The test `falling-scores` catches the same mistake.
+It hands back `ivo`, who scored exactly 80. That score was never checked. The test `falling-scores` catches the same mistake.
 
 ## Collect the students who make it
 
