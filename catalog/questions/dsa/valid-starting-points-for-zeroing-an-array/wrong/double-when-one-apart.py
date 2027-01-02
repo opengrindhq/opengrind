@@ -1,5 +1,5 @@
 def count_valid_selections(nums: list[int]) -> int:
-    # Wrong on purpose: sides one apart are treated as balanced, so both directions are counted.
+    # Wrong on purpose: sides one apart are treated like equal sides, so both directions are counted.
     total = sum(nums)
     count = 0
     left = 0
