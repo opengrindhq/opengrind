@@ -28,7 +28,7 @@ Sort a group and take its smallest and largest values. Any target between them c
 
 The groups have a shortcut too. Jumps of `k` round `n` positions reach every position that is `gcd(n, k)` apart, and no others. The gcd, or greatest common divisor, is the largest number that divides both. So position `i` belongs to the group `i mod gcd(n, k)`, and no walk is needed.
 
-The picture below runs this on the same example. The line is the target. Watch what the two ends pay together.
+The picture below runs this on the same example. The green value is the target. Watch what the two ends pay together.
 
 <figure data-figure="pay-to-middle"></figure>
 
