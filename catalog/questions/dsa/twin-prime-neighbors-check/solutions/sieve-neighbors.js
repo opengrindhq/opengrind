@@ -4,8 +4,15 @@ function primeNeighbors(queries) {
     isPrime[0] = isPrime[1] = false;
     for (let i = 2; i * i < limit; i++) {
         if (isPrime[i]) {
-            for (let j = i * i; j < limit; j += i) isPrime[j] = false;
+            // A multiple between i and i * i has a smaller prime factor, so it is already struck out.
+            const square = i * i;
+            for (let j = square; j < limit; j += i) isPrime[j] = false;
         }
     }
-    return queries.map(n => isPrime[n - 1] && isPrime[n + 1]);
+    const out = [];
+    for (const n of queries) {
+        const below = n - 1, above = n + 1;
+        out.push(isPrime[below] && isPrime[above]);
+    }
+    return out;
 }

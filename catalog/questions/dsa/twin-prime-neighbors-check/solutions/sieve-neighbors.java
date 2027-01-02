@@ -8,11 +8,16 @@ class Solution {
         isPrime[0] = isPrime[1] = false;
         for (int i = 2; (long) i * i < limit; i++) {
             if (isPrime[i]) {
-                for (int j = i * i; j < limit; j += i) isPrime[j] = false;
+                // A multiple between i and i * i has a smaller prime factor, so it is already struck out.
+                int square = i * i;
+                for (int j = square; j < limit; j += i) isPrime[j] = false;
             }
         }
         List<Boolean> out = new ArrayList<>();
-        for (int n : queries) out.add(isPrime[n - 1] && isPrime[n + 1]);
+        for (int n : queries) {
+            int below = n - 1, above = n + 1;
+            out.add(isPrime[below] && isPrime[above]);
+        }
         return out;
     }
 }
