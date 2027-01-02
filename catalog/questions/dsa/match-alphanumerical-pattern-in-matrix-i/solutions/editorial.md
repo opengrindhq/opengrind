@@ -10,7 +10,7 @@ The picture below tries the four corners of the last example. Watch which cells 
 
 <figure data-figure="cell-pairs"></figure>
 
-This is correct, because every rule is about one cell or two cells, and we check them all. It is also slow. A pattern of 25 by 25 letters has almost 195,000 pairs of cells. A 50 by 50 matrix gives it 676 corners, so a bad case compares over 130 million pairs.
+This is correct, because every rule is about one cell or two cells, and we check them all. It is also slow. A pattern of 25 by 25 letters has 195,000 pairs of cells. A 50 by 50 matrix gives it 676 corners, so a bad case compares over 130 million pairs.
 
 With an R by C matrix and an r by c pattern, that is O(R · C · (r · c)²) time. It needs O(1) extra space.
 
