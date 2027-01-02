@@ -8,9 +8,9 @@ def can_reach(grid: list[list[int]], target_row: int, target_col: int) -> bool:
     for r in range(n):
         for c in range(m):
             stops = []  # where each look from this cell ended
+            guarded = False
             if grid[r][c] != 0:
                 continue
-            guarded = False
             for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 rr, cc = r + dr, c + dc
                 while 0 <= rr < n and 0 <= cc < m and grid[rr][cc] == 0:

@@ -10,17 +10,20 @@ public:
         int ways[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         vector<vector<bool>> seen(n, vector<bool>(m, false));
         // Each guard walks outward in four directions until something stops its sight.
-        for (int gr = 0; gr < n; gr++) {
-            for (int gc = 0; gc < m; gc++) {
-                if (grid[gr][gc] != 2) continue;
-                for (auto& way : ways) {
-                    int dr = way[0], dc = way[1];
-                    int rr = gr + dr, cc = gc + dc;
-                    while (rr >= 0 && rr < n && cc >= 0 && cc < m && grid[rr][cc] == 0) {
-                        seen[rr][cc] = true;
-                        rr += dr;
-                        cc += dc;
-                    }
+        vector<pair<int, int>> guards;
+        for (int r = 0; r < n; r++) {
+            for (int c = 0; c < m; c++) {
+                if (grid[r][c] == 2) guards.push_back({r, c});
+            }
+        }
+        for (auto [gr, gc] : guards) {
+            for (auto& way : ways) {
+                int dr = way[0], dc = way[1];
+                int rr = gr + dr, cc = gc + dc;
+                while (rr >= 0 && rr < n && cc >= 0 && cc < m && grid[rr][cc] == 0) {
+                    seen[rr][cc] = true;
+                    rr += dr;
+                    cc += dc;
                 }
             }
         }

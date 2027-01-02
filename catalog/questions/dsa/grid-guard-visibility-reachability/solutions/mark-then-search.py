@@ -5,15 +5,13 @@ def can_reach(grid: list[list[int]], target_row: int, target_col: int) -> bool:
     n, m = len(grid), len(grid[0])
     seen = [[False] * m for _ in range(n)]
     # Each guard walks outward in four directions until something stops its sight.
-    for gr in range(n):
-        for gc in range(m):
-            if grid[gr][gc] != 2:
-                continue
-            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                rr, cc = gr + dr, gc + dc
-                while 0 <= rr < n and 0 <= cc < m and grid[rr][cc] == 0:
-                    seen[rr][cc] = True
-                    rr, cc = rr + dr, cc + dc
+    guards = [(r, c) for r in range(n) for c in range(m) if grid[r][c] == 2]
+    for gr, gc in guards:
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            rr, cc = gr + dr, gc + dc
+            while 0 <= rr < n and 0 <= cc < m and grid[rr][cc] == 0:
+                seen[rr][cc] = True
+                rr, cc = rr + dr, cc + dc
 
     # Enter at every safe corner and spread over safe cells only.
     if grid[target_row][target_col] != 0 or seen[target_row][target_col]:

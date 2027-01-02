@@ -44,4 +44,4 @@ Blocks and corners are where near misses go wrong:
 
 A view stops at the next guard. So in any one direction, a cell is walked by one guard at most, the nearest. That makes four visits a cell at most, or 360,000 for the largest grid.
 
-The search takes each safe cell off the queue once and checks its four neighbours. Together the time is O(n × m). The marks, the visited cells and the queue take O(n × m) space.
+The search takes each safe cell off the queue once and checks its four neighbours. Together the time is O(n × m). The list of guards, the marks, the visited cells and the queue take O(n × m) space.

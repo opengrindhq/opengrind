@@ -4,17 +4,21 @@ class Solution {
         int[][] ways = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         boolean[][] seen = new boolean[n][m];
         // Each guard walks outward in four directions until something stops its sight.
-        for (int gr = 0; gr < n; gr++) {
-            for (int gc = 0; gc < m; gc++) {
-                if (grid[gr][gc] != 2) continue;
-                for (int[] way : ways) {
-                    int dr = way[0], dc = way[1];
-                    int rr = gr + dr, cc = gc + dc;
-                    while (rr >= 0 && rr < n && cc >= 0 && cc < m && grid[rr][cc] == 0) {
-                        seen[rr][cc] = true;
-                        rr += dr;
-                        cc += dc;
-                    }
+        List<int[]> guards = new ArrayList<>();
+        for (int r = 0; r < n; r++) {
+            for (int c = 0; c < m; c++) {
+                if (grid[r][c] == 2) guards.add(new int[]{r, c});
+            }
+        }
+        for (int[] guard : guards) {
+            int gr = guard[0], gc = guard[1];
+            for (int[] way : ways) {
+                int dr = way[0], dc = way[1];
+                int rr = gr + dr, cc = gc + dc;
+                while (rr >= 0 && rr < n && cc >= 0 && cc < m && grid[rr][cc] == 0) {
+                    seen[rr][cc] = true;
+                    rr += dr;
+                    cc += dc;
                 }
             }
         }
