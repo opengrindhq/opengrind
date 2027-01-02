@@ -4,7 +4,8 @@ function sumOrProduct(n, q) {
     }
     let product = 1;
     for (let k = 2; k <= n; k++) {
-        product = product * k % 1000000007;
+        const full = product * k;
+        product = full % 1000000007;
     }
     return product;
 }
