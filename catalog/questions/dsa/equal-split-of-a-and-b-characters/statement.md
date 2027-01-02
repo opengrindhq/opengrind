@@ -1,13 +1,15 @@
-Given a string `text` made only of the letters `a` and `b`. The number of `a` letters is even, and so is the number of `b` letters.
+You are given a string `text` of `n` letters, each `a` or `b`. Both the number of `a` and the number of `b` are even. Either one may be zero.
 
-Choose two cut positions `i` and `j`, where `0 <= i < j <= n` and `n` is the length of the string. Alice takes the characters from position `i` up to position `j`, not including `j`. Bob takes all the other characters, in their original order.
+Choose two cut positions `i` and `j`, where `0 <= i < j <= n`. Cut `k` falls just before the letter at position `k`, and cut `n` is the end of the text. Alice takes the letters from position `i` up to position `j`, not including `j`. Bob takes all the others.
 
-The split is fair when Alice and Bob each get the same number of `a` letters and the same number of `b` letters.
+<figure data-figure="question"></figure>
 
-Return `[i, j]`, the two cut positions. If several pairs are fair, return the one with the smallest `i`, and among those, the one with the smallest `j`. The counts guarantee that at least one fair pair exists.
+The split is fair when Alice and Bob get the same number of `a`, and the same number of `b`.
+
+Return the two cuts of a fair split as `[i, j]`. If several splits are fair, return the one with the smallest `i`, then the smallest `j`. A fair split always exists.
 
 ## Constraints
 
-- `2 <= len(text) <= 10^5`
-- `text` contains only the letters `a` and `b`
-- The number of `a` letters and the number of `b` letters are both even.
+- `2 <= n <= 10^5`
+- `text` contains only the letters `a` and `b`.
+- The number of `a` and the number of `b` are both even.

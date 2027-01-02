@@ -7,7 +7,7 @@ class Solution {
         }
         int halfA = totalA / 2;
         int halfB = (n - totalA) / 2;
-        Map<Long, Integer> firstAt = new HashMap<>();
+        Map<Long, Integer> firstAt = new HashMap<>();  // both counts packed into one key -> the cut
         int bestI = -1, bestJ = -1;
         int pa = 0, pb = 0;
         for (int j = 0; j <= n; j++) {
@@ -15,6 +15,7 @@ class Solution {
                 if (text.charAt(j - 1) == 'a') pa++;
                 else pb++;
             }
+            // Alice's piece ends at j, so these letters must come before her first cut.
             int needA = pa - halfA, needB = pb - halfB;
             if (needA >= 0 && needB >= 0) {
                 Integer i = firstAt.get((long) needA * (n + 1) + needB);
