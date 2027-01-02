@@ -6,6 +6,8 @@ You need at least one chocolate of every kind. You may shift as often as you lik
 
 Return the least total cost of purchases and shifts that gets you one chocolate of every kind.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 1000`
