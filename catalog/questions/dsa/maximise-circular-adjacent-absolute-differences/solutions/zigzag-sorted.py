@@ -12,5 +12,7 @@ def max_circular_sum(arr: list[int]) -> int:
             hi -= 1
     total = 0
     for i in range(n):
-        total += abs(order[i] - order[(i + 1) % n])
+        j = (i + 1) % n  # the next spot, back to 0 after the last
+        gap = abs(order[i] - order[j])
+        total += gap
     return total

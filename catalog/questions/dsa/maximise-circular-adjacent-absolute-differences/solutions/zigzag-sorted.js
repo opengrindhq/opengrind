@@ -12,7 +12,9 @@ function maxCircularSum(arr) {
     }
     let total = 0;
     for (let i = 0; i < n; i++) {
-        total += Math.abs(order[i] - order[(i + 1) % n]);
+        const j = (i + 1) % n;  // the next spot, back to 0 after the last
+        const gap = Math.abs(order[i] - order[j]);
+        total += gap;
     }
     return total;
 }

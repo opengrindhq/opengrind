@@ -10,7 +10,9 @@ class Solution {
         }
         int total = 0;
         for (int i = 0; i < n; i++) {
-            total += Math.abs(order[i] - order[(i + 1) % n]);
+            int j = (i + 1) % n;  // the next spot, back to 0 after the last
+            int gap = Math.abs(order[i] - order[j]);
+            total += gap;
         }
         return total;
     }
