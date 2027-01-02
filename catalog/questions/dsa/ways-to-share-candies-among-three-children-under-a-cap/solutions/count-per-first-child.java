@@ -6,7 +6,8 @@ class Solution {
             int low = Math.max(0, rest - limit);  // the second child needs at least this much so the third is within the limit
             int high = Math.min(rest, limit);
             if (high >= low) {
-                count += high - low + 1;
+                int ways = high - low + 1;
+                count += ways;
             }
         }
         return count;

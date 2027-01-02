@@ -5,5 +5,6 @@ def distribute_candies(n: int, limit: int) -> int:
         low = max(0, rest - limit)  # the second child needs at least this much so the third is within the limit
         high = min(rest, limit)
         if high >= low:
-            count += high - low + 1
+            ways = high - low + 1
+            count += ways
     return count
