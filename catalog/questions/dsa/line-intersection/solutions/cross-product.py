@@ -1,9 +1,17 @@
 def line_intersection(a: list[int], b: list[int], p: list[int], q: list[int]) -> list[float]:
-    d1x, d1y = b[0] - a[0], b[1] - a[1]
-    d2x, d2y = q[0] - p[0], q[1] - p[1]
-    denom = d1x * d2y - d1y * d2x
-    if denom == 0:
+    abx, aby = b[0] - a[0], b[1] - a[1]
+    pqx, pqy = q[0] - p[0], q[1] - p[1]
+    apx, apy = p[0] - a[0], p[1] - a[1]
+    # How far off PQ the walk starts, and how much of that one step of AB closes.
+    off = cross(apx, apy, pqx, pqy)
+    closes = cross(abx, aby, pqx, pqy)
+    if closes == 0:
         return [-1.0, -1.0]
-    # Step t along AB where it meets PQ, from the cross product of (P - A) with the PQ direction.
-    t = ((p[0] - a[0]) * d2y - (p[1] - a[1]) * d2x) / denom
-    return [a[0] + t * d1x, a[1] + t * d1y]
+    steps = off / closes
+    x, y = a[0] + steps * abx, a[1] + steps * aby
+    return [x, y]
+
+
+def cross(ux: int, uy: int, vx: int, vy: int) -> int:
+    """Twice the area of the triangle between two arrows, with a sign for the side."""
+    return ux * vy - uy * vx

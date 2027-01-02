@@ -1,8 +1,17 @@
 function lineIntersection(a, b, p, q) {
-    const d1x = b[0] - a[0], d1y = b[1] - a[1];
-    const d2x = q[0] - p[0], d2y = q[1] - p[1];
-    const denom = d1x * d2y - d1y * d2x;
-    if (denom === 0) return [-1, -1];
-    const t = ((p[0] - a[0]) * d2y - (p[1] - a[1]) * d2x) / denom;
-    return [a[0] + t * d1x, a[1] + t * d1y];
+    const abx = b[0] - a[0], aby = b[1] - a[1];
+    const pqx = q[0] - p[0], pqy = q[1] - p[1];
+    const apx = p[0] - a[0], apy = p[1] - a[1];
+    // How far off PQ the walk starts, and how much of that one step of AB closes.
+    const off = cross(apx, apy, pqx, pqy);
+    const closes = cross(abx, aby, pqx, pqy);
+    if (closes === 0) return [-1, -1];
+    const steps = off / closes;
+    const x = a[0] + steps * abx, y = a[1] + steps * aby;
+    return [x, y];
+}
+
+// Twice the area of the triangle between two arrows, with a sign for the side.
+function cross(ux, uy, vx, vy) {
+    return ux * vy - uy * vx;
 }
