@@ -6,8 +6,9 @@ def min_operations(nums: list[int], target: int) -> int:
     for v in nums:
         count[v.bit_length() - 1] += 1
     ops = 0
-    for bit in range(63):
-        if (target >> bit) & 1:
+    for bit in range(target.bit_length()):
+        needed = (target >> bit) & 1
+        if needed:
             if count[bit] == 0:
                 # Split the nearest bigger power that has a copy, one level at a time.
                 higher = bit + 1
@@ -15,12 +16,15 @@ def min_operations(nums: list[int], target: int) -> int:
                     higher += 1
                 if higher == 64:
                     return -1
-                ops += higher - bit
+                splits = higher - bit
+                ops += splits
                 count[higher] -= 1
                 for k in range(bit + 1, higher):
                     count[k] += 1
                 count[bit] += 2
             count[bit] -= 1
         # Leftover copies of this power pair up into the next one at no cost.
-        count[bit + 1] += count[bit] // 2
+        pairs = count[bit] // 2
+        count[bit] -= 2 * pairs
+        count[bit + 1] += pairs
     return ops
