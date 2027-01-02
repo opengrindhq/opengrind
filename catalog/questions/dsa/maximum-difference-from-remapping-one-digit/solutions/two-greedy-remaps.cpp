@@ -5,26 +5,14 @@ class Solution {
 public:
     int minMaxDifference(int num) {
         string digits = to_string(num);
-        char growing = 0;
-        for (char ch : digits) {
-            if (ch != '9') {
-                growing = ch;
-                break;
-            }
+        char leading = digits[0];
+        char growing = 0;  // the first digit below nine, once the loop meets it
+        string largest, smallest;
+        for (char digit : digits) {
+            if (growing == 0 && digit != '9') growing = digit;
+            largest += digit == growing ? '9' : digit;
+            smallest += digit == leading ? '0' : digit;
         }
-        int largest = num;
-        if (growing != 0) {
-            string up = digits;
-            for (char& ch : up) {
-                if (ch == growing) ch = '9';
-            }
-            largest = stoi(up);
-        }
-        string down = digits;
-        for (char& ch : down) {
-            if (ch == digits[0]) ch = '0';
-        }
-        int smallest = stoi(down);
-        return largest - smallest;
+        return stoi(largest) - stoi(smallest);
     }
 };
