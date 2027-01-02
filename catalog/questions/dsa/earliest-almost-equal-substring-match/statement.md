@@ -1,8 +1,10 @@
-You get two strings, `s` and `pattern`. Two strings of the same length are almost equal when you can change at most one letter in one of them to make them identical.
+You get two strings, `s` and `pattern`. Two strings of the same length are **almost equal** when changing at most one letter of one of them makes them identical. Strings that are already identical count too.
 
-Return the smallest index `i` such that the piece of `s` that starts at `i` and has length `pattern.length` is almost equal to `pattern`. Return -1 if no such index exists. A piece here is a contiguous, non-empty run of letters from `s`.
+Look at every piece of `s` that is as long as `pattern`. A piece is a run of neighbouring letters. Return the smallest index where a piece that is almost equal to `pattern` starts. If there is none, return `-1`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= pattern.length < s.length <= 10^5`
-- `s` and `pattern` consist only of lowercase English letters.
+- `s` and `pattern` contain only lowercase English letters.

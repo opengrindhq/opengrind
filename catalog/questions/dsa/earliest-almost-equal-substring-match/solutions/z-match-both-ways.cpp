@@ -5,13 +5,19 @@ using namespace std;
 
 class Solution {
 public:
-    vector<int> zFunction(const string& text) {
-        int n = text.size();
-        vector<int> z(n, 0);
-        int left = 0, right = 0;
-        for (int i = 1; i < n; i++) {
-            if (i < right) z[i] = min(right - i, z[i - left]);
-            while (i + z[i] < n && text[z[i]] == text[i + z[i]]) z[i]++;
+    vector<int> zFunction(const string& line) {
+        int size = line.size();
+        vector<int> z(size, 0);
+        int left = 0, right = 0;  // the box: the match found so far that reaches furthest right
+        for (int i = 1; i < size; i++) {
+            int known = 0;
+            if (i < right) {
+                int twin = i - left;  // the same place in the front of line
+                int room = right - i;  // letters left in the box
+                known = min(room, z[twin]);
+            }
+            z[i] = known;
+            while (i + z[i] < size && line[z[i]] == line[i + z[i]]) z[i]++;
             if (i + z[i] > right) {
                 left = i;
                 right = i + z[i];
@@ -24,13 +30,16 @@ public:
         int n = s.size(), m = pattern.size();
         string reversedS(s.rbegin(), s.rend());
         string reversedPattern(pattern.rbegin(), pattern.rend());
-        vector<int> fromLeft = zFunction(pattern + "#" + s);
-        vector<int> fromRight = zFunction(reversedPattern + "#" + reversedS);
-        for (int i = 0; i + m <= n; i++) {
-            int matched = fromLeft[m + 1 + i];
-            if (matched >= m) return i;
-            int end = i + m - 1;
-            if (fromRight[m + 1 + (n - 1 - end)] >= m - matched - 1) return i;
+        vector<int> fronts = zFunction(pattern + "#" + s);
+        vector<int> backs = zFunction(reversedPattern + "#" + reversedS);
+        int need = m - 1;  // all the letters but one
+        for (int start = 0; start + m <= n; start++) {
+            int end = start + m - 1;
+            int mirror = m + 1 + (n - 1 - end);  // where s[end] sits in the reversed line
+            int front = fronts[m + 1 + start];  // letters that agree, reading from the left
+            int back = backs[mirror];  // letters that agree, reading from the right
+            int agree = front + back;
+            if (agree >= need) return start;
         }
         return -1;
     }
