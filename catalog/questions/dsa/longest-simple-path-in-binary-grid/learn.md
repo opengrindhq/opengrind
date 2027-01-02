@@ -25,7 +25,7 @@ A mark means "on this route now". Mark a cell on the way in and free it on the w
 - **Never freeing a cell.** Ask: "The route has left this cell. Who else may need it?" Let them run `example-4`.
 - **Walking on past the destination.** If it isn't marked either, a route can pass through it and come back. Let them run `two-by-two-full`, where that returns 4, not 2.
 - **Not checking the source.** Ask: "When does your code look at the source's own value?" Let them run `blocked-source`.
-- **Starting `best` at 0.** Ask: "What do you return if no route arrives?" Let them run `example-3`.
+- **Starting the best at 0.** Ask: "What do you return if no route arrives?" Let them run `example-3`.
 
 ## Prerequisites
 
