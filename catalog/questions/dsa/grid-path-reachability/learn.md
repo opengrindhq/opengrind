@@ -10,7 +10,7 @@ The last move into a cell comes from above or from the left. So a flat cell is r
 
 1. Show `question`. Which moves can the robot make, and what stops it?
 2. How would you find a route with no cleverness at all? What do you do when a move leads to a dead end?
-3. Show `every-route`, then step through it. Which cell is searched twice, and why does the second search tell us nothing new?
+3. Show `every-route`, then step through it. Which flat cell is searched twice, and why does the second search tell us nothing new?
 4. How fast can those repeats grow on a 100 by 100 grid?
 5. Turn it around. Stand on any cell: which cells could the robot have been on just before?
 6. So what do you need to know about those two cells to answer this one?
