@@ -21,8 +21,8 @@ Each edge raises the indegree of one node, the one it ends at. So a single pass 
 ## Traps
 
 - **Keeping the first node to reach the top.** Ask: "If the edges came in another order, would your answer change?" Let them run `first-to-max-trap`.
-- **Comparing names by length.** Ask which of `aa` and `b` comes first in a dictionary. Let them run `prefix-names`.
-- **Counting both ends of an edge.** Ask what an edge does to the node it starts at. Let them run `example-4`, where `a` starts three edges and ends none.
+- **Comparing names by length.** Ask which of "aa" and "b" comes first in a dictionary. Let them run `prefix-names`.
+- **Counting both ends of an edge.** Ask what an edge does to the node it starts at. Let them run `example-4`, where "a" starts three edges and ends none.
 
 ## Prerequisites
 
