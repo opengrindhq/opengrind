@@ -2,13 +2,16 @@ class Solution {
     public int[] findLonely(int[] nums) {
         Map<Integer, Integer> counts = new HashMap<>();
         for (int x : nums) {
-            counts.merge(x, 1, Integer::sum);
+            int seen = counts.getOrDefault(x, 0) + 1;
+            counts.put(x, seen);
         }
         List<Integer> lonely = new ArrayList<>();
-        for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            int x = entry.getKey();
-            if (entry.getValue() == 1 && !counts.containsKey(x - 1) && !counts.containsKey(x + 1)) {
-                lonely.add(x);
+        for (int value : counts.keySet()) {
+            int copies = counts.get(value);
+            int below = value - 1;
+            int above = value + 1;
+            if (copies == 1 && !counts.containsKey(below) && !counts.containsKey(above)) {
+                lonely.add(value);
             }
         }
         int[] answer = new int[lonely.size()];
