@@ -7,7 +7,7 @@ def min_skips(dist, speed, hours_before):
     sys.setrecursionlimit(max(sys.getrecursionlimit(), n + 100))
     # The clock is kept in units of 1/speed hour, so every reading is a whole number.
     limit = hours_before * speed
-    UNREACHABLE = 10**9
+    UNREACHABLE = float("inf")
 
     def fewest(i, clock):
         # Fewest rests to skip from road i onwards, when the clock shows `clock` as road i starts.
@@ -22,4 +22,4 @@ def min_skips(dist, speed, hours_before):
         return best
 
     result = fewest(0, 0)
-    return -1 if result >= UNREACHABLE else result
+    return -1 if result == UNREACHABLE else result

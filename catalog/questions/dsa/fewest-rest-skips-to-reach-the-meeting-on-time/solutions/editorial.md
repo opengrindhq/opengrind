@@ -6,7 +6,7 @@ First, avoid fractions. Count time in ticks, where one tick is the time to drive
 
 The simplest way is to try both choices after every road. Rest until the next whole hour, or leave now and count one skip. Then solve the remaining roads the same way, and keep the smaller count.
 
-Step through the picture, which runs the first example. Each box is the clock as a road starts. A crossed-out box arrives late. Watch the two orange boxes: both start the second road at 2.
+Step through the picture, which runs the first example. Each box is the clock as a road starts. A red box leads to a late arrival. Watch the two orange boxes: both start the second road at 2.
 
 <figure data-figure="tries"></figure>
 
