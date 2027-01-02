@@ -9,7 +9,8 @@ public:
         sort(a.begin(), a.end());
         int waiting = 0, wins = 0;
         for (int value : a) {
-            if (value > a[waiting]) {
+            int target = a[waiting];
+            if (value > target) {
                 waiting++;
                 wins++;
             }
