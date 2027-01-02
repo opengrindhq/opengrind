@@ -1,11 +1,13 @@
-Take an array of integers `nums` and a number `k`. Split `nums` into `k` groups that all have the same size, with the rule that no group may hold two equal values.
+Split the integers in `nums` into `k` groups of the same size. Every value goes into exactly one group, and no group may hold two equal values.
 
-The incompatibility of a group is its largest value minus its smallest value.
+The incompatibility of a group is its largest value minus its smallest. A group of one value has incompatibility 0.
 
-Find the split whose groups have the smallest possible total incompatibility, and return that total. If no split obeys the rule, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the smallest possible sum of the groups' incompatibilities. If no split obeys the rules, return `-1`.
 
 ## Constraints
 
 - `1 <= k <= nums.length <= 16`
 - `nums.length` is divisible by `k`
-- `1 <= nums[i] <= nums.length`
+- `1 <= nums[i] <= 16`
