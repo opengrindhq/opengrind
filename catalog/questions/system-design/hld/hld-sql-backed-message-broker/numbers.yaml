@@ -1,0 +1,213 @@
+# The numbers behind the story. Every one given is an assumption; each shows only where it decides something.
+# Units are words, so no unit word follows a placeholder. open_work has none: it counts receipts, then busy slots.
+given:
+  - id: peak_messages
+    label: 'Messages a second at peak'
+    value: 200
+    unit: messages a second
+  - id: messages_per_day
+    label: 'Messages published in a day'
+    value: 5000000
+    unit: messages
+  - id: body_bytes
+    label: 'Size of one message''s body'
+    value: 2000
+    unit: bytes
+  - id: kept_days
+    label: 'How long a message is kept'
+    value: 7
+    unit: days
+  - id: groups
+    label: 'Groups that read every message'
+    value: 3
+    unit: groups
+  - id: work_seconds
+    label: 'Average work on one message'
+    value: 0.5
+    unit: seconds
+  - id: slowest_work
+    label: 'The slowest normal job'
+    value: 20
+    unit: seconds
+  - id: lease_seconds
+    label: 'How long a claim lasts'
+    value: 60
+    unit: seconds
+  - id: spare_connections
+    label: 'Database connections the queue may use'
+    value: 60
+    unit: connections
+  - id: queue_budget
+    label: 'Row writes a second the queue may use'
+    value: 5000
+    unit: row writes a second
+  - id: max_tries
+    label: 'Tries before a message is set aside'
+    value: 5
+    unit: tries
+  - id: report_minutes
+    label: 'How long the report runs'
+    value: 60
+    unit: minutes
+  - id: dead_minutes
+    label: 'Longest an old row version stays, with the one-minute rule'
+    value: 2
+    unit: minutes
+  - id: walk_rate
+    label: 'Old row versions a claim steps over in a second, on a busy server'
+    value: 2000000
+    unit: old row versions
+  - id: processes
+    label: 'Worker processes, in all groups together'
+    value: 24
+    unit: processes
+  - id: slots_each
+    label: 'Messages one process works on at once'
+    value: 20
+    unit: slots
+  - id: connections_each
+    label: 'Database connections for each process'
+    value: 2
+    unit: connections
+  - id: naive_polls
+    label: 'How often each slot would ask, if it asked for itself'
+    value: 10
+    unit: times a second
+  - id: poll_wait
+    label: 'How long a fetcher waits after finding nothing'
+    value: 1
+    unit: seconds
+  - id: machine_processes
+    label: 'A group''s processes on one machine'
+    value: 2
+    unit: processes
+
+sums:
+  - id: worker_rate
+    label: 'Messages one worker handles in a second'
+    formula: '1 / work_seconds'
+    unit: messages a second
+    how: 'one second, divided by the {{work_seconds}} each message takes'
+  - id: open_work
+    label: 'Messages of one group being worked on at any moment, at peak'
+    formula: 'peak_messages * work_seconds'
+    how: '{{peak_messages}} arrive, and each takes {{work_seconds}}'
+  - id: open_connections
+    label: 'Connections needed to hold a transaction open for each'
+    formula: 'peak_messages * work_seconds'
+    unit: connections
+    how: 'one for each of the {{open_work}} messages being worked on'
+    aside: true
+  - id: stored_week
+    label: 'A week of message bodies'
+    formula: 'messages_per_day * body_bytes * kept_days'
+    unit: bytes
+    how: '{{messages_per_day}} a day, at {{body_bytes}} each, for {{kept_days}}'
+  - id: dead_report
+    label: 'Old row versions in one group''s way after the long report'
+    formula: 'peak_messages * 2 * report_minutes * 60'
+    unit: old row versions
+    how: 'two old versions for each delivery, {{peak_messages}}, for {{report_minutes}}'
+  - id: walk_report
+    label: 'How long a claim takes to step over them'
+    formula: 'dead_report / walk_rate'
+    unit: seconds
+    how: '{{dead_report}}, at {{walk_rate}} each second'
+  - id: dead_capped
+    label: 'Old row versions in one group''s way with the one-minute rule'
+    formula: 'peak_messages * 2 * dead_minutes * 60'
+    unit: old row versions
+    how: 'the same sum, for {{dead_minutes}}'
+  - id: walk_capped
+    label: 'How long a claim takes to step over those'
+    formula: '1000 * dead_capped / walk_rate'
+    unit: milliseconds
+    how: '{{dead_capped}}, at {{walk_rate}} each second'
+  - id: slots_total
+    label: 'Slots in all processes'
+    formula: 'processes * slots_each'
+    unit: slots
+    how: '{{processes}} with {{slots_each}} each'
+  - id: idle_polls
+    label: 'Questions a second on a quiet night, if every slot asks'
+    formula: 'slots_total * naive_polls'
+    unit: questions a second
+    how: '{{slots_total}}, each asking {{naive_polls}}'
+  - id: fetch_polls
+    label: 'Questions a second on a quiet night, one fetcher a process'
+    formula: 'processes / poll_wait'
+    unit: questions a second
+    how: '{{processes}}, each asking once every {{poll_wait}}'
+  - id: connections_used
+    label: 'Connections all the processes hold'
+    formula: 'processes * connections_each'
+    unit: connections
+    how: '{{processes}} with {{connections_each}} each'
+  - id: group_processes
+    label: 'Processes for each group'
+    formula: 'processes / groups'
+    unit: processes
+    how: '{{processes}} shared by {{groups}}'
+  - id: group_slots
+    label: 'Slots for each group'
+    formula: 'slots_total / groups'
+    unit: slots
+    how: '{{slots_total}} shared by {{groups}}'
+  - id: slots_after_loss
+    label: 'A group''s slots after losing a machine'
+    formula: 'group_slots - machine_processes * slots_each'
+    unit: slots
+    how: '{{group_slots}}, less the {{slots_each}} in each of the {{machine_processes}} on that machine'
+  - id: catchup_writes
+    label: 'Row writes a second with every slot busy, while the peak still arrives'
+    formula: '2 * slots_total / work_seconds + peak_messages * (1 + groups)'
+    unit: row writes a second
+    how: 'two writes for each message the {{slots_total}} finish, plus what is published at peak'
+  - id: writes_per_message
+    label: 'Row writes for one message'
+    formula: '1 + groups + 2 * groups'
+    unit: row writes
+    how: 'the message, then a delivery added, claimed and deleted for each of {{groups}}'
+  - id: row_writes_peak
+    label: 'The queue''s row writes at peak'
+    formula: 'peak_messages * writes_per_message'
+    unit: row writes a second
+    how: '{{peak_messages}}, at {{writes_per_message}} each'
+  - id: ceiling
+    label: 'Messages a second that use up our share'
+    formula: 'queue_budget / writes_per_message'
+    unit: messages a second
+    how: '{{queue_budget}}, divided by {{writes_per_message}} for each message'
+  - id: slots_at_ceiling
+    label: 'Slots each process needs at that load'
+    formula: 'slots_each * ceiling / peak_messages'
+    unit: slots
+    how: 'today''s {{slots_each}}, raised as much as the load'
+  - id: relay_writes
+    label: 'Row writes for one message after the move'
+    formula: '1 + 1 + 2'
+    unit: row writes
+    how: 'the message, and one delivery added, claimed and deleted'
+  - id: moved_writes
+    label: 'Row writes a second at the ceiling''s load, after the move'
+    formula: 'ceiling * relay_writes'
+    unit: row writes a second
+    how: '{{ceiling}}, at {{relay_writes}} each'
+  - id: backlog_size
+    label: 'Deliveries waiting after the warehouse''s hour away'
+    formula: 'peak_messages * HOUR'
+    unit: deliveries
+    how: 'an hour of {{peak_messages}}'
+    aside: true
+  - id: catch_rate
+    label: 'Messages a second one group can finish with every slot busy'
+    formula: 'group_slots / work_seconds'
+    unit: messages a second
+    how: '{{group_slots}}, each finishing one every {{work_seconds}}'
+    aside: true
+  - id: catch_minutes
+    label: 'How long the warehouse takes to catch up'
+    formula: 'backlog_size / (catch_rate - peak_messages) / 60'
+    unit: minutes
+    how: '{{backlog_size}}, divided by what is left after new ones'
+    aside: true

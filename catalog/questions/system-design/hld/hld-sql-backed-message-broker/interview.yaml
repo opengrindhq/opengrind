@@ -1,0 +1,249 @@
+# The interviewer's notes for the SQL-backed broker, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: An online shop wants to pass messages between its services, and it wants to keep them in the SQL database
+  it already has. When an order is paid, email sends a receipt and the warehouse packs the box. Each message
+  should be handled by one worker in each group. How would you build it?
+clarifications:
+- ask: Which database is it, and who else uses it?
+  answer: One PostgreSQL primary, with a read copy ready to take over. The shop's services keep their orders, stock and points in
+    it, and staff run reports on it.
+- ask: How many messages are there?
+  answer: '{{peak_messages}} at peak, and about {{messages_per_day}} in a day. A message is about {{body_bytes}}.'
+  shows: question@ask
+- ask: How many groups read them?
+  answer: Three today. Email, warehouse and loyalty points. Each group gets every message once.
+- ask: How long does the work on one message take?
+  answer: Half a second on average, mostly waiting for someone else. The slowest normal job takes {{slowest_work}}.
+- ask: How soon should the work start?
+  answer: Within about five seconds, when the workers aren't behind. After a crash, a minute or so is fine.
+- ask: Must messages be handled in order?
+  answer: No. Roughly oldest first will do.
+- ask: How much of the database may we use?
+  answer: The database team tested it with the other applications running. You may have {{spare_connections}}
+    and {{queue_budget}}.
+- ask: How long do we keep messages?
+  answer: A week, so a team can run some again. Then they go.
+- ask: Can a message ever be handled twice?
+  answer: Mia shouldn't get two receipts if you can help it. Tell me what you can promise.
+- ask: Can the mail provider spot a repeated request?
+  answer: Yes, if you send it a key of your own. It remembers keys for about a day.
+- ask: Do publishers ever keep their data in another database?
+  answer: No. Everyone who publishes saves to this one.
+- ask: May we add another system, such as Kafka?
+  answer: Not today. Tell me when you would.
+path:
+- phase: Scope, and who shares the database
+  minutes: 5
+  steps: []
+- phase: 'A first design: publish, and one worker for each message'
+  minutes: 10
+  steps:
+  - save-together
+  - claim
+  - lease
+- phase: 'Breaking it: late workers, second runs, bad messages'
+  minutes: 12
+  steps:
+  - late-worker
+  - run-twice
+  - set-aside
+- phase: Several groups, and old messages
+  minutes: 8
+  steps:
+  - groups
+  - drop-days
+- phase: The shared database, and when to leave it
+  minutes: 10
+  steps:
+  - old-versions
+  - one-asker
+  - move-out
+probes:
+- step: save-together
+  first: The order service crashes just after saving an order. Does email still hear about it?
+  push:
+  - What if the order fails to save? Could a receipt still go out?
+  good: Puts the message in the same database, in the order's own transaction, so there's never one without
+    the other. Says a separate system couldn't join that transaction.
+- step: claim
+  first: Two workers ask for the oldest message at the same instant. What does each one get?
+  push:
+  - Does the second worker wait? For how long?
+  - A hundred workers do this at once. How many of them get something useful?
+  good: Reads and takes in one statement, locks the row, and passes over rows that are locked. Each worker gets
+    its own row at once. Knows that order is then only roughly oldest first.
+- step: lease
+  first: What is open in the database while a receipt is being sent?
+  push:
+  - A worker dies ten seconds after taking a message. Who notices?
+  - Why that long, and not ten seconds?
+  good: Sees that {{open_work}} transactions would be open at peak for one group, against {{spare_connections}}.
+    Writes an end time on the row, here {{lease_seconds}}, commits, and works with nothing open. Picks the
+    time from the slowest job, {{slowest_work}}, and lets the database's clock decide.
+- step: late-worker
+  first: A worker freezes for over a minute, then wakes up and carries on. What can it damage?
+  push:
+  - What if it checks the time before it writes?
+  good: Shows that it could free or delete a row that another worker now holds. Gives each claim a number, and
+    names that number in every write, in the same statement.
+- step: run-twice
+  first: The receipt went out, and the worker died before it could say so. What does Mia see?
+  push:
+  - Can the database alone promise exactly one receipt?
+  - What about work that only changes our own tables?
+  good: Accepts that a message is handled at least once. Sends the same key each time, so the provider ignores
+    a repeat. For loyalty points, changes the points and deletes the row in one transaction. Says what happens
+    with a provider that takes no key.
+- step: set-aside
+  first: One message crashes every worker that touches it. What happens over the next ten minutes?
+  push:
+  - The worker never gets to report anything. What do you count?
+  - What does a worker do when the provider just says "try later"?
+  good: Counts tries at the claim, not at the failure. After {{max_tries}}, moves the message to a table of its own
+    and tells someone. A message sent again gets new tries, and keeps its key. Waits longer between clean failures, by moving the same time on the row.
+- step: groups
+  first: The warehouse wants the message too, and email has just deleted it. What changes?
+  push:
+  - The warehouse is down all afternoon. What does email notice?
+  - What does a fourth group cost?
+  good: Keeps the body once and gives each group a small row with its own claim and tries. Groups don't hold each
+    other up. Each new group adds about three row writes for each message.
+- step: drop-days
+  first: A week of messages is {{stored_week}}. How does a day's worth leave?
+  push:
+  - What is still waiting in the day you're about to remove?
+  - What happens to checkouts if that job fails for a few days?
+  good: Stores the table in daily pieces and drops the oldest, which takes moments. First moves deliveries still
+    waiting from that day. Makes the coming days' pieces ahead, and raises an alarm if one is missing, since
+    a missing piece would stop orders. Keeps the body with each dead letter, since its message goes first.
+- step: old-versions
+  first: Every month-end, claims get slower for an hour, then recover. Nobody changed the queue. Where do you
+    look?
+  push:
+  - It turns out finance runs a long report then, on orders. Why would that matter?
+  - How would you keep it from happening again?
+  - The report moves to the read copy, and keeps getting cancelled. Why?
+  good: Knows deleted rows stay until no open transaction can need them, and that they sit where each claim begins.
+    Limits every transaction on the primary to about a minute, has the cleanup run often, and says the rule binds
+    every team. Gives long reports a copy of their own that may fall behind, so the cleanup doesn't cancel them, and
+    keeps another copy current to take over.
+- step: one-asker
+  first: It's three in the morning and the queue is empty. What is the database doing for you?
+  push:
+  - Work starts within five seconds. How often do you need to ask?
+  - The queue is an hour behind. What stops it taking over the database?
+  good: One fetcher for each process claims for its free slots, and waits about a second when there's nothing.
+    Connections are capped, {{connections_used}} here, and the number of slots caps the writes. Claims only what
+    it can start.
+- step: move-out
+  first: The shop grows fast. At what load does this design stop making sense?
+  push:
+  - What would you move, and what would you leave?
+  - Why not start there?
+  good: Counts {{writes_per_message}} for each message, so the share of {{queue_budget}} is used up at about {{ceiling}},
+    and plans to leave well before. Keeps the message saved with its order, and has one relay copy messages
+    to a dedicated log that the groups read.
+- step: claim-query
+  first: Write me the statement that takes a batch of messages.
+  push:
+  - Two fetchers read the same row before either locks it. What happens?
+  good: Picks due rows for one group in order, locks them and passes over locked ones, then moves their time ahead
+    and raises their number, all in one statement. Has an index on group and time. Knows the row is checked
+    again once it's locked.
+- step: long-jobs
+  first: One kind of job takes ten minutes. What changes?
+  push:
+  - And if that job hangs?
+  good: The process moves the end time ahead a few times while the job runs, naming its claim number, and stops
+    the job if it has lost the claim. A separate time limit ends a job that hangs.
+- step: same-order
+  first: '"Order cancelled" was handled before "order paid". How did that happen, and what would you do?'
+  good: A retry or a slower worker lets the later message pass. A version number on the order lets the reader ignore
+    the older one. Or a claim takes a row only when nothing earlier with the same key is left, and then one failing
+    message blocks its key.
+- step: failover
+  first: The primary dies, and the copy was a second behind. What's lost?
+  good: The last commits. A lost order loses its message with it, and a lost delete runs the work again, which its key makes harmless. A lost id may be used again, so the key also holds the time of publishing. A receipt may exist for an order that's gone. Waiting for a copy on each order costs a few milliseconds, and needs two copies, or one that's down stops checkouts.
+wrong_roads:
+- says: Read the oldest row, then mark it as taken
+  exposes: Two workers read 41 before either marks it, and Mia gets two receipts.
+  shows: question@clash
+- says: Keep the transaction open until the receipt is sent
+  exposes: At peak one group alone would hold {{open_connections}}, and the whole queue may use {{spare_connections}}.
+  shows: open-while-sending
+- says: Trust that a worker is dead once its time is up
+  exposes: It may only be frozen, and frees a row that another worker holds.
+  shows: back-late
+- says: Count a failure when the worker reports one
+  exposes: A worker that crashes never reports, so the message comes back for ever.
+- says: Delete finished messages with one big statement each night
+  exposes: It writes as many rows as a day publishes in one long transaction, and slows every claim while it runs.
+- says: Bring in Kafka on the first day
+  exposes: The load is small, and an order and its message would no longer be saved together.
+levels:
+  mid: Saves the message with the order. Gives each worker its own row with FOR UPDATE SKIP LOCKED, and lets a claim
+    end by itself after a crash. Keeps a row for each group, and removes old messages on a schedule. Sees that
+    a message can be handled twice once asked.
+  senior: Keeps no transaction open while the work runs, and shows why with the connections. Refuses a late worker
+    by its claim number, makes a second run harmless, and counts tries at the claim. Drops whole days, caps connections,
+    and gives a number for when to leave.
+  staff: Explains how a long report elsewhere slows every claim, and sets the rule that prevents it. Works out the
+    row writes for each message and what is left for catching up. Plans the move so that publishers never notice,
+    and says what a failover loses.
+rubric:
+- dimension: requirements
+  strong: Asks who shares the database, how much of it the queue may use, how long the work takes, and whether order
+    matters. Asks what a second receipt would cost.
+  weak: Starts on tables without asking about the other applications or the length of the work.
+  level:
+    mid: Asks about the load, the groups and how long messages are kept.
+    senior: Asks for the share of connections and writes, and how long one message's work takes.
+    staff: Also asks what can be promised about repeats, and who can set rules for the whole database.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: open transactions against connections, and row writes for each
+    message against the share.'
+  weak: Opens with storage sums that decide nothing, or never counts what one message writes.
+  level:
+    mid: Works out how many workers the peak needs.
+    senior: Shows that holding a transaction open needs more connections than there are.
+    staff: Counts the row writes for each message, finds the ceiling, and leaves room for catching up.
+- dimension: architecture
+  strong: A messages table saved with the order, a small delivery row for each group, worker processes that claim in
+    batches, a nightly job that drops days, and a monitor.
+  weak: One table with a status column, and workers that read it in a loop.
+  level:
+    mid: Reaches a table with safe claims, and a row for each group with help.
+    senior: Splits messages from deliveries alone, and drops old days whole.
+    staff: Also gives long reports a copy of their own, and shows which half moves out later.
+- dimension: deepDive
+  strong: Follows one message through a freeze, a crash after sending and a body that always fails, and says what each
+    write checks.
+  weak: Says "exactly once" and can't say what happens when a worker dies after sending.
+  level:
+    mid: Handles a crashed worker with a claim that ends.
+    senior: Finds the late worker and the second send without being shown them.
+    staff: Explains where deleted rows go, and why they slow the claim.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: looser order, a minute''s wait after a crash, more writes for each group, a rule
+    for every team.'
+  weak: Presents the database queue as free, or as always wrong.
+  level:
+    mid: Says why the queue is in this database, and one thing it costs.
+    senior: Weighs a held lock against a timed claim, and a delivery row against a reading position.
+    staff: Says at what load they would leave, what it buys, and what must be built again.
+- dimension: communication
+  strong: Tells the story of one message, breaks it one way at a time, and fixes each before moving on.
+  weak: Lists features of brokers, and never follows a message through.
+  level:
+    mid: Explains each column when asked why it's there.
+    senior: Leads with what breaks before adding each part.
+    staff: Keeps time for the shared database, and steers to it.
+notes: 'Never hand over a fix. When a candidate is stuck, go back to the two workers and message 41, and ask what each
+  one sees. Two of their ideas may both fail: a plain mark after reading, and a lock that waits. Say so rather than
+  "either could work". A mark that checks it''s still unmarked does work, but most workers then leave with nothing; let
+  them see that. Holding the lock through the work is a good answer for a small queue, so give credit, then ask what
+  is open at peak. If they say "exactly once", ask what happens when the worker dies right after sending. Don''t explain
+  why old rows slow the claims. Describe only what is seen: claims that get slower while a report runs. A candidate who
+  knows another database may answer for that one; ask what it does with a deleted row. If they want to start with a dedicated
+  broker, say the shop won''t today, and ask at what load they would. Judge by what was reached alone: a step reached
+  only after a nudge counts a level lower. Keep to the phase minutes, so that the shared database gets its time.'
