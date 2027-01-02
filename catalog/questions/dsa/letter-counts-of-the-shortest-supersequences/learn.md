@@ -23,7 +23,7 @@ A letter used twice can sit at both ends of the string, so it never gets in the 
 
 - **Doubling every letter on a loop.** Ask how many letters must be doubled to break one loop. Let them run `four-letter-loop`.
 - **Stopping at the first set that works.** Ask whether another set of the same size could work too. Let them run `two-letter-loop`.
-- **Forgetting the word with one letter twice.** It draws no arrow to another letter, so it is easy to skip. Ask how many copies `aa` needs. Let them run `double-letter`.
+- **Forgetting the word with one letter twice.** It draws no arrow to another letter, so it is easy to skip. Ask how many copies of a the word aa needs. Let them run `double-letter`.
 - **Counting arrows from letters used twice.** Ask where the front copy of a doubled letter stands. Let them run `example-4`.
 
 ## Prerequisites

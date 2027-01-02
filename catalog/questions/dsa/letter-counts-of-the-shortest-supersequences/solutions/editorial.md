@@ -30,7 +30,7 @@ With `m` letters there are up to `2^m` sets. Placing one set's letters takes up 
 
 Testing each set from scratch repeats work. Testing `b, c, d` takes out `d`, and then asks about `b, c`. But `b, c` is a set of its own, with its own test.
 
-Taking out one letter always leaves a smaller set. So judge the smaller sets first and remember each verdict. Then a set needs one step: find a letter that can go first, and look up the rest.
+Taking out one letter always leaves a smaller set. So judge a set only after the sets inside it, and remember each verdict. Then a set needs one step: find a letter that can go first, and look up the rest.
 
 Store a set as a number, with one bit for each letter. This is called a bitmask. Taking out a letter makes the number smaller. So counting up from 0 always reaches the rest before the set that needs it.
 
