@@ -20,8 +20,8 @@ One change touches one position. So every difference costs its own change, and t
 
 ## Traps
 
-- **Refusing to use the last change.** The test is "at most `k`", so a total equal to `k` passes. Let them run `exact-budget` with `<`.
-- **Comparing which letters appear, not where.** `abc` and `cba` hold the same letters, yet two positions differ, and letters can't be moved. Let them run `reversed-short`.
+- **Refusing to use the last change.** The test is "at most k", so a total equal to k passes. Let them run `exact-budget` with `<`.
+- **Comparing which letters appear, not where.** The same letters in another order can still sit in wrong positions, and letters can't be moved. Let them run `reversed-short`.
 - **Counting the matches.** Ask what a matching position costs. Let them run `example-2`, where only one position matches.
 
 ## Prerequisites
