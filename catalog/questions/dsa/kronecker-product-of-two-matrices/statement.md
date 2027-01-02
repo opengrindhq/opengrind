@@ -1,6 +1,12 @@
-Two grids are given: `a` has `n` rows and `m` columns, and `b` has `p` rows and `q` columns. Build a larger grid `c` by stamping a scaled copy of `b` into each cell of `a`. Think of `c` as a grid of blocks, one block per cell of `a`, where each block is the size of `b`. The block at block-row `i` and block-column `j` is `a[i][j]` times `b`, with the entries of `b` in the same positions inside that block.
+You are given two grids of integers. `a` has `n` rows and `m` columns, and `b` has `p` rows and `q` columns.
 
-The result has `n * p` rows and `m * q` columns. Return `c` as a list of rows.
+Return their Kronecker product: a larger grid `c`, made of blocks. Each entry of `a` has one block, and the blocks are laid out the way the entries of `a` are. Each block is the size of `b`. The block for `a[i][j]` holds every value of `b` times `a[i][j]`, each in the same place as in `b`.
+
+The picture below shows the first example. Each entry of `a` has the same tint as its block.
+
+<figure data-figure="question"></figure>
+
+So `c` has `n * p` rows and `m * q` columns. Return it as a list of rows.
 
 ## Constraints
 
