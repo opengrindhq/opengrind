@@ -1,6 +1,8 @@
-Take a list of integers, `nums`, indexed from 0, together with a single integer `value`. One step changes a single element by `value`: you may raise any element by `value` or lower it by `value`. Steps can be repeated, and any element can be changed as many times as you like.
+You get an array of integers `nums` and an integer `value`. In one step, pick any element and add `value` to it or subtract `value` from it. You can take any number of steps, and change the same element as often as you like.
 
-The MEX of an array is the smallest non-negative integer that does not appear in it.
+The MEX of an array is the smallest non-negative integer that does not appear in it. For example, the MEX of `[0, 1, 3]` is 2.
+
+<figure data-figure="question"></figure>
 
 Return the largest MEX that the array can reach after any number of steps.
 

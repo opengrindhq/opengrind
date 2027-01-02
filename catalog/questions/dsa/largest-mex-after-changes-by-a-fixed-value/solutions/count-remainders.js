@@ -6,12 +6,15 @@
 function findSmallestInteger(nums, value) {
     const count = new Array(value).fill(0);
     for (const x of nums) {
-        count[((x % value) + value) % value]++;
+        const group = ((x % value) + value) % value;
+        count[group]++;
     }
     let k = 0;
-    while (count[k % value] > 0) {
-        count[k % value]--;
+    let needed = 0;
+    while (count[needed] > 0) {
+        count[needed]--;
         k++;
+        needed = k % value;
     }
     return k;
 }
