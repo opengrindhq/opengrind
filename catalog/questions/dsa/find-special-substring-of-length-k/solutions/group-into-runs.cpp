@@ -8,7 +8,8 @@ public:
         int start = 0;
         for (int i = 1; i <= n; i++) {
             if (i == n || s[i] != s[start]) {
-                if (i - start == k) {
+                int length = i - start;
+                if (length == k) {
                     return true;
                 }
                 start = i;
