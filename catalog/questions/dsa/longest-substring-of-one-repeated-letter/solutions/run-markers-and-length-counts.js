@@ -1,29 +1,30 @@
 function longestRepeating(s, queryCharacters, queryIndices) {
   const n = s.length;
-  const B = 256;
+  const BLOCK = 256;
   const chars = Array.from(s);
-  // bnd[j] is 1 when a run starts at j; bnd[n] is an end marker. blk[b] is 1 when block b holds a marker.
-  const bnd = new Uint8Array(n + 1);
-  bnd[0] = 1;
-  bnd[n] = 1;
+  // starts[j] is 1 when a run starts at j; starts[n] is an end marker. blockHasStart[b] is 1 when block b holds a marker.
+  const starts = new Uint8Array(n + 1);
+  starts[0] = 1;
+  starts[n] = 1;
   for (let j = 1; j < n; j++) {
-    if (chars[j] !== chars[j - 1]) bnd[j] = 1;
+    if (chars[j] !== chars[j - 1]) starts[j] = 1;
   }
-  const nb = Math.floor(n / B) + 1;
-  const blk = new Uint8Array(nb);
-  const blockHasMarker = (bb) => {
-    const e = Math.min((bb + 1) * B, n + 1);
-    for (let t = bb * B; t < e; t++) if (bnd[t]) return 1;
+  const blocks = Math.floor(n / BLOCK) + 1;
+  const blockHasStart = new Uint8Array(blocks);
+  const holdsStart = (other) => {
+    const e = Math.min((other + 1) * BLOCK, n + 1);
+    for (let t = other * BLOCK; t < e; t++) if (starts[t]) return 1;
     return 0;
   };
-  for (let b = 0; b < nb; b++) blk[b] = blockHasMarker(b);
+  for (let b = 0; b < blocks; b++) blockHasStart[b] = holdsStart(b);
 
-  const freq = new Int32Array(n + 2);
-  let st0 = 0;
+  // count[length] is how many runs have that length.
+  const count = new Int32Array(n + 2);
+  let start = 0;
   for (let j = 1; j <= n; j++) {
-    if (bnd[j]) {
-      freq[j - st0]++;
-      st0 = j;
+    if (starts[j]) {
+      count[j - start]++;
+      start = j;
     }
   }
 
@@ -57,49 +58,49 @@ function longestRepeating(s, queryCharacters, queryIndices) {
     }
     return top;
   };
-  for (let L = 1; L <= n; L++) if (freq[L] > 0) push(L);
+  for (let length = 1; length <= n; length++) if (count[length] > 0) push(length);
 
-  const prevMarker = (i) => {
-    const b = Math.floor(i / B);
-    for (let j = i; j >= b * B; j--) if (bnd[j]) return j;
-    for (let bb = b - 1; bb >= 0; bb--) {
-      if (blk[bb]) {
-        for (let j = Math.min((bb + 1) * B, n + 1) - 1; j >= bb * B; j--) if (bnd[j]) return j;
+  const runStart = (i) => {
+    const b = Math.floor(i / BLOCK);
+    for (let j = i; j >= b * BLOCK; j--) if (starts[j]) return j;
+    for (let other = b - 1; other >= 0; other--) {
+      if (blockHasStart[other]) {
+        for (let j = Math.min((other + 1) * BLOCK, n + 1) - 1; j >= other * BLOCK; j--) if (starts[j]) return j;
       }
     }
     return 0;
   };
 
-  const nextMarker = (i) => {
+  const runEnd = (i) => {
     const j = i + 1;
-    const b = Math.floor(j / B);
-    const end = Math.min((b + 1) * B, n + 1);
-    for (let t = j; t < end; t++) if (bnd[t]) return t;
-    for (let bb = b + 1; bb < nb; bb++) {
-      if (blk[bb]) {
-        const e = Math.min((bb + 1) * B, n + 1);
-        for (let t = bb * B; t < e; t++) if (bnd[t]) return t;
+    const b = Math.floor(j / BLOCK);
+    const end = Math.min((b + 1) * BLOCK, n + 1);
+    for (let t = j; t < end; t++) if (starts[t]) return t;
+    for (let other = b + 1; other < blocks; other++) {
+      if (blockHasStart[other]) {
+        const e = Math.min((other + 1) * BLOCK, n + 1);
+        for (let t = other * BLOCK; t < e; t++) if (starts[t]) return t;
       }
     }
     return n;
   };
 
   const setMarker = (j, v) => {
-    bnd[j] = v;
-    const bb = Math.floor(j / B);
-    blk[bb] = blockHasMarker(bb);
+    starts[j] = v;
+    const other = Math.floor(j / BLOCK);
+    blockHasStart[other] = holdsStart(other);
   };
 
   const runsTouching = (lo, hi) => {
-    const res = [];
-    let st = prevMarker(lo);
-    while (st <= hi) {
-      const en = nextMarker(st);
-      res.push([st, en]);
-      if (en >= n) break;
-      st = en;
+    const runs = [];
+    let start = runStart(lo);
+    while (start <= hi) {
+      const end = runEnd(start);
+      runs.push([start, end]);
+      if (end >= n) break;
+      start = end;
     }
-    return res;
+    return runs;
   };
 
   const answers = [];
@@ -109,18 +110,21 @@ function longestRepeating(s, queryCharacters, queryIndices) {
     if (chars[i] !== ch) {
       const lo = i > 0 ? i - 1 : 0;
       const hi = i + 1 < n ? i + 1 : n - 1;
-      for (const [a, e] of runsTouching(lo, hi)) freq[e - a]--;
+      const oldRuns = runsTouching(lo, hi);
+      for (const [first, end] of oldRuns) count[end - first]--;
       chars[i] = ch;
       if (i >= 1) setMarker(i, chars[i] !== chars[i - 1] ? 1 : 0);
       if (i + 1 <= n - 1) setMarker(i + 1, chars[i + 1] !== chars[i] ? 1 : 0);
-      for (const [a, e] of runsTouching(lo, hi)) {
-        const L = e - a;
-        if (freq[L] === 0) push(L);
-        freq[L]++;
+      const newRuns = runsTouching(lo, hi);
+      for (const [first, end] of newRuns) {
+        const length = end - first;
+        if (count[length] === 0) push(length);
+        count[length]++;
       }
     }
-    while (freq[heap[0]] === 0) pop();
-    answers.push(heap[0]);
+    while (count[heap[0]] === 0) pop();
+    const longest = heap[0];
+    answers.push(longest);
   }
   return answers;
 }
