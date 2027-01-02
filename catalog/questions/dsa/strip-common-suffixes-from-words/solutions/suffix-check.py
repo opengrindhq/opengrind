@@ -1,10 +1,13 @@
 def strip_suffixes(text: str) -> str:
     endings = ('ing', 'ed', 'ly')
-    words = []
-    for word in text.split(' '):
+    words = text.split(' ')
+    out = []
+    for word in words:
+        kept = word
         for ending in endings:
-            if len(word) > len(ending) and word.endswith(ending):
-                word = word[:-len(ending)]
+            before = len(word) - len(ending)  # letters in front of the ending
+            if before > 0 and word.endswith(ending):
+                kept = word[:before]
                 break
-        words.append(word)
-    return ' '.join(words)
+        out.append(kept)
+    return ' '.join(out)

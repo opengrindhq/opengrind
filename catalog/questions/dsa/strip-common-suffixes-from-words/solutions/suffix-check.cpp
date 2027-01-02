@@ -6,23 +6,25 @@ class Solution {
 public:
     string stripSuffixes(string text) {
         const vector<string> endings = {"ing", "ed", "ly"};
-        string out;
-        size_t start = 0;
-        while (true) {
-            size_t end = text.find(' ', start);
-            if (end == string::npos) end = text.size();
-            string word = text.substr(start, end - start);
+        vector<string> words = {""};
+        for (char c : text) {
+            if (c == ' ') words.push_back("");
+            else words.back() += c;
+        }
+        vector<string> out;
+        for (const string& word : words) {
+            string kept = word;
             for (const string& ending : endings) {
-                if (word.size() > ending.size() && word.compare(word.size() - ending.size(), ending.size(), ending) == 0) {
-                    word.erase(word.size() - ending.size());
+                int before = (int)word.size() - (int)ending.size();  // letters in front of the ending
+                if (before > 0 && word.compare(before, ending.size(), ending) == 0) {
+                    kept = word.substr(0, before);
                     break;
                 }
             }
-            out += word;
-            if (end == text.size()) break;
-            out += ' ';
-            start = end + 1;
+            out.push_back(kept);
         }
-        return out;
+        string joined = out[0];
+        for (size_t i = 1; i < out.size(); i++) joined += ' ' + out[i];
+        return joined;
     }
 };
