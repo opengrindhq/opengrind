@@ -14,5 +14,6 @@ def count_letters(s: str) -> list[int]:
             end = s.index(']', i)
             times = int(s[i + 1:end])
             i = end + 1
-        freq[letter - 1] += times
+        spot = letter - 1
+        freq[spot] += times
     return freq
