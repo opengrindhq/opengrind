@@ -19,11 +19,14 @@ class Solution {
                     }
                 }
                 if (size[a] < size[b]) { int t = a; a = b; b = t; }
+                int kept = size[a], moved = size[b];
+                int merged = kept + moved;
                 parent[b] = a;
-                size[a] += size[b];
-                if (size[a] % 2 == 0) even++; else odd++;
+                size[a] = merged;
+                if (merged % 2 == 0) even++; else odd++;
             }
-            result[i] = Math.abs(even - odd);
+            int gap = Math.abs(even - odd);
+            result[i] = gap;
         }
         return result;
     }

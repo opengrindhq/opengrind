@@ -26,11 +26,14 @@ public:
                     }
                 }
                 if (sizes[a] < sizes[b]) swap(a, b);
+                int kept = sizes[a], moved = sizes[b];
+                int merged = kept + moved;
                 parent[b] = a;
-                sizes[a] += sizes[b];
-                if (sizes[a] % 2 == 0) even++; else odd++;
+                sizes[a] = merged;
+                if (merged % 2 == 0) even++; else odd++;
             }
-            result.push_back(abs(even - odd));
+            int gap = abs(even - odd);
+            result.push_back(gap);
         }
         return result;
     }

@@ -19,11 +19,14 @@ function sizeGapAfterEdges(n, edges) {
                 }
             }
             if (size[a] < size[b]) [a, b] = [b, a];
+            const kept = size[a], moved = size[b];
+            const merged = kept + moved;
             parent[b] = a;
-            size[a] += size[b];
-            if (size[a] % 2 === 0) even++; else odd++;
+            size[a] = merged;
+            if (merged % 2 === 0) even++; else odd++;
         }
-        result.push(Math.abs(even - odd));
+        const gap = Math.abs(even - odd);
+        result.push(gap);
     }
     return result;
 }
