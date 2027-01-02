@@ -1,7 +1,8 @@
 function studentsAboveCutoff(names, scores) {
-    const out = [];
+    const kept = [];
     for (let i = 0; i < names.length; i++) {
-        if (scores[i] > 80) out.push(names[i]);
+        const name = names[i], score = scores[i];
+        if (score > 80) kept.push(name);
     }
-    return out;
+    return kept;
 }
