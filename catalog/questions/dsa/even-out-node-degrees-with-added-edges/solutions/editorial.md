@@ -8,7 +8,7 @@ The picture below does this on the second example, where only two pairs have no 
 
 <figure data-figure="every-addition"></figure>
 
-It is correct, because no choice is skipped. But 100 nodes can have almost 5,000 missing edges, which makes about 12 million tries. In general that is O(n⁴ + m) time for `n` nodes and `m` edges, and O(n²) space for the missing pairs. We need to know where a new edge can help.
+It is correct, because no choice is skipped. But 100 nodes can have almost 5,000 missing edges, which makes about 12 million tries. Each try also copies the odd nodes, so in general that is O(n⁵ + m) time for `n` nodes and `m` edges. The missing pairs take O(n²) space. We need to know where a new edge can help.
 
 ## Count the nodes that need fixing, then check the pairs
 
@@ -19,7 +19,7 @@ One edge adds one to the count at both of its ends, and nowhere else. So it flip
 Flips come in twos, so the number of odd nodes is always even. A new edge flips two nodes as well. Two new edges have four ends, so they can fix at most four odd nodes. That leaves only a few cases:
 
 - **No odd nodes.** Add nothing. The answer is `true`.
-- **Two odd nodes.** Join them, as above. If they are already joined, they need a third node.
+- **Two odd nodes.** Join them with one new edge. If they are already joined, they need a third node.
 - **Four odd nodes.** Split them into two pairs, and join each pair.
 - **Six or more.** Four ends are not enough. The answer is `false`.
 
