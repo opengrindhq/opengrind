@@ -3,14 +3,15 @@ def greatest_product_pair(arr: list[int]) -> int:
     for v in arr:
         count[v] = count.get(v, 0) + 1
     for x in sorted(count, reverse=True):
-        a = 1
-        while a * a <= x:
-            if x % a == 0:
-                b = x // a
-                if a == b:
-                    if count.get(a, 0) >= 2:
-                        return x
-                elif a in count and b in count:
+        for a in range(1, x + 1):
+            if a * a > x:  # from here on b is smaller than a, so the pair was already tried
+                break
+            b, rest = x // a, x % a
+            if rest != 0:
+                continue
+            if a == b:
+                if count.get(a, 0) >= 2:  # equal factors need two copies
                     return x
-            a += 1
+            elif a in count and b in count:
+                return x
     return -1
