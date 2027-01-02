@@ -1,0 +1,249 @@
+# The interviewer's notes for the fleet platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the platform for a large fleet of delivery vans that drive themselves. Operators give each van
+  its stops, watch where it is, and can pause it, reroute it or recall it. The vans talk to us over the mobile
+  network, which often drops. How would you build it?
+clarifications:
+- ask: How many vans are there?
+  answer: '{{fleet}} out at once, in several cities.'
+  shows: question@ask
+- ask: Is there a driver on board?
+  answer: No. They drive themselves, and a computer on board carries out what we send.
+- ask: Does our platform steer or brake?
+  answer: No. The van keeps itself from hitting things, with or without us. We tell it where to go, and when to stop.
+- ask: What do pause and recall mean?
+  answer: Pause is "pull over at the next safe place and wait". Recall is "skip every stop and come back to the depot".
+- ask: How fast must a stop reach a van?
+  answer: Normally within {{reach_s}}, when the van has a signal.
+- ask: How long can a van be without a signal?
+  answer: The longest tunnel on our routes takes {{tunnel}}. We don't want a van driving on for many minutes with nobody
+    able to reach it.
+- ask: Can two operators change the same van?
+  answer: Yes. There are {{operators}} at work, and they help each other out.
+- ask: How often do vans report their position?
+  answer: Once a second, about {{report_bytes}} each time.
+- ask: How often does a van's plan change?
+  answer: About {{changes_day}} in a working day of {{day_hours}}.
+- ask: How fresh must the map be?
+  answer: A few seconds old is fine, as long as it says how old.
+- ask: How much can one database write?
+  answer: Take {{db_writes}}, each safe on disk.
+- ask: Do we choose which van gets which mission, or the best route?
+  answer: No. Another team does that. Leave out video and software updates too.
+path:
+- phase: Scope, and how different commands and positions are
+  minutes: 5
+  steps: []
+- phase: 'One command to one van: the link, losses, repeats and order'
+  minutes: 10
+  steps:
+  - link
+  - confirm
+  - numbered
+  - whole-plan
+- phase: Two operators, and what the screen may say
+  minutes: 8
+  steps:
+  - two-operators
+  - two-plans
+- phase: A van that hears nothing, and our own servers failing
+  minutes: 13
+  steps:
+  - silence
+  - gateways
+  - find-gateway
+- phase: The wrong van, then positions and the map
+  minutes: 9
+  steps:
+  - right-van
+  - reports
+  - live-map
+probes:
+- step: link
+  first: An operator presses pause. How does it get to the van?
+  push:
+  - Can our server call the van?
+  good: The van opens a connection and keeps it open, because the mobile network blocks calls from outside. Sees that
+    asking every few seconds makes a stop wait.
+- step: confirm
+  first: The van is in a tunnel when you send the recall. What does your server see?
+  push:
+  - When exactly may the screen say "saved"?
+  - The van's computer restarts right after it confirms. What does it know?
+  good: The send looks fine and nothing reports an error. Saves the command before sending, sends again until the van
+    confirms, and the van writes it to disk before it confirms.
+- step: numbered
+  first: The operator pressed pause, reroute, recall. The van hears recall, pause, reroute. What does it do?
+  push:
+  - Why not compare the times on them?
+  - Where does the number come from, and who remembers it?
+  good: Numbers each van's commands in the same database write that saves them. The van keeps the highest it has taken
+    on disk, and drops anything at or below it. Knows that a clock can be set back.
+- step: whole-plan
+  first: The van missed three commands. What do you send it when it's back?
+  push:
+  - The one you skipped said a road was flooded. Does the van know?
+  - The van has already served two stops. Does your message send it there again?
+  good: Sends the whole plan as it stands now, once, so the newest message is always enough. Stops have ids, and the
+    van keeps the finished ones on disk and skips them.
+- step: two-operators
+  first: One operator recalls a van. Another, looking at an older screen, saves a new order of stops. What happens?
+  push:
+  - What if they press in the same instant?
+  - Should a stop ever be refused for the same reason?
+  good: The second save says which plan it was made from, and the database refuses it in one atomic step, because a
+    newer one exists. A pause or a recall is always accepted. If another save takes its number first, the server
+    builds it again on the newest plan and retries.
+- step: two-plans
+  first: The operator pressed recall ten seconds ago. What does her screen say?
+  push:
+  - How would she know the van is really doing it?
+  good: Shows the plan we want beside the plan the van says it follows, with the age of the last report. Never says
+    "recalled" before the van does, and calls out when the two differ for more than {{unconfirmed_s}}.
+- step: silence
+  first: The van's radio is dead. The operator needs it to stop. What now?
+  push:
+  - How long do you wait, and how did you choose that?
+  - It's parked, and hears you again. There's a recall it hasn't seen. What does it do first?
+  good: The van stops by itself when it hasn't heard from us for a set time, such as {{silence_limit}}, longer than the
+    longest tunnel. The operator can work out by when it should be parked. Each answer says which report
+    it's for, so the van knows when to count from. A parked van takes the newest plan before it may move.
+- step: gateways
+  first: The server that holds the links goes down. What does the fleet do?
+  push:
+  - How long do the vans have to come back?
+  - What if they all connect again at the same moment?
+  good: Sees that our own failure would stop every van. Spreads the links over several servers, about {{gateways}} at
+    {{gateway_links}} each with two to spare. Vans come back after a random wait, in about {{rejoin_s}}.
+- step: find-gateway
+  first: You have several servers with links. A recall is saved. How does it get to the right one?
+  push:
+  - The van connects to a new one at that very moment. Can it miss the recall?
+  - One of those servers stops hearing about new commands, but still talks to its vans. What happens?
+  good: Commands are few, about {{command_rate}}, so every server can hear all of them. Watches for the van first, then
+    reads its newest plan. A server that has lost touch with new commands, or has missed one, stops giving permission to
+    drive until it has read its vans' newest plans again.
+- step: right-van
+  first: A bug sends one van's pause to a different van. What happens there?
+  push:
+  - Could the number on the command catch it?
+  - A mechanic moves the computer to another van. Does your check still work?
+  good: Every plan names its van by the chassis number, and the van compares it with its own before it obeys. So
+    does every answer that lets a van drive. Numbers are
+    per van, so they can't catch it. The saved plan keeps its chassis number too, so a moved computer forgets it.
+- step: reports
+  first: Where do the positions go?
+  push:
+  - What happens to your recalls when positions flood in?
+  - The server with the live positions restarts. What does the map show for a van in a tunnel?
+  good: Compares {{report_rate}} with what one database writes, and gives positions their own path, the newest in
+    memory and the rest to files. Keeps a saved copy, so a silent van doesn't vanish after a restart, and
+    reads each van's newest plan number again from the commands.
+- step: live-map
+  first: What does each operator's screen receive?
+  push:
+  - A van has gone quiet. Where is it on the map?
+  good: Only the vans in the part of the map it shows, asked for once a second. A quiet van stays where it was last seen,
+    in grey, with the age of its report.
+- step: lost-number
+  first: The database fails just after it told the operator "saved". Is the command safe?
+  good: Only if the save waited for a second copy, such as two of three buildings. Otherwise the copy that takes over
+    may give the same number to a new command, and the van drops it as old.
+- step: our-silence
+  first: Your own side is down for five minutes. What is the fleet doing?
+  good: It has parked, and that's by design. A database switch of about {{db_switch}} is shorter than the time vans have,
+    so it stops almost nobody. The map must not claim that vans are parked when its own news is late or has stopped.
+- step: two-seconds
+  first: Show me that a stop arrives in {{reach_s}}.
+  good: Adds up the slow case of each hop, about {{budget_total}} with most of it on the mobile network, and says when
+    it takes longer. Plans go ahead of saved-up reports.
+- step: whole-city
+  first: Recall every van in one city.
+  good: Fixes the list of vans, adds one entry to each van's log in batches, and can go on after a crash. Tracks
+    confirmed, waiting and should-be-parked, and covers vans given a mission there later.
+- step: once-only
+  first: An operator presses "unlock the door". Does it go the same way as a recall?
+  good: No. It gets its own id and a short expiry. The van notes the id before it acts, and after a crash in between it
+    says "not sure" rather than trying again.
+wrong_roads:
+- says: Show "recalled" as soon as the command is sent
+  exposes: The van may be in a tunnel, still driving to a pharmacy, while the operator stops watching.
+- says: Send every command the van missed, in order
+  exposes: The van acts on a pause and a reroute that no longer matter, and the recall waits behind them.
+- says: Use the time on each command to pick the newest
+  exposes: A clock that is set back between two presses makes the older command look newer.
+- says: Lock a van while an operator has it open
+  exposes: An operator who walks away blocks a recall.
+- says: Keep trying until the van answers, and nothing more
+  exposes: A dead radio never answers. The van drives on for as long as its plan lasts.
+  shows: permission
+- says: Put positions in the same database as the commands
+  exposes: '{{report_rate}} against about {{db_writes}}. Recalls would wait behind positions.'
+  shows: two-paths@rates
+- says: Trust the server to send each command to the right van
+  exposes: One stale row in one table is enough to stop the wrong van, and the number on it looks new.
+  shows: line-nine@looks-new
+levels:
+  mid: Has the van open a connection and keep it. Saves a command before sending it, and sends again until the van
+    confirms. Numbers commands so an old one is dropped. Keeps positions away from the commands.
+  senior: Sends the whole plan, and refuses a change made from an old one while always accepting a stop. Shows what the
+    van is doing, not what was sent. Lets the van stop by itself after a set silence, and sizes that time. Spreads the
+    links over several servers, and has the van check that a plan is its own.
+  staff: 'Sees that the silence rule turns our own outage into a stopped fleet, and designs for it: random waits, servers
+    that stop giving permission when they can''t hear new commands, a database switch that fits inside the limit. Makes
+    a parked van take the newest plan before it moves. Says what "saved" promises when a building is lost.'
+rubric:
+- dimension: requirements
+  strong: Asks what pause and recall mean, how fast a stop must arrive, and what happens with no signal. Asks whether two
+    operators can change one van.
+  weak: Starts on maps and positions, and never asks what happens when the link is down.
+  level:
+    mid: Asks about the fleet's size and how fast a stop must arrive.
+    senior: Asks how long a van can be out of reach, and who else can change its plan.
+    staff: Also asks what the van may do alone, and who is told when it does.
+- dimension: estimation
+  strong: Shows that commands are few and reports are many, and uses it to split them. Sizes the silence limit from the
+    longest gap.
+  weak: Sizes storage for positions in detail, and never compares commands with reports.
+  level:
+    mid: Works out the reports a second, and compares them with one database.
+    senior: Uses the low command rate to send every command to every gateway.
+    staff: Adds up the slow case from press to van, and checks each recovery time against the silence limit.
+- dimension: architecture
+  strong: A log of numbered plans, gateways that only hold links, a van that checks and decides, and a separate path
+    for reports to a live map and to files.
+  weak: One service that does everything, with commands and positions in one queue.
+  level:
+    mid: Reaches links, a command store and a separate store for positions, with some help.
+    senior: Separates links from commands, and keeps what we want apart from what the van does.
+    staff: Places each safety check at the point that can't be skipped, and says why it's there.
+- dimension: deepDive
+  strong: Walks one recall through loss, repeats, wrong order, a second operator, a dead radio and the wrong van, and
+    says what the van does in each.
+  weak: Says "we retry" and "exactly once" without saying what the van keeps or checks.
+  level:
+    mid: Handles a lost and a repeated command once shown the case.
+    senior: Finds the wrong-order case and the second operator alone.
+    staff: Finds the parked van that wakes up on an old plan, and the server that has gone deaf.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: healthy vans that stop in a long gap, a refused operator, a fleet that parks when
+    we''re down.'
+  weak: Presents the design as having no cost to operators.
+  level:
+    mid: Names the cost of sending again once asked.
+    senior: Argues for a silence limit, and says what a shorter or longer one does.
+    staff: Says what they'd watch, such as vans parked for nothing, and when they'd change the limit.
+- dimension: communication
+  strong: Follows one van and one command, and breaks a step before fixing it.
+  weak: Lists parts without a case that needs them.
+  level:
+    mid: Explains each part when asked what it's for.
+    senior: Uses a concrete case for each change.
+    staff: Keeps the map short, and steers to what happens when nobody can be heard.
+notes: 'Never hand over a fix. When a candidate is stuck, give a case instead, such as a van in a tunnel or a dead radio,
+  and ask what the van does. Most candidates stop at "send it again until it confirms". Let them finish, then kill the
+  radio. Many draw the map first; bring them back to the commands after a minute or two. Don''t suggest that the van
+  could act alone: ask what it still has on board. A list of which van is on which server is a fine answer; ask what
+  happens when a van has just moved. Sending missed commands in order works at a cost. Trusting the order they arrive
+  in fails, so don''t call that one workable. Judge by what the candidate reached alone: a step reached only after a nudge counts a
+  level lower. Keep to the phase minutes, so every phase gets asked.'
