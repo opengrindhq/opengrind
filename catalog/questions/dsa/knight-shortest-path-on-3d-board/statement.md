@@ -1,8 +1,10 @@
-A knight moves on a three-dimensional board made of `size` by `size` by `size` cells. Each cell is named by three coordinates, each from 0 to `size - 1`.
+A knight moves on a three-dimensional board made of `size` by `size` by `size` cells. Each cell is named by three coordinates, `[x, y, z]`, each from 0 to `size - 1`.
 
-A knight move picks two different axes. It moves two cells along one of them and one cell along the other, and each of those two steps can go either way. The third axis stays put. The knight must stay on the board for every move.
+A move picks two different axes. The knight moves two cells along one of them and one cell along the other, and each can go either way. The third coordinate stays the same. A move must land on the board.
 
-Given the board size, a start cell and a target cell, return the fewest moves that take the knight from the start to the target. Return -1 if the target can't be reached.
+<figure data-figure="question"></figure>
+
+Given `size`, a `start` cell and a `target` cell, return the fewest moves that take the knight from the start to the target. If they are the same cell, return 0. If the target can't be reached, return -1.
 
 ## Constraints
 
