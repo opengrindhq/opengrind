@@ -12,7 +12,7 @@ Only the most common letter can be forced to match. Each of its copies needs a p
 2. How would you find the answer with no cleverness at all? Show `every-order`, then step through it.
 3. How many orders are there for 26 different letters?
 4. Does it matter where in the string a letter sits, or only which letter each place had and which it gets?
-5. So put equal letters side by side. How far must the row slide for a block to clear itself? Show `slide` at its start.
+5. So put equal letters side by side. How far must the row slide for a block to clear itself? After they answer, show `slide` at its start.
 6. When can a letter still meet a copy of itself? Step through `slide` and watch places 2 and 3.
 7. Can two different letters both be crowded like that? Why not?
 8. Take the most common letter. Which places can its copies go to and make a change? Show `crowded`, then step through it.

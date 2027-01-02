@@ -1,6 +1,6 @@
 ## Try every rearrangement
 
-A letter that appears only once can always move away. A letter that fills most of the string can't: some of its copies land on each other's old places. We need to know how many.
+Next to other letters, a letter that appears only once can always move away. A letter that fills most of the string can't: some of its copies land on each other's old places. We need to know how many.
 
 The direct way is to build every different order of the letters. Count the positions that changed in each, and keep the largest count.
 
