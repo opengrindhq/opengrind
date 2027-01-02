@@ -7,7 +7,10 @@ class Solution {
     }
 
     private void extend(char[] chars, boolean[] used, StringBuilder current, List<String> result) {
-        if (current.length() >= 3) result.add(current.toString());
+        if (current.length() >= 3) {
+            String word = current.toString();
+            result.add(word);
+        }
         for (int i = 0; i < chars.length; i++) {
             if (used[i]) continue;
             used[i] = true;

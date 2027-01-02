@@ -4,7 +4,10 @@ function allStrings(chars) {
     const current = [];
 
     function extend() {
-        if (current.length >= 3) result.push(current.join(''));
+        if (current.length >= 3) {
+            const word = current.join('');
+            result.push(word);
+        }
         for (let i = 0; i < chars.length; i++) {
             if (used[i]) continue;
             used[i] = true;
