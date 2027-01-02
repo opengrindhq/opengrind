@@ -1,22 +1,19 @@
 class Solution {
     public long maxScore(int[] nums) {
-        long best = factorScore(nums, -1);
-        for (int i = 0; i < nums.length; i++) {
-            best = Math.max(best, factorScore(nums, i));
+        int n = nums.length;
+        long best = 0;
+        for (int skip = -1; skip < n; skip++) {  // -1 drops nothing
+            long g = 0, l = 1;
+            for (int i = 0; i < n; i++) {
+                if (i == skip) continue;
+                long x = nums[i];
+                g = gcd(g, x);
+                l = l / gcd(l, x) * x;
+            }
+            long score = g * l;
+            best = Math.max(best, score);
         }
         return best;
-    }
-
-    // The factor score of the numbers, leaving out the one at index skip (-1 leaves out none).
-    private long factorScore(int[] nums, int skip) {
-        long g = 0, l = 1;
-        for (int i = 0; i < nums.length; i++) {
-            if (i == skip) continue;
-            long x = nums[i];
-            g = gcd(g, x);
-            l = l / gcd(l, x) * x;
-        }
-        return g * l;
     }
 
     private long gcd(long a, long b) {

@@ -6,23 +6,19 @@ using namespace std;
 class Solution {
 public:
     long long maxScore(vector<int>& nums) {
-        long long best = factorScore(nums, -1);
-        for (int i = 0; i < (int)nums.size(); i++) {
-            best = max(best, factorScore(nums, i));
+        int n = nums.size();
+        long long best = 0;
+        for (int skip = -1; skip < n; skip++) {  // -1 drops nothing
+            long long g = 0, l = 1;
+            for (int i = 0; i < n; i++) {
+                if (i == skip) continue;
+                long long x = nums[i];
+                g = gcd(g, x);
+                l = l / gcd(l, x) * x;
+            }
+            long long score = g * l;
+            best = max(best, score);
         }
         return best;
-    }
-
-private:
-    // The factor score of the numbers, leaving out the one at index skip (-1 leaves out none).
-    long long factorScore(const vector<int>& nums, int skip) {
-        long long g = 0, l = 1;
-        for (int i = 0; i < (int)nums.size(); i++) {
-            if (i == skip) continue;
-            long long x = nums[i];
-            g = gcd(g, x);
-            l = l / gcd(l, x) * x;
-        }
-        return g * l;
     }
 };
