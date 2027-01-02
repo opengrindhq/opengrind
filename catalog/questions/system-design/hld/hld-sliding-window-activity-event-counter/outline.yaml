@@ -1,0 +1,778 @@
+# Activity Event Counter: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+# The ring of seconds has a few spare slots, for seconds that are filling and not yet in a total.
+outline: 1
+question: hld-sliding-window-activity-event-counter
+
+hard: >-
+  Counting up is easy. A count over the last hour must also go down, at the right
+  second, with no event to tell it so. Whatever went in must later be taken out,
+  exactly once. That is simple for one tap on one server. It gets hard when a
+  million events a second need many servers, when some events come twice, and
+  when some come after the window has already moved past them.
+
+way_in:
+  main: one-hard-idea
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    This question is its sliding window. So the first five steps build one on a
+    single server, on a strip of six buckets a reader can add up in their head:
+    rows, then buckets, then the size of a bucket, then a running total that adds
+    the newest and takes out the oldest, then a ring in memory. Only then does load
+    split the work over many servers, which turns out to be easy, because counts add
+    up. The last steps put the window under strain, and each asks the same question:
+    did what we took out match what we put in? A lost tap never goes in. A resent tap
+    goes in twice. A late tap goes in after its second was added up. A dead worker
+    forgets what it put in.
+    Starting from load instead would show queues and workers before the reader
+    has seen why a count falls on its own, which is the one thing that makes this
+    different from a plain counter.
+
+example:
+  story: >-
+    A music app is trying out a Tip button with a few listeners. Priya, who runs the
+    trial, watches three numbers: taps in the last minute, hour and day. Nils is one
+    of the listeners. His phone sends one tap twice. Later he taps as his
+    train goes into a tunnel, and that tap reaches us more than two minutes late. The app's Play
+    button is counted the same way, and it is the busiest name we have.
+  small: >-
+    The last minute of Tip at 10:06:00, in six buckets of ten seconds so they fit
+    on a page (the real ones are smaller): 3, 1, 4, 0, 2, 5. Together 15. In the next
+    ten seconds 2 people tap, and the 3 leaves: 15 + 2 - 3 = 14. In the ten
+    seconds after that nobody taps, and the 1 leaves: 14 + 0 - 1 = 13. The count fell, and
+    nothing happened. Nils's resent tap is in the bucket of 4. His tunnel tap
+    belongs to the bucket of 2, which becomes 3.
+  values:
+    watcher: Priya
+    listener: Nils
+    name: Tip
+    busy_name: Play
+    window_end: '10:06:00'
+    buckets: [3, 1, 4, 0, 2, 5]
+    resent_tap: '10:05:21'
+    tunnel_tap: '10:05:42'
+    tunnel_tap_arrives: '10:08:00'
+    very_late_copy_arrives: '10:30:00'
+
+scope:
+  asks:
+    - you: What exactly do we count?
+      them: Events by name, such as Play or Tip. An event is one tap, view or click. There are about {{names}} names.
+    - you: Is "the last hour" the hour ending now, or since the clock struck?
+      them: The hour ending now. It keeps moving. The same for the minute and the day.
+    - you: How far behind may an answer be?
+      them: A few seconds. Five at most on a normal day.
+    - you: How exact?
+      them: Within 1%. Nobody is billed from these. But a count that drifts away from the truth and stays wrong is a bug.
+    - you: Can a phone send the same event twice, or late?
+      them: Both. A phone resends when it gets no answer, and it holds events while it's offline.
+    - you: Do we also count how many different people tapped?
+      them: Not now. Only how many events there were.
+  must:
+    - Take in events from every app and server, and count each one once.
+    - Answer how many events of a name happened in the last minute, hour and day.
+    - Put a late event in the second it happened, not the second it arrived.
+  well:
+    - '{{events_rate}} coming in, steady all day, and {{reads_rate}} going out.'
+    - An answer in a few thousandths of a second. On a normal day it is a little over {{fresh_s}} behind, inside the five we agreed.
+    - Within 1% of the true count, with no drift.
+    - Counting goes on when a server dies. Until it is replaced, part of each count is older, and the answer says so.
+  not_now:
+    - Counting different people. One person can be in many seconds, so those counts can't be added up and taken out like these.
+    - Breaking a count down by country or app version.
+    - Any window people choose freely, such as the last 17 minutes. Go deeper says what it would take.
+
+numbers_that_matter:
+  - n: events_rate
+    decides: 'Ten times what one server counts, so the counting is shared by many.'
+  - n: play_rate
+    decides: 'One name alone is more than one server counts, so a name can''t belong to one server.'
+  - n: reads_rate
+    decides: 'The counts move once a second and are looked at thousands of times, so the adding up is done per second, not per look.'
+
+steps:
+  - id: count-rows
+    title: Count the taps in the last hour
+    reason:
+      kind: requirement
+      says: 'Priya wants to know how many people tapped Tip in the last minute, hour and day.'
+    idea: >-
+      One server and one table. Each tap is a row: its name and the time it
+      happened. To answer, count the rows named Tip from the last hour. The window
+      slides by itself, because each question asks about the hour that ends now.
+      Nobody deletes an old tap. The next question just doesn't reach back to it.
+    moves: [simplest-design, real-sql]
+    cost: Every answer reads every row in its window again.
+    leaves_open: Right for a trial with a few taps a minute. Play has far more.
+    numbers: []
+    term: sliding-window
+    pictures: [map:count-rows, 'six-buckets:taps']
+    ask: What's the simplest thing that can tell Priya how many taps there were in the last hour?
+    wrong:
+      - says: 'Keep one number for Tip and add 1 to it for each tap'
+        breaks: 'it only goes up, so it can''t tell the last hour from all time'
+      - says: 'Keep a number and set it back to zero every hour'
+        breaks: 'at 10:01 it holds one minute of taps, not an hour'
+    exit: Why does the count of the last hour fall even when nobody taps?
+
+  - id: time-buckets
+    title: Count seconds, not taps
+    reason:
+      kind: number
+      n: play_day_rows
+      against: day_seconds
+      says: 'One look at Play''s last day reads {{play_day_rows}}. Yet a day is only {{day_seconds}} long.'
+    idea: >-
+      Keep one count for each name and second. It's called a time bucket. A tap
+      adds 1 to the bucket of its second, and then we don't need its row to
+      count it. A window is the sum of its buckets: 3 + 1 + 4 + 0 + 2 + 5 is 15.
+      However many people tap, a day has the same number of buckets.
+    moves: [breaking-number, tiny-example, real-sql]
+    worked: >-
+      Tip's last minute at 10:06:00, drawn as six buckets of ten seconds: 3, 1, 4, 0, 2, 5.
+      A tap at 10:05:21 goes in the third. Adding the six gives 15, the same as counting
+      fifteen rows.
+    cost: >-
+      A bucket forgets where inside its second each tap was. So a window can
+      only start and end on the edge of a bucket.
+    leaves_open: Does that matter? It depends on how wide a bucket is.
+    numbers: [play_day_rows, day_seconds]
+    term: time-bucket
+    pictures: [map:time-buckets, 'six-buckets:sums']
+    ask: Counting Play's last day means reading {{play_day_rows}}. What could we keep instead of every tap?
+    wrong:
+      - says: 'An index on name and time'
+        breaks: 'it finds the day''s rows quickly, and then still has to count every one'
+      - says: 'Save only the three answers, and add 1 to each for every tap'
+        breaks: 'nothing says how much to take off when old taps leave the window'
+    exit: Why does a busier name not make the sum any longer?
+
+  - id: bucket-size
+    title: Choose how wide a bucket is
+    reason:
+      kind: example
+      says: >-
+        Suppose buckets are a minute wide. At 10:06:30 Priya asks for the last minute.
+        The 10:06 bucket holds only 30 seconds. Add the 10:05 bucket and we cover 90.
+        Neither is a minute.
+    idea: >-
+      The minute and the hour use one-second buckets, and each window ends at a whole
+      second. So they are exactly 60 and 3,600 seconds long, and only up to a second old.
+      The day uses one-minute buckets. Its old end can reach up to a minute too
+      far back. With taps spread evenly, that adds {{day_edge_share}} to the count, well
+      inside 1%. So each tap adds 1 to two buckets, its second and its minute. We keep the
+      seconds for an hour and the minutes for a day. A coarser count kept for
+      longer is called a rollup.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One-minute buckets for everything'
+        verdict: breaks
+        why: 'the last minute covers 30 seconds or 90'
+      - try: 'One-second buckets for everything'
+        verdict: 'works at a cost'
+        why: '{{all_seconds_times}} as many buckets to keep for each name, to make a day exact to the second when nobody asked'
+      - try: 'Seconds for an hour, minutes for a day'
+        verdict: 'our pick'
+    cost: >-
+      The day's count can include up to one extra minute at its old end. If a song came out in just
+      that minute, the count is further off until the minute has gone.
+    leaves_open: >-
+      An answer now adds up {{buckets_kept}} at most. That's fine once. Every
+      dashboard asks again and again.
+    numbers: [day_edge_share, all_seconds_times, buckets_kept]
+    term: rollup
+    pictures: [map:bucket-size, edge]
+    ask: With one-minute buckets, what would "the last minute" cover at 10:06:30?
+    wrong:
+      - says: 'Count part of the old bucket, half of it at half past'
+        breaks: 'it guesses that taps were spread evenly, and in the minute a song comes out they aren''t'
+      - says: 'One-second buckets for the day too'
+        works_at_a_cost: '{{all_seconds_times}} as many buckets for each name, for an exactness nobody asked for'
+    exit: Why are minute buckets fine for the day and not for the last minute?
+
+  - id: running-totals
+    title: Add the newest, take out the oldest
+    reason:
+      kind: number
+      n: rows_read_rate
+      against: db_row_reads
+      says: >-
+        {{reads_rate}}, each adding up to {{buckets_kept}}, is {{rows_read_rate}}. One
+        database reads about {{db_row_reads}}.
+    idea: >-
+      From one second to the next, a window barely changes: one bucket comes in and one goes
+      out. So keep a running total for each window. Every second, add the bucket that
+      just finished and take out the one that just left. A question reads one
+      row: the three totals of its name. The day takes in a second at a time and lets go of a
+      minute at a time. This runs every second for every name, also when nobody taps.
+      That's how a count falls by itself.
+    worked: >-
+      15, then 2 taps come in and the 3 leaves: 14. Then nobody taps and the 1 leaves: 13.
+      Adding up the six buckets from the start gives 13 too. The total must always
+      equal the sum of the buckets its window covers. We come back to this rule
+      whenever something goes wrong.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Add copies of the database to share the reading'
+        verdict: 'works at a cost'
+        why: '{{db_copies}}, and every one of them must take in every tap as well'
+      - try: 'Add up every name once a second, and keep the answers'
+        verdict: breaks
+        why: '{{names}}, each with {{buckets_kept}}, is even more rows a second than the looks read'
+      - try: 'Keep a running total for each window'
+        verdict: 'our pick'
+    cost: >-
+      The buckets must still be kept, or we wouldn't know what to take out. And a
+      total that goes wrong once stays wrong, because each total is built on the last.
+    leaves_open: Reading is now one row. Writing isn't. Every tap still changes the database.
+    numbers: [reads_rate, buckets_kept, rows_read_rate, db_row_reads, db_copies, names]
+    term: null
+    pictures: [map:running-totals, total]
+    ask: One second has passed. What is the least work that turns the old count of the last hour into the new one?
+    wrong:
+      - says: 'Add up all the buckets again'
+        breaks: 'that reads thousands of rows for each name, every second, when only a few buckets changed'
+      - says: 'Add new taps to the total, and let old buckets expire by themselves'
+        breaks: 'when a bucket expires, nobody takes its count out of the total'
+    exit: Why must we keep a bucket until it has left every window?
+
+  - id: in-memory
+    title: Move the buckets into memory
+    reason:
+      kind: number
+      n: bucket_adds
+      against: db_writes
+      says: >-
+        {{events_rate}} arrive, and each adds 1 to two buckets. That's {{bucket_adds}}. One
+        database takes about {{db_writes}}.
+    idea: >-
+      Keep the buckets and the totals in the server's memory, where adding 1 costs almost
+      nothing. A table would grow and need cleaning. So use a ring buffer: a fixed row of
+      slots that goes round. The newest second takes the slot of one that has left every window. Take
+      the old count out of the total first, then empty its slot. A few spare slots hold the seconds
+      that are still filling. All {{names}} need {{buckets_bytes}}.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Split the table over many databases'
+        verdict: 'works at a cost'
+        why: '{{write_dbs}}, writing to disk for counts we mostly need for an hour'
+      - try: 'A ring of buckets in memory'
+        verdict: 'our pick'
+    cost: A restart empties the memory. Step 13 brings it back.
+    leaves_open: Adding is cheap now. But one server still has to receive every event.
+    numbers: [events_rate, bucket_adds, db_writes, names, buckets_bytes, write_dbs]
+    term: ring-buffer
+    pictures: [map:in-memory, ring]
+    ask: Each of {{events_rate}} adds 1 to two buckets, and a database takes {{db_writes}}. Where else could the buckets live?
+    wrong:
+      - says: 'A faster database'
+        breaks: 'we need {{write_dbs}}'' worth of writes, and no single one comes near'
+      - says: 'Keep only the totals in memory, and no buckets'
+        breaks: 'a second later we wouldn''t know how much to take out'
+    exit: What has to happen before a slot of the ring can be used again?
+
+  - id: many-workers
+    title: Share a million events a second
+    reason:
+      kind: number
+      n: events_rate
+      against: worker_rate
+      says: '{{events_rate}} arrive. One server can receive and count about {{worker_rate}}.'
+    idea: >-
+      Use many counting servers, called workers. Counts add up: if one worker
+      saw 3 of the last ten seconds' taps and another saw 2, there were 5. So any worker may take
+      any event. Each keeps its own buckets and totals for every name. Intake servers take
+      events from phones and hand each one to a worker. A read server answers Priya: it asks every
+      worker for its part, and adds them up.
+    moves: [breaking-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Give each name its own worker'
+        verdict: breaks
+        why: 'Play alone is {{play_rate}}, twice what one worker counts'
+      - try: 'Add 1 to a shared store in memory, such as Redis, for each event'
+        verdict: 'works at a cost'
+        why: 'two network writes an event, and something must still slide the totals every second'
+      - try: 'Any worker takes any event, and the parts are added up'
+        verdict: 'our pick'
+    cost: >-
+      Every worker holds buckets for every name. We run {{workers}}, more than the {{least_workers}} it takes just to keep up. So each
+      takes {{worker_share}} and can catch up after a pause. Intake servers keep no counts, so there are as many as the events need, and a few spare.
+    leaves_open: An answer now waits for all of them.
+    numbers: [events_rate, worker_rate, play_rate, workers, least_workers, worker_share]
+    term: null
+    pictures: [map:many-workers, event-load, parts-add]
+    ask: One server can count {{worker_rate}}, and {{events_rate}} arrive. If we split the events over many servers, how do we get one count for Tip?
+    wrong:
+      - says: 'A bigger server'
+        breaks: 'we''d need ten times one server just to keep up, with no room to catch up after a pause'
+      - says: 'Give each name its own worker'
+        breaks: 'Play alone is {{play_rate}}, twice what one worker counts'
+    exit: Why can any worker count any tap, and the total still be right?
+
+  - id: publish
+    title: Work each answer out once a second
+    reason:
+      kind: number
+      n: slow_looks
+      against: slow_share
+      says: >-
+        A look asks all {{workers}} workers and waits for the slowest. If each is slow
+        {{slow_share}} of the time, {{slow_looks}} of looks wait for a slow one. And when one
+        is dead, every look fails.
+    idea: >-
+      The totals change once a second, however many people look. So once a second
+      each worker sends its totals, marked with the second they end at, to a publisher. The
+      publisher adds the {{workers}} parts for the same second, and writes one row
+      a name to a cache, a store that answers from memory: last minute, last hour, last day, and the
+      second they end at. The read server reads one row. It never asks a worker.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask every worker for each look'
+        verdict: 'works at a cost'
+        why: 'each worker gets {{reads_rate}}, which it can answer. But each look waits for the slowest, and fails when one is dead'
+      - try: 'Publish every name once a second'
+        verdict: 'our pick'
+        why: 'more work in all, but it is steady, and none of it is in the way of a look'
+    cost: >-
+      More rows are written than read: {{publish_rows}}, for {{reads_rate}}. The adding
+      is small, {{publish_bytes}} of totals into one server, and a cache takes about {{cache_rate}}.
+      An answer can be up to a second older. If a worker's part for a second doesn't come within a second, the
+      publisher uses the newest it has from that worker, never an older one, and the row says part of it is old.
+    leaves_open: Reading is done. Now back to the counting. So far nothing has gone wrong on the way in.
+    numbers: [workers, slow_share, slow_looks, reads_rate, publish_rows, publish_bytes, cache_rate]
+    term: cache
+    pictures: [map:publish, one-row]
+    ask: Every look asks all {{workers}} workers and waits for the slowest. What can we do once, for everyone?
+    wrong:
+      - says: 'Copy each worker, so there are more to ask'
+        works_at_a_cost: 'twice the workers, and each look still waits for {{workers}} answers'
+      - says: 'Cache each answer for a minute'
+        breaks: 'the last minute would be up to a minute old, and we agreed on a few seconds'
+    exit: What do we gain by publishing every name once a second, and what does it cost?
+
+  - id: log
+    title: Save each event before saying yes
+    reason:
+      kind: example
+      says: >-
+        Someone taps Tip. Intake hands the tap to worker 3 and tells the phone yes. Then worker 3 stops.
+        The tap was only in its memory, and the phone won't send it again.
+    idea: >-
+      Put a log between intake and the workers, such as Kafka. A log is a list on disk that
+      only grows at its end, and it keeps events after they are read. It has three copies on three
+      machines. The phone gets its yes once two of them have the event. The log is split into {{workers}} parts, called
+      partitions, one for each worker. Each worker reads its own in order, so a new worker can read the
+      same events again.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Hand events straight to the workers'
+        verdict: breaks
+        why: 'a worker that stops takes events with it, after the phone was told yes'
+      - try: 'Say yes only when the worker has counted it'
+        verdict: breaks
+        why: 'the count is in memory too, and stops with the worker'
+      - try: 'Save each event as a row in a database first'
+        verdict: 'works at a cost'
+        why: '{{event_dbs}} to take a write for every event'
+      - try: 'Add it to a log first'
+        verdict: 'our pick'
+        why: 'adding to the end, many events at a time, is the cheapest way to write to disk'
+    cost: Each event is written three times and read once more, and it arrives a few thousandths of a second later.
+    leaves_open: An event can go to any partition. That's fine until the same event comes twice.
+    numbers: [workers, event_dbs]
+    term: log
+    pictures: [map:log, saved-first]
+    ask: Worker 3 takes a tap, the phone is told yes, and worker 3 stops. Where is that tap now?
+    wrong:
+      - says: 'Say yes only after the worker has counted it'
+        breaks: 'the count lives in the worker''s memory, so it stops with the worker as well'
+      - says: 'Send each event to two workers'
+        breaks: 'now every tap is in two counts, and someone must work out which to leave out'
+    exit: What does the log let us promise when a phone hears yes?
+
+  - id: resent-tap
+    title: Count a resent tap once
+    reason:
+      kind: example
+      says: >-
+        Nils taps Tip at 10:05:21. We save the tap, but our yes gets lost. His phone waits, and
+        sends the tap again. One worker counts the first copy and another counts the
+        second. The bucket of 4 says 5.
+    idea: >-
+      The phone gives each tap an id when it happens, and a resent tap keeps it. A
+      worker remembers the ids it has counted, and drops a tap whose id it knows.
+      That only works if both copies reach the same worker. So the intake server picks the
+      partition from the id: the same id always gives the same one. One thread in the worker
+      checks the id, remembers it and adds to the buckets, one event at a time, so two copies can't both
+      look new. Play spreads out by itself, because each of its taps has its own id.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Pick the partition by name'
+        verdict: breaks
+        why: 'copies do meet, but all of Play, {{play_rate}}, lands on one worker, twice what it can count'
+      - try: 'Pick any partition'
+        verdict: breaks
+        why: 'the second copy can reach a worker that never saw the first'
+      - try: 'Pick the partition by the event''s id'
+        verdict: 'our pick'
+    cost: Each worker now remembers an id for every event it counted.
+    leaves_open: That list of ids only grows. We come back to it when we know how late a copy can come.
+    numbers: [play_rate, workers]
+    term: deduplication
+    pictures: [map:resent-tap, copies]
+    ask: Nils's phone sends the same tap twice. How does a worker know, when there are {{workers}} of them?
+    wrong:
+      - says: 'Keep all the ids in one shared store and ask it for each event'
+        works_at_a_cost: 'a million network calls a second, and a count that stops when that store does'
+      - says: 'Drop a tap with the same name and the same second as another'
+        breaks: 'two people can tap in the same second, and both count'
+    exit: Why does choosing the worker by the event's id fix both the resent tap and the busy name?
+
+  - id: late-tap
+    title: Put a late tap where it belongs
+    reason:
+      kind: example
+      says: >-
+        Nils taps at 10:05:42 as his train goes into a tunnel. His phone holds the tap,
+        and it reaches us at 10:08:00. By then, 10:05:42 has left the last minute.
+    idea: >-
+      Count a tap in the second it happened, which the phone writes on it. That's
+      its event time. The tap goes in its own second's bucket and its minute's, even
+      when newer ones have been added up since. Then add 1 to each running total
+      whose window covers that second right now: the hour and the day, but not the
+      minute. Bucket and totals change together, so what we take out later
+      is exactly what we put in.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The bucket of 2 becomes 3. The hour and the day each go up by 1. The last minute, which
+      now covers 10:07:00 to 10:08:00, stays as it is. Say we had changed the bucket
+      and not the hour. An hour later the hour takes out 3, having put in only 2. Its total is
+      one too low from then on.
+    cost: >-
+      A count already shown can go up afterwards. At 10:06:00 the last minute said 15. With Nils's tap it
+      was really 16, and that answer has gone.
+    leaves_open: >-
+      A tunnel is rare. But every tap takes a moment to travel, so the newest
+      second always has some still on the way.
+    numbers: []
+    term: event-time
+    pictures: [late-tap, late-totals]
+    ask: A tap from 10:05:42 reaches us at 10:08:00. Which of the three counts should go up?
+    wrong:
+      - says: 'All three, since it just arrived'
+        breaks: 'the last minute would count a tap from before it began, and would never take that tap out'
+      - says: 'Count it in the second it arrived'
+        breaks: 'when a full train leaves a tunnel, we''d show a burst of taps that never happened'
+      - says: 'Only its bucket, since the totals have moved on'
+        breaks: 'the hour later takes out a tap it never put in, and stays one too low'
+    exit: Why must a late tap change its bucket and only some of the totals?
+
+  - id: watermark
+    title: Wait a moment before closing a second
+    reason:
+      kind: number
+      n: minute_low
+      says: >-
+        A phone sends its taps in small batches, so a tap takes about {{trip_s}} to reach us. So about a second
+        of taps is always on its way. The last minute misses them, and reads {{minute_low}} low on every
+        dashboard, all day. We agreed on 1%.
+    idea: >-
+      End each window {{wait_s}} ago instead of now. A tap is put in its bucket when it
+      comes. The bucket joins the totals {{wait_s}} after its second ended. The line between "done"
+      and "still filling" is called a watermark. It moves by
+      the times the intake servers stamp on events, not by the worker's own clock. So a worker that
+      falls behind shows an older minute, not a false drop. Each intake server also sends its time
+      once a second, so the line moves when nobody taps.
+    why_enough: >-
+      We assume {{on_time_share}} of taps reach us within {{wait_s}}. Every tap in the window is at least
+      that old, so at most {{still_missing}} of them can still be missing.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'End the window now'
+        verdict: breaks
+        why: 'the newest second is only partly in, so every count of a minute reads {{minute_low}} low'
+      - try: 'Wait until every tap must be in'
+        verdict: breaks
+        why: 'a phone can be in a tunnel for minutes, and we agreed on a few seconds'
+      - try: 'Wait {{wait_s}}, and fix the rest as late taps'
+        verdict: 'our pick'
+    cost: >-
+      Every answer starts {{wait_s}} behind. Add up to a second for the publisher to gather the parts, and a second
+      until the next row. That's {{fresh_s}}. Saving and sending add a fraction of a second, still inside the five we agreed on.
+    leaves_open: >-
+      Taps later than that are fixed as they come. How late can one be and still count? And how
+      long do we remember ids?
+    numbers: [trip_s, minute_low, wait_s, on_time_share, still_missing, fresh_s]
+    term: watermark
+    pictures: [map:watermark, newest-second]
+    ask: It's 10:06:00. Is the second that just ended ready to be added to the totals?
+    wrong:
+      - says: 'Yes, its second is over'
+        breaks: 'some of its taps are still on the way, so every count of a minute reads {{minute_low}} low'
+      - says: 'Wait a minute, to be safe'
+        breaks: 'the last minute would be a minute old, and we agreed on a few seconds'
+    exit: What does waiting {{wait_s}} fix, and what does it leave to the late taps' rule?
+
+  - id: forget-ids
+    title: Know when to forget an id
+    reason:
+      kind: number
+      n: ids_day_bytes
+      against: buckets_bytes
+      says: >-
+        A day of ids is {{ids_day_bytes}} on each worker, a hundred times its {{buckets_bytes}} of buckets, and it keeps
+        growing. But if we forget an id, a copy that comes later counts again.
+    idea: >-
+      Use one rule for both. An event that reaches us more than {{cutoff_min}} after it happened
+      isn't counted. This is the allowed lateness. Then an id is needed only as long as
+      a copy of it could still be let in: {{cutoff_min}}, and a minute to spare. That's {{ids_kept_bytes}} on
+      each worker. After that, any copy is refused for being late, whether we know its id or not.
+      Both halves use the same clock, the time the intake servers stamp on events in the log. A worker drops an id when the log
+      has moved past the event's time by that much, never by its own clock. So a
+      worker reading an old part of the log decides the same as it would have the first time.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Nils's phone never got its yes for the tap from 10:05:42, and sends it again at 10:30:00. We
+      forgot its id at about 10:17. The copy is 24 minutes late, so it's refused, and nothing
+      counts twice.
+    why_enough: >-
+      We assume {{very_late_share}} of events come later than {{cutoff_min}}. That's
+      well inside 1%. An hour would catch more of them, for over five times the memory.
+      Workers count what they refuse, so we see it if the share grows.
+    cost: >-
+      A tap first sent after a flight or a long tunnel isn't in the live counts. The log has
+      it for a day. A small job copies the log to files, which keep it after that.
+    leaves_open: Ids, buckets and totals are all in memory. What happens when a worker dies?
+    numbers: [ids_day_bytes, buckets_bytes, ids_kept_bytes, cutoff_min, very_late_share]
+    term: allowed-lateness
+    pictures: [map:forget-ids, id-memory, 'late-copy']
+    ask: If a worker forgets an id, a late copy counts twice. If it never forgets, its memory fills. When is it safe to forget?
+    wrong:
+      - says: 'When its second has been added to the totals'
+        breaks: 'that''s seconds later, and a phone may resend minutes later'
+      - says: 'When the day has passed'
+        works_at_a_cost: '{{ids_day_bytes}} on each worker, mostly for copies that never come'
+      - says: 'When memory is full, drop the oldest'
+        breaks: 'on a busy day that comes sooner, and copies start to count twice without anyone noticing'
+    exit: Why is an id safe to forget once its event would be too late to count?
+
+  - id: restart
+    title: Bring back a worker that died
+    reason:
+      kind: example
+      says: 'Worker 3 dies at 10:20. Its memory held a sixteenth of every count, and the ids it had seen.'
+    idea: >-
+      Every {{checkpoint_s}} each worker saves what changed to files elsewhere: buckets, totals
+      and ids, with its place in the log. They're saved together, as one checkpoint. A spare
+      worker loads the last one and reads the log again from that place. The events after it
+      aren't in the saved buckets, and their ids aren't in the saved ids. So
+      each is counted once, in its own second. The spare catches up, since a worker
+      reads faster than events arrive.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      It takes about {{catch_up_s}}, with the time to notice. Until then the publisher keeps using worker 3's last totals, and ignores
+      the spare's until they're newer. So a sixteenth of each count stands still, and the row says so. With steady traffic
+      that part is nearly right anyway.
+    leaves_open: Nothing for the core. This is the final design.
+    numbers: [checkpoint_s, catch_up_s, reread_hours]
+    term: checkpoint
+    pictures: [map:restart, worker-dies]
+    ask: Worker 3 dies, and a spare takes over its partition. What does the spare need to get every count right?
+    wrong:
+      - says: 'Start empty and carry on from the newest event'
+        breaks: 'a sixteenth of the last day is missing from every count, until a day has passed'
+      - says: 'Read the whole last day of the log again'
+        works_at_a_cost: 'it takes about {{reread_hours}} to catch up, at the speed one worker reads'
+      - says: 'Save the buckets, and the place in the log a moment later'
+        breaks: 'if it dies between the two, the events in between are counted again or skipped'
+    exit: Why must the counts, the ids and the place in the log be saved together?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-tap
+      title: One tap, from the phone to a bucket
+      lines:
+        - Nils taps Tip. His phone gives the tap an id and the time, and sends it to an intake server.
+        - The intake server stamps its own time on it, and picks the partition from the id.
+        - It adds the tap to that partition of the log, and waits until two copies have it.
+        - The phone gets its yes, and forgets the tap.
+        - The partition's worker reads the tap. It checks that the tap isn't too late, and that its id is new.
+        - It remembers the id, and adds 1 to the tap's second and to its minute.
+    - id: flow-second
+      title: One second passing, then a look
+      lines:
+        - The watermark says a second is done. Each worker adds that second's bucket to its three totals.
+        - It takes out the buckets that have left the minute, the hour and the day.
+        - It sends its totals to the publisher, with the second they end at.
+        - The publisher adds the {{workers}} parts, and writes one row for Tip to the cache.
+        - Priya's dashboard asks the read server, which reads that one row.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits      # one question per step, from each step's exit
+
+go_deeper:
+  - id: second-done
+    title: 'How a worker knows a second is done'
+    covers: 'each intake server sends its time to every partition once a second; the worker uses the oldest of them; one that goes quiet would hold every window still, so it is left out once the others are a few seconds ahead, and its events then come in as late ones; what that does to ids; how to choose the wait from measured delays'
+    pictures: [oldest-time]
+  - id: phone-clocks
+    title: 'Phones with the wrong time'
+    covers: 'the phone also sends its clock at the moment of sending, and intake shifts the event by the gap; a tap from the future is moved to the time it arrived; two copies can be shifted a little differently, why the id is kept a minute longer, and what can still count twice'
+  - id: old-worker
+    title: 'An old worker that wakes up'
+    covers: 'worker 3 was only stuck, and comes back after the spare took over; each takeover gets a higher number, and the publisher and the checkpoint files refuse totals and saves with a lower one; who notices a stuck worker, and after how long'
+    pictures: [old-worker]
+  - id: other-parts
+    title: 'When another part stops'
+    covers: 'a phone keeps its events while intake is down and sends them later with random waits; a log machine lost; two publishers that write the same rows, and a row never replaced by one for an earlier second; an empty cache is filled again within a second; workers restarted one partition at a time, and what happens when many stop at once; what Priya sees each time'
+  - id: more-workers
+    title: 'Adding workers without counting twice'
+    covers: 'more partitions change which worker an id goes to, so a copy can miss its first; the id carries the phone''s time, and the new layout is used only for ids from after a set time, so both copies follow the same one; buckets need no move, since parts add up; when to add'
+    pictures: [new-layout]
+  - id: very-late
+    title: 'Events more than ten minutes late'
+    covers: 'the events also go from the log to files, and a nightly job counts each finished day again with one copy of each id; reports read that one; each worker checks its totals for drift, by adding up the buckets of closed seconds and putting a wrong total right; the newest minute bucket also holds taps from open seconds, so those come off the day''s sum first'
+  - id: sizing
+    title: 'Sizing, and too many names'
+    covers: 'memory for buckets and ids, the steps of catching up after a restart worked through, saves folded into one full copy, a day of events in the log; what if there are millions of names, or someone invents names: a list of allowed names, short lists for quiet names, and groups of workers by name'
+  - id: other-ways
+    title: 'Other ways'
+    covers: 'a count that only grows, saved every second, so any window is one subtraction, and what a late tap costs there; a sorted set of times for each name, exact and heavy; a stream processor''s sliding windows, where a day that moves every second puts each event in one window for every second of a day; any window people choose; counting different people'
+    pictures: [growing-count]
+
+pictures:
+  - id: question
+    shows: 'Tip''s last minute sliding along a strip of taps: 15, then 14, then 13 with no new tap'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: question
+    stages: [at-first, two-taps, no-taps]
+    note: 'the six slots and their counts from the small example, with the window drawn as a frame; it shows that the count falls, not why or how'
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [count-rows, time-buckets, bucket-size, running-totals, in-memory, many-workers, publish, log, resent-tap, watermark, forget-ids, restart]
+    note: 'the table of taps becomes a table of buckets, and leaves at in-memory; intake, workers and a read server that asks every worker come at many-workers; publisher and cache at publish; the log at log; ids and intake''s times only change words; event files at forget-ids; checkpoints and the spare at restart; late-tap shows the stage before'
+  - id: six-buckets
+    shows: 'Fifteen taps on a line of time, then the same taps as six counts'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: [count-rows, time-buckets]
+    stages: [taps, sums]
+  - id: edge
+    shows: 'The last minute at 10:06:30 with minute buckets: 30 seconds, or 90'
+    kind: 'bands on a time axis'
+    look: clean
+    where: bucket-size
+  - id: total
+    shows: 'The running total as one bucket comes in and one goes out: 15, 14, 13'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: running-totals
+    stages: [two-taps, no-taps]
+  - id: ring
+    shows: 'Six finished slots and a spare one in a ring: 2 comes in, 3 goes out, and its slot is emptied'
+    kind: 'ring of time slots, step-through'
+    look: sketch
+    where: in-memory
+    stages: [start, closed, emptied]
+  - id: event-load
+    shows: 'Events a second against what one worker counts, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: many-workers
+  - id: parts-add
+    shows: 'Two workers'' counts of Tip, 3 and 2, added up to 5'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: many-workers
+  - id: saved-first
+    shows: 'One tap: saved in the log, then the yes, then a worker stops and another reads it again'
+    kind: 'sequence'
+    look: sketch
+    where: log
+  - id: copies
+    shows: 'Where Nils''s two copies and Play''s taps go: by name, anywhere, by id'
+    kind: 'three lanes, each with its workers, staged'
+    look: sketch
+    where: resent-tap
+    stages: [by-name, anywhere, by-id]
+  - id: one-row
+    shows: 'Sixteen parts of Tip''s count become one row that every dashboard reads'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: publish
+  - id: late-tap
+    shows: 'Nils''s tap: when it happened and when it arrived'
+    kind: 'timeline with two clocks'
+    look: clean
+    where: late-tap
+  - id: late-totals
+    shows: 'The bucket of 2 becomes 3, and which of the three totals go up'
+    kind: 'hand-made drawing of a strip and three windows, two stages'
+    look: sketch
+    where: late-tap
+    stages: [arrives, added]
+  - id: newest-second
+    shows: 'The newest seconds still filling, and where the window ends'
+    kind: 'strip of seconds with a line across it, two stages'
+    look: sketch
+    where: watermark
+    stages: [ends-now, ends-earlier]
+  - id: id-memory
+    shows: 'Memory on one worker: its buckets, and ids kept for minutes, an hour or a day, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: forget-ids
+  - id: late-copy
+    shows: 'The tap at 10:05:42, its copy at 10:30, and how long its id is kept'
+    kind: 'bands on a time axis'
+    look: clean
+    where: forget-ids
+  - id: worker-dies
+    shows: 'Worker 3 saves, dies, and a spare carries on from the same place'
+    kind: 'sequence'
+    look: sketch
+    where: restart
+  - id: flow-tap
+    shows: 'One tap, from the phone to a bucket'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-second
+    shows: 'One second passing, then a look'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where, and for how long'
+    kind: 'table of stores'
+    look: clean
+    where: final
+  - id: oldest-time
+    shows: 'Three intake servers'' times, and the oldest one holding the line'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: second-done
+  - id: old-worker
+    shows: 'The old worker 3 wakes up and sends totals, and they are refused'
+    kind: 'sequence'
+    look: sketch
+    where: old-worker
+  - id: new-layout
+    shows: 'A tap and its copy either side of a change in the number of workers'
+    kind: 'timeline with two layouts'
+    look: sketch
+    where: more-workers
+  - id: growing-count
+    shows: 'A count that only grows, and a minute as the gap between two of its values'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: other-ways
