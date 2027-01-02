@@ -10,7 +10,8 @@ public:
         int cur = 0, total = 0;
         for (char c : message) {
             int nxt = pos[c - 'a'];
-            total += abs(nxt - cur);
+            int cost = abs(nxt - cur);
+            total += cost;
             cur = nxt;
         }
         return total;

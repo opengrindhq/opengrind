@@ -5,7 +5,8 @@ class Solution {
         int cur = 0, total = 0;
         for (int k = 0; k < message.length(); k++) {
             int nxt = pos[message.charAt(k) - 'a'];
-            total += Math.abs(nxt - cur);
+            int cost = Math.abs(nxt - cur);
+            total += cost;
             cur = nxt;
         }
         return total;

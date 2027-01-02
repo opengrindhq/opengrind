@@ -4,7 +4,8 @@ function keyboardTypingCost(keyboard, message) {
     let cur = 0, total = 0;
     for (const c of message) {
         const nxt = pos[c];
-        total += Math.abs(nxt - cur);
+        const cost = Math.abs(nxt - cur);
+        total += cost;
         cur = nxt;
     }
     return total;
