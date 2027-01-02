@@ -1,13 +1,15 @@
 def min_flips(grid: list[list[int]]) -> int:
     m, n = len(grid), len(grid[0])
-    rows = 0
-    for row in grid:
-        for j in range(n // 2):
-            if row[j] != row[n - 1 - j]:
-                rows += 1
-    cols = 0
-    for j in range(n):
-        for i in range(m // 2):
-            if grid[i][j] != grid[m - 1 - i][j]:
-                cols += 1
-    return min(rows, cols)
+    row_flips = 0
+    for r in range(m):
+        for left in range(n // 2):
+            right = n - 1 - left
+            if grid[r][left] != grid[r][right]:
+                row_flips += 1  # one flip fixes this pair and touches no other
+    col_flips = 0
+    for c in range(n):
+        for top in range(m // 2):
+            bottom = m - 1 - top
+            if grid[top][c] != grid[bottom][c]:
+                col_flips += 1
+    return min(row_flips, col_flips)
