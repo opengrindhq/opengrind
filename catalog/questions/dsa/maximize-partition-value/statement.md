@@ -1,8 +1,10 @@
-You are given a list of integers `nums` (negative values are allowed) and an integer `k`. Split `nums` into exactly `k` parts. Each part is a run of neighbouring numbers, every number belongs to exactly one part, and no part is empty.
+You are given a list of integers `nums`, which may be negative, and an integer `k`. Split `nums` into exactly `k` parts. Each part is a run of neighbouring numbers, every number belongs to exactly one part, and no part is empty.
 
-The value of a part is its sum, minus its smallest number, plus its largest number.
+The value of a part is its sum, minus its smallest number, plus its largest number. So a part with one number is worth that number.
 
-Return the largest total value the parts can have together, over all ways to split `nums` into `k` parts.
+<figure data-figure="question"></figure>
+
+Return the largest total value the `k` parts can have together.
 
 ## Constraints
 
