@@ -6,12 +6,13 @@ class Solution {
 public:
     int minimumOperations(vector<vector<int>>& grid) {
         int rows = grid.size(), cols = grid[0].size();
-        vector<vector<int>> counts(cols, vector<int>(10, 0));
+        // changes[j][v]: how many cells of column j must change to make it all v.
+        vector<vector<int>> changes(cols, vector<int>(10, rows));
         for (auto& row : grid) {
-            for (int j = 0; j < cols; j++) counts[j][row[j]]++;
+            for (int col = 0; col < cols; col++) changes[col][row[col]]--;
         }
-        vector<int> best(10);
-        for (int v = 0; v < 10; v++) best[v] = rows - counts[0][v];
+        // best[v]: fewest changes for the columns so far, when the latest column is all v.
+        vector<int> best = changes[0];
         for (int j = 1; j < cols; j++) {
             vector<int> order(10);
             for (int v = 0; v < 10; v++) order[v] = v;
@@ -20,10 +21,11 @@ public:
             vector<int> next(10);
             for (int v = 0; v < 10; v++) {
                 int other = v == cheapest ? runnerUp : cheapest;
-                next[v] = rows - counts[j][v] + best[other];
+                next[v] = changes[j][v] + best[other];
             }
             best = next;
         }
-        return *min_element(best.begin(), best.end());
+        int last = min_element(best.begin(), best.end()) - best.begin();
+        return best[last];
     }
 };
