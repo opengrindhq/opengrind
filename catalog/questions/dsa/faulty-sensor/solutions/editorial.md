@@ -10,7 +10,7 @@ The picture below runs this on the fourth example. Each row of the grid is one d
 
 <figure data-figure="every-drop"></figure>
 
-It is correct, because it tries every position for both sensors. But each of the `n` rows can take `n` comparisons. Two equal lists of 100,000 readings need about 5 billion, because each row matches up to its drop. That is O(n²) time and O(1) space, which is too slow.
+It is correct, because it tries every position for both sensors. But each of the `n` rows can take `n` comparisons. Two equal lists of 100,000 readings need about 10 billion across the two sensors, because each row matches up to its drop. That is O(n²) time and O(1) space, which is too slow.
 
 ## Find the first disagreement and check the shift
 
