@@ -18,11 +18,12 @@ Raising a run costs its length times its largest element, minus its total. That 
 8. The total is easy to keep up to date. What goes wrong with the largest element when it leaves the run?
 9. A 5 joins after a 2. Can that 2 ever be the run's largest again? Why not?
 10. Which elements are worth keeping, and in what order do they end up? Show `fronts`, then step through it.
-11. There is a loop inside the loop. Why is the whole thing still linear?
+11. What goes wrong if the run is raised to its last element instead? Show `last-as-target`.
+12. There is a loop inside the loop. Why is the whole thing still linear?
 
 ## Traps
 
-- **Aiming for the last element instead of the largest.** Show `last-as-target`. Ask: "Which operation lowers the 9?" Let them run `drop-to-small-trap`.
+- **Aiming for the last element instead of the largest.** Ask: "Which operation lowers the 9?" Let them run `drop-to-small-trap`.
 - **Keeping one running largest that never goes down.** Ask what the largest is after the 7 leaves. Let them run `example-2`: this returns 1, not 3.
 - **Removing the deque's front on every drop.** Only remove it when its position is the one leaving. Let them run `example-1`: this returns 3, not 2.
 - **Sorting first.** The run must be neighbours in the given order. Let them run `many-answers`: sorting returns 3, not 1.
