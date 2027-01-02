@@ -12,7 +12,7 @@ def random_long(rng):
 
 
 def ramp_long(rng):
-    # Both arrays rise steadily from the top of the range, so most positions need a swap to keep the last values maximal.
+    # Both arrays rise steadily from the top of the range, so the last values are already the largest and no swap is needed.
     return {
         "nums1": [1_000_000_000 - (N - i) * 1000 for i in range(N)],
         "nums2": [1_000_000_000 - (N - i) * 1000 + 500 for i in range(N)],
