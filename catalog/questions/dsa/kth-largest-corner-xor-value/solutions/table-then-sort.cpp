@@ -12,7 +12,12 @@ public:
         for (auto& row : matrix) {
             vector<int> here(n + 1, 0);
             for (int j = 1; j <= n; j++) {
-                here[j] = above[j] ^ here[j - 1] ^ above[j - 1] ^ row[j - 1];
+                int up = above[j];
+                int left = here[j - 1];
+                int shared = above[j - 1]; // the block inside both rectangles
+                int cell = row[j - 1];
+                // up ^ left cancels the shared block, so XOR it back in once.
+                here[j] = up ^ left ^ shared ^ cell;
             }
             values.insert(values.end(), here.begin() + 1, here.end());
             above = here;
