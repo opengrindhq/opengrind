@@ -1,0 +1,205 @@
+# The interviewer's notes for the affinity service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service that scores how closely each user is connected to other users, from the messages they
+  send, the profiles they view and the posts they like. Feed ranking and friend suggestions call it all the time. How would you build it?
+clarifications:
+- ask: Who reads the scores, and what do they ask?
+  answer: Feed ranking sends one person and up to 500 others, and wants a score for each. Friend suggestions asks for the people someone is closest to.
+  shows: question
+- ask: Is closeness the same in both directions?
+  answer: No. What one person does raises their own score for the other, never the reverse. Nobody should find out that someone looked at their profile.
+- ask: How soon must new activity show?
+  answer: Within five minutes, even when one of our machines dies. About a minute is normal.
+- ask: How should old activity count?
+  answer: Something from a month ago should count about half as much as something from today.
+- ask: How exact must a score be?
+  answer: It only ranks people. Losing or repeating one message is fine. An error that keeps growing isn't.
+- ask: How much activity is there?
+  answer: About {{peak_signals}} in the evening, from {{people_day}} a day. That's messages, likes and views together.
+- ask: How many reads?
+  answer: About {{peak_reads}} in the evening.
+- ask: How long can a feed wait for us?
+  answer: About {{read_limit}}. After that, the feed goes on without scores.
+- ask: How much can one database machine save?
+  answer: About {{node_saves}}, where one save may touch several rows of one person.
+- ask: Do a message, a like and a view count the same?
+  answer: No. A message says the most and a view the least. Pick some weights. The team will want to change them later.
+- ask: What about a message someone receives?
+  answer: It counts for the person who sent it, not for the one who got it.
+- ask: Do we read what messages say?
+  answer: No. Only who, to whom, what kind and when.
+path:
+- phase: Scope, and the two rates
+  minutes: 5
+  steps: []
+- phase: 'A score that ages: add up, fade, and a cheap read'
+  minutes: 10
+  steps:
+  - add-up
+  - fade
+  - one-number
+- phase: 'Many machines, and lists that don''t grow for ever'
+  minutes: 7
+  steps:
+  - by-viewer
+  - expire
+- phase: 'Taking signals in: the app, the saves, and a crash'
+  minutes: 13
+  steps:
+  - log-first
+  - gather
+  - apply-once
+- phase: 'Stopped and slow machines, and new weights'
+  minutes: 10
+  steps:
+  - three-copies
+  - slow-copy
+  - rebuild
+probes:
+- step: fade
+  first: Someone wrote to an old friend 40 times four months ago, and to a new friend 6 times today. What does your design say?
+  push:
+  - What happens to a score on a day when nothing happens?
+  - Does your way of ageing have a day on which a score suddenly drops?
+  good: Sees that a plain sum favours the old friend, and lets each signal lose value with age, halving about every 30 days. Notes that every score now changes all the time.
+- step: one-number
+  first: Every score changes every second. What exactly does a read do?
+  push:
+  - How much history does that read go through?
+  - Show me on a small example that your short way gives the same answer as the long way.
+  good: Keeps one number for each pair with the time it was true, and fades it on read and before each add. Explains that this works because every signal fades at the same rate. Shows it on numbers, such as 24, then 12 plus 4, then 8. Never rewrites a score that nobody touched.
+- step: by-viewer
+  first: One machine can't hold or save all of this. Which score goes where?
+  push:
+  - How many machines does one feed's read touch?
+  - A singer with fifty million fans posts a song. What happens?
+  good: Splits by the person who acted, so one read goes to one machine and each fan's like lands on the fan's own machine. Says that asking who is close to someone now touches every machine.
+- step: expire
+  first: People open thousands of profiles over the years. What does one person's list look like after five years?
+  push:
+  - How do you know which scores are safe to remove, and who finds them?
+  good: Picks a floor below which a score is too small to change anyone's place. Works out the day a score reaches it while saving the score, and has the store delete the row after that day. A new signal moves the day.
+- step: log-first
+  first: Your scoring store is down for ten minutes. What happens to someone sending a message?
+  push:
+  - And what happens to the activity from those ten minutes?
+  - Can anything still be lost?
+  good: The message goes out as usual, and signals wait on disk between the app and the scores until the store is back. Each signal carries the time it happened. Admits that an app server can die between the message and the signal, and that a score can take that.
+- step: gather
+  first: Do you really need one save for every like?
+  push:
+  - What has to be true for that to save anything?
+  - How long can you wait, and what does it do to your promise?
+  good: 'Holds one person''s signals for up to a minute, adds them up and saves once. Sees that all of that person''s signals must reach the same worker. With about {{signals_per_save}} in a busy minute, that''s a quarter of the saves: {{shards_gathered}} flat out, in place of {{shards_unbatched}}.'
+- step: apply-once
+  first: A worker saves someone's scores, then crashes before it records how far it got. What happens next?
+  push:
+  - What if it crashes at the same point again and again?
+  - It also held other people's signals that weren't saved yet. What about those?
+  good: Saves how far it counted for that person in the same step as the scores, and skips anything up to there. The worker's own starting place never moves past the oldest signal it still holds for anyone, so unsaved ones are read again. A broken signal is set aside after a few tries.
+- step: three-copies
+  first: The machine with my scores stops at eight in the evening. Walk me through the next minute.
+  push:
+  - Could the machine that takes over be missing anything?
+  - How do the readers find out?
+  good: The two copies left are a majority, and the one that has every counted save takes over in about {{takeover_s}}, and new saves wait until then. Reads go to the other copies at once, and a silent copy is no longer asked after about {{down_after}}.
+- step: slow-copy
+  first: Now the machine hasn't stopped. It answers in two seconds. What does the feed do?
+  push:
+  - What does the feed show if nothing comes in time?
+  - What if all the machines are slow because they're overloaded?
+  good: Asks another copy after about {{hedge_after}}, and gives up at {{read_limit}} with an answer that is clearly different from zeros. Limits how many reads may be sent twice, so that it doesn't add to an overload.
+- step: rebuild
+  first: The team wants messages to count for more. What do you do with the scores you have?
+  push:
+  - Signals keep arriving while you do that. How does each one count exactly once?
+  - How long must you keep the raw signals?
+  good: Builds a second set from the stored signals while the first one serves, up to a known point in the stream, then lets workers read on from that point, compares, and switches. Sees that a year is far too many signals to save one at a time, so the build adds them up in memory and loads finished rows. Keeps about a year, since anything older has faded to almost nothing.
+- step: how-fresh
+  first: You promised five minutes. Add it up for me, with a worker dying at the worst moment.
+  good: 'Sums the path: about a minute held and lost, about {{notice_s}} until another worker takes over, about {{catch_s}} to read what was missed, and a few seconds for the rest. That''s about two minutes. Says the workers need spare speed in the evening, or they never catch up. Adding a second full minute of holding is careful, not wrong, but the signal''s minute is already over by then.'
+- step: old-worker
+  first: A worker freezes for a minute, is replaced, and then wakes up and saves what it was holding. What goes wrong?
+  good: Its save is older than what is stored. The store accepts a save only if the person's recorded position is still the one the worker read, checked and saved in one step.
+- step: noisy-evening
+  first: I buy a sofa and send the seller sixty messages in one evening. Is the seller now my closest friend?
+  good: Limits how many signals of one kind count in a day for a pair, so one evening can't outweigh weeks. Suggests testing limits and weights on old data, by checking who people wrote to next.
+- step: block-or-leave
+  first: I block someone. How soon is he gone from my feed, and can his score come back?
+  good: The features check the block list on every read, so he's gone at once. The block also travels in order with the signals, so a held view or a later rebuild can't bring the score back.
+wrong_roads:
+- says: Add up the history on every read
+  exposes: A busy year is {{signals_a_year}}, and the evening brings {{peak_reads}}.
+- says: A nightly job that lowers every score
+  exposes: It rewrites hundreds of billions of rows a night, nearly all for pairs where nothing happened.
+- says: Count only the last 30 days
+  exposes: It can work, but a score falls to nothing on one day, and one saved number is no longer enough to compute it.
+- says: Split the scores by the pair, or by the person being scored
+  exposes: By the pair, one read touches nearly every machine. By the person scored, a singer's fans all write to one machine.
+- says: The chat server updates the score and waits
+  exposes: When the scoring store is down, messages hang.
+- says: Keep a list of every signal already counted
+  exposes: It can work, but it means billions of ids a day to store and check, where one position for each person will do.
+- says: Return zeros when the scores are late
+  exposes: The feed can't tell that from someone with no friends.
+levels:
+  mid: Gives each kind of signal a weight, lets old ones lose value, and sees that a read can't go through the whole
+    history. Puts a log between the app and the scores. Splits the scores by viewer once asked how many machines a read touches.
+  senior: Keeps one number with a date for each pair, and shows on an example why that is enough. Splits by viewer unprompted.
+    Gathers a minute of signals in one save, and makes a repeated minute harmless. Gives the feed a time limit and a clear answer when there are no scores.
+  staff: Works the last day out while saving. Adds up the five minutes with a dead worker. Saves only if the stored
+    position hasn't moved, and says why. Changes the weights with a second set built up to a known point. Weighs the cost of
+    keeping a year of who did what to whom, and says what they would watch.
+rubric:
+- dimension: requirements
+  strong: Asks who reads and what they ask, whether closeness has a direction, how soon new activity shows, and how old activity counts.
+  weak: Starts on storage without asking what a score is for, or treats closeness as one number shared by both people.
+  level:
+    mid: Asks who reads the scores and how fresh they must be.
+    senior: Also asks about direction and how old activity should count, before designing.
+    staff: Also asks how wrong a score may be, and uses the answer to decide what may be lost.
+- dimension: estimation
+  strong: 'Uses a sum where it decides something: the saves against one machine, the history behind one read, the machines after gathering.'
+  weak: Opens with long arithmetic that decides nothing, or never compares the saves with what a machine takes.
+  level:
+    mid: Compares the activity in the evening with what one machine saves.
+    senior: Shows what gathering a minute does to the number of machines.
+    staff: Sizes for half-busy machines, and checks that the reads and the disks don't need more.
+- dimension: architecture
+  strong: A log fed by the app, workers that gather a minute for each person, scores split by viewer on three copies, and a service that fades on read.
+  weak: A table of events that every read adds up, or a store the chat server writes to and waits for.
+  level:
+    mid: Separates the app from the scores, and stores a score for each pair.
+    senior: Splits both the log and the scores by viewer, and says why they must match.
+    staff: Keeps the raw signals for a rebuild, and shows how a new set takes over while the old one serves.
+- dimension: deepDive
+  strong: Shows why one number with a date gives the same score as the whole history. Makes a repeated or outdated save harmless, in one step.
+  weak: Says that scores decay, without saying what is stored or what a read does.
+  level:
+    mid: Explains what happens to a score when a signal arrives, with a little help.
+    senior: Shows the two ways give the same answer, and saves the position together with the scores.
+    staff: Also finds the case where held signals could be lost, and the case where a replaced worker wakes up.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a minute''s delay for fewer saves, no way back out of a mixed number, two sets during a rebuild.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay that gathering adds.
+    senior: Says what can't be undone once signals are mixed into one number.
+    staff: Names a cost for each choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Starts with the simple sum, and shows what goes wrong before each change. Uses one small example throughout.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, with an example for the hard idea.
+    staff: Keeps time across the phases, and steers toward what is still open.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question about the problem, such as what happens to
+  the total when each part of it halves. The heart of this round is the cheap read. Many candidates say "apply decay" and
+  move on, so ask what is stored, and have them work one small example. A candidate who picks a 30-day cut-off isn''t
+  wrong. Ask what they''d store so that a read stays cheap: counts by day is a fair answer, at the cost of more rows for
+  each pair. A candidate who counts newer signals for more, from a fixed start date, has an equally good answer. Listen for how
+  the signals are split among workers: gathering only helps if one person''s signals meet. In the crash probe, two different things
+  can go wrong, counting twice and losing what was held, and a strong answer covers both. If they name a product that promises
+  each message is handled once, ask what it promises about the scores in another store. Any of several stores is fine here.
+  Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase
+  minutes, so every phase gets asked.'

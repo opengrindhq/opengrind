@@ -1,0 +1,678 @@
+# User affinity service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is an
+# id in figures.yaml (map:<step> is the growing map's stage for that step).
+# The sums the numbers come from, all stated assumptions: 500 million people a day, 40 signals and 20 reads each,
+# an evening peak of 3 times the average, 500 people asked about in one read, 4 signals in a minute that has any,
+# 20,000 viewers' saves a second on one store machine (one save, however many of her rows it touches), 3 new people a
+# day, a billion viewers with scores, 40 bytes a score. numbers.yaml holds them all.
+outline: 1
+question: hld-user-affinity-service
+
+hard: >-
+  A score has to do two opposite things. It must take in what Maya did a minute ago, and it must let go of what she
+  did last year, for hundreds of billions of pairs. Each score changes every second, even when nobody does anything. So
+  it can't be added up again on every read, and it can't be rewritten each time it changes.
+
+way_in:
+  main: grow-by-pressure
+  also: [one-hard-idea, break-every-step]
+  why: >-
+    A newcomer can follow the first design at once: save what people did, and add it up. Then one small example shows it
+    giving a silly answer, an old friend who beats a new one for ever. Fading fixes the answer and makes the cost worse, and that
+    sets up the one hard idea: everything fades at the same rate, so a single number with a date can stand in for the
+    whole history. It is taught in step 3 on three values a reader can check in their head. The rest of the system
+    leans on it. It lets a score carry its own deletion date, and lets a minute of signals be saved as one. Each
+    later part comes only when a number or a failure asks for it: too many saves, a message that waits, a crash, a stopped machine, a slow one, a change of weights.
+
+example:
+  story: >-
+    On day 0, the last day of a trip, Maya sent Leo 40 messages. Then they stopped. 120 days later, Maya is chatting with Tom, a new
+    friend, and she has looked once at Ben's profile. Her feed asks who she's close to. We follow her
+    signals into the scores, and her feed's read back out. Later a worker crashes, a store machine stops, and the
+    team changes what a message is worth.
+  small: >-
+    A message is worth 4 points, a like 2, a profile view 1. Points halve every 30 days. On day 0 Maya sent Leo 40
+    messages: 160 points. On day 120 she sent Tom 6: 24 points. Added up plainly, Leo leads 160 to 24. Faded, Leo's
+    160 has halved four times, to 10, and Tom leads 24 to 10. Ben's one view is 1 point.
+  values:
+    viewer: Maya
+    old_friend: Leo
+    new_friend: Tom
+    looked_at_once: Ben
+    message_points: 4
+    like_points: 2
+    view_points: 1
+    half_life_days: 30
+    today: 'day 120'
+
+scope:
+  asks:
+    - you: Who reads the scores, and what do they ask?
+      them: Feed ranking sends one viewer and up to 500 people, and wants a score for each. Friend suggestions asks for the people a viewer is closest to.
+    - you: Is closeness the same in both directions?
+      them: No. What Maya does raises her score for Ben, never Ben's for her. He mustn't find out that she looked at his profile.
+    - you: How soon must a new signal show in the score?
+      them: Within five minutes, even when one of our machines dies. About a minute is normal.
+    - you: How long should old activity count?
+      them: It should fade. Someone she wrote to a month ago should count about half as much as someone she wrote to today.
+    - you: Must a score be exact?
+      them: No, it only ranks people. Losing or repeating one signal is fine. An error that keeps growing isn't.
+  must:
+    - Turn messages, profile views and likes into one score, from the person who acted to the person they acted on.
+    - Return one viewer's scores for up to 500 people, or the people that viewer is closest to.
+    - Let old signals fade, and in the end forget them.
+  well:
+    - '{{peak_reads}} and {{peak_signals}} at the evening peak.'
+    - A read answered within {{read_limit}}, or the feed goes on without it.
+    - A signal shows within five minutes, even when one machine dies.
+  not_now:
+    - Ranking the feed, or choosing whom to suggest. Those features call us.
+    - A learned model of closeness. Our scores could feed one later.
+    - Reading what messages say. We only keep who, to whom, what kind and when.
+
+numbers_that_matter:
+  - n: peak_signals
+    decides: How many machines hold the scores, and why we save a minute of signals at once.
+  - n: peak_reads
+    decides: That a read can't add up anyone's history.
+  - n: pair_lookups
+    decides: Which machine holds which score.
+
+steps:
+  - id: add-up
+    title: Add up what Maya did
+    reason:
+      kind: requirement
+      says: Feed ranking wants one number that says how close Maya is to each person.
+    idea: >-
+      Save every signal as a row: who acted, on whom, what kind, and when. Give each kind a weight, its worth in points: a
+      message 4, a like 2, a view 1. Maya's score for Tom is the sum of the weights of her rows about him. Each row
+      counts in one direction only, for the person who acted. An affinity service sits in front of the table, so
+      features ask it for scores and never see the rows.
+    moves: [simplest-design, real-sql, tiny-example]
+    worked: >-
+      Maya sent Tom 6 messages, so Tom has 24. She looked at Ben's profile once, so Ben has 1. Ben's own score for
+      Maya is still 0: he did nothing.
+    cost: Every read adds up every row for the people it asks about.
+    leaves_open: Leo has 160 from a trip 120 days ago. He stays ahead until Tom's total passes 160, and nothing ever brings Leo down.
+    numbers: []
+    term: weighted-sum
+    pictures: [map:add-up, signal-rows, 'two-friends:add-up']
+    ask: We have messages, views and likes. What's the simplest way to turn them into one number for Maya and Tom?
+    wrong:
+      - says: Count all signals the same
+        breaks: a glance at a profile counts as much as a message written to someone
+      - says: Keep one score for the pair, shared by both
+        breaks: Maya's look at Ben's profile would raise her in Ben's suggestions, and he'd find out
+    exit: Maya looks at Ben's profile. Whose score changes, and why only that one?
+
+  - id: fade
+    title: Let old signals fade
+    reason:
+      kind: example
+      says: Leo has 160 points and Tom has 24. But Maya hasn't written to Leo for 120 days, and she's writing to Tom today.
+    idea: >-
+      Make a signal worth less as it ages. Its points halve every 30 days, so 30 days is the half-life. The
+      query multiplies each row's weight by what its age leaves of it. Leo's 160 has halved four times, to 10. Tom's 24 is fresh, so Tom
+      leads. The half-life says how long a signal matters. How soon a new signal shows is a separate matter, so a
+      half-life of 30 days doesn't make a score 30 days behind.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: Count only the last 30 days
+        verdict: works at a cost
+        why: simple to explain, but Leo's messages all came on one day, so his 160 points stay whole for 30 days and then all drop out at once
+      - try: Halve each signal's points every 30 days
+        verdict: our pick
+        why: a friendship cools slowly, with no day on which it drops to nothing
+    cost: Every score now changes all the time, even when Maya does nothing.
+    leaves_open: A read must fade and add every signal again, because yesterday's answer is already wrong.
+    numbers: []
+    term: half-life
+    pictures: [map:fade, 'two-friends:fade', cooling]
+    ask: Leo leads Tom by 160 to 24, all from a trip 120 days ago. What should happen to old signals?
+    wrong:
+      - says: Delete signals older than 30 days
+        works_at_a_cost: a score falls off a cliff on one day, for no reason Maya would recognise
+      - says: Give Tom's messages a bigger weight because they're new
+        breaks: they won't be new next month, so the weight has to depend on age, and that is fading
+    exit: After 60 days, how much is a message worth, and why doesn't a 30-day half-life make scores 30 days late?
+
+  - id: one-number
+    title: Keep one number and a date
+    reason:
+      kind: number
+      n: rows_a_second
+      says: Maya leaves {{signals_a_year}} in a year, and a feed's read may have to fade and add nearly all of them. At the evening peak that's {{rows_a_second}}.
+    idea: >-
+      Every signal fades at the same rate, so their sum fades at that rate too. This is exponential decay. So keep one
+      row per pair: a score, and the time it was true. To read it, fade it from that time to now. When a new signal
+      comes, fade the score to now, add the signal's points, and save the new score and the time. In SQL that's one
+      UPDATE, so two signals at once can't overwrite each other. Nobody rewrites scores as they fade: a score nobody touches
+      is still right when it's read. If a signal arrives late, fade whichever is older, the signal or the score, to the later time of the two, then add.
+      The signal rows stay as a record, but no read uses them.
+    moves: [one-hard-idea, tiny-example, options-with-verdicts, real-sql]
+    worked: >-
+      Day 120: save Tom's 24. Look ahead to day 150, when Maya sends him one more message. 24 has faded to 12, add 4,
+      save 16. Day 180: a read fades 16 to 8. Now check it the long way. The 24 has halved twice, to 6. The 4 has halved
+      once, to 2. That's 8 too.
+    options:
+      - try: A nightly job that fades every score
+        verdict: works at a cost
+        why: it rewrites hundreds of billions of rows a night, nearly all for pairs where nothing happened
+      - try: Keep a score and its date, and fade on read
+        verdict: our pick
+        why: one small sum per score read, and a write only when something happens
+    cost: >-
+      The signals are mixed into one number. We can't take one out, or change what a message was worth, from the
+      number alone. The saved signal rows still can.
+    leaves_open: Every signal is now a save, and one machine can't take them all.
+    numbers: [signals_a_year, rows_a_second]
+    term: exponential-decay
+    pictures: [map:one-number, short-way]
+    ask: Scores change every second. How can a read get today's score without adding up a year of signals?
+    wrong:
+      - says: Save the score and add points to it, with no date
+        breaks: without a date we can't tell how much of it has faded
+      - says: Save the finished score in a cache for a day
+        breaks: what Maya did this morning wouldn't show until tomorrow, and we promised five minutes
+    exit: A score was 16 on day 150. What is it on day 180, and why is no job needed to change it?
+
+  - id: by-viewer
+    title: Keep all of Maya's scores together
+    reason:
+      kind: number
+      n: peak_signals
+      against: node_saves
+      says: Every signal is a save. {{peak_signals}} arrive at the evening peak, and one store machine takes {{node_saves}}. That's {{shards_unbatched}} running flat out.
+    idea: >-
+      Split the scores over many machines, and choose the machine by the viewer. Each part is a shard. All the scores
+      from Maya live side by side on one shard, sorted by the other person. Her feed asks about 500 people, and its read goes to one machine. That machine
+      returns the rows she has for those 500. The rest are zero. Fetched one by one, the scores would be {{pair_lookups}}. Friend suggestions reads the same rows, and the service fades and sorts them to
+      find the closest. A famous singer is no problem: each fan's like goes to that fan's own shard. Her signal rows sit beside her scores.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: Choose the machine by the pair
+        verdict: works at a cost
+        why: one read spreads over nearly every machine, and waits for the slowest
+      - try: Choose the machine by the person being scored
+        verdict: breaks
+        why: a singer's millions of fans all write to one machine, and a feed's read still spreads
+      - try: Choose the machine by the viewer
+        verdict: our pick
+        why: one read, one machine
+    cost: >-
+      "Who is close to Maya?" would have to ask every shard. Neither feature asks that.
+    leaves_open: Maya's list gains a row for everyone she ever looks at, and never loses one.
+    numbers: [peak_signals, node_saves, shards_unbatched, pair_lookups]
+    term: shard
+    pictures: [map:by-viewer, 'her-scores:by-viewer']
+    ask: The scores need many machines. A feed wants Maya's scores for 500 people. How do we decide which machine holds a score?
+    wrong:
+      - says: Spread the pairs evenly by hashing both names
+        works_at_a_cost: one read becomes hundreds of small ones, and the slowest decides how long the feed waits
+      - says: By the person being scored
+        breaks: a famous singer's fans all write to one machine
+    exit: Why does a like for a famous singer not overload one shard?
+
+  - id: expire
+    title: Forget scores that have faded away
+    reason:
+      kind: number
+      n: new_people_a_year
+      says: Maya's list grows by that many people every year, most of them looked at once. Nothing slows down yet, but the list never stops growing, and we remember every profile she ever opened.
+    idea: >-
+      Decide on a floor, an eighth of a point, below which a score is too small to change anyone's place. A score only falls until the next signal, so when we save it
+      we already know the day it will reach the floor. Save that day with it, as its time to live, or TTL. The store
+      deletes the row by itself after that day. A new signal saves a new score, and a later day. No job has to look for
+      old rows. Maya's list settles at about {{kept_people}}.
+    moves: [tiny-example, options-with-verdicts]
+    worked: >-
+      Maya looks at Ben on day 120: 1 point. It halves to a half, a quarter, an eighth. That's three half-lives, so the
+      row is deleted after day 210. If she looks again before then, the day moves later.
+    options:
+      - try: A weekly job that scans every score for old ones
+        verdict: works at a cost
+        why: it reads the whole store to find the few that are due
+      - try: Save each score with the day it runs out
+        verdict: our pick
+        why: the sum is done once, while we're saving the row anyway
+    cost: >-
+      A tiny remainder is lost. If Maya looks at Ben on day 211, he starts from zero and not from an eighth. Deleting also gives the
+      disks some clean-up work.
+    leaves_open: Reading is now cheap, and old pairs leave. But chat still waits for us each time Maya sends a message.
+    numbers: [new_people_a_year, kept_people]
+    term: ttl
+    pictures: [map:expire, last-day]
+    ask: Maya looked at Ben's profile once. When can we delete that score, and who should notice that it's time?
+    wrong:
+      - says: Delete any score with no signal for 90 days
+        breaks: Leo's 160 points are still 20 after 90 days, close to Tom's 24
+      - says: Keep only her top 100 people
+        breaks: a new friend starts near the bottom, so he could be dropped before he has a chance to climb
+    exit: Why do we know a score's last day at the moment we save it?
+
+  - id: log-first
+    title: Take signals without slowing the app
+    reason:
+      kind: example
+      says: Maya sends Tom a message. Chat saves the message, then waits while we update the score. If her shard is down, her message hangs, for a score she never sees.
+    idea: >-
+      Put a log between the app and the scores, such as Kafka: a list on disk that is only added to, and read in order.
+      Chat saves the message, writes one short signal to the log, and is done. Workers read the log and update the
+      scores behind it. The signal carries the time from the server that took the message. The log keeps a week. A small job also
+      copies it to files in object storage, such as S3, and those files replace the table of signal rows.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: Chat calls the affinity service and waits
+        verdict: breaks
+        why: our outage becomes chat's outage
+      - try: Chat calls the service and doesn't wait for an answer
+        verdict: works at a cost
+        why: chat never hangs, but every signal sent during our outage is lost
+      - try: Chat writes to a log, and workers read it
+        verdict: our pick
+        why: if the workers stop, the signals wait on disk
+    cost: >-
+      Scores now run a little behind. If a chat server dies between saving the message and writing the signal, or the log itself is down for
+      longer than chat can hold signals in memory, those signals are lost. A score can take that. The message is safe either way.
+    leaves_open: Every signal is still its own save, and three features now pour them in.
+    numbers: []
+    term: log
+    pictures: [map:log-first, one-message]
+    ask: Sending a message now waits for a score to be saved. How do we stop our trouble from becoming chat's trouble?
+    wrong:
+      - says: Retry from chat until the score is saved
+        breaks: Maya's message waits even longer, and chat's servers fill up with waiting requests
+      - says: Save the message and the score in one transaction
+        breaks: a shard that's down now stops the message as well
+    exit: The workers stop for ten minutes. What happens to Maya's messages, to new signals and to the scores her feed reads?
+
+  - id: gather
+    title: Save a minute of signals at once
+    reason:
+      kind: number
+      n: peak_signals
+      against: node_saves
+      says: A save for every signal keeps {{shards_unbatched}} busy at the peak, and we'll want copies of each. One machine takes {{node_saves}}, and a save counts once however many of a viewer's rows it touches.
+    idea: >-
+      People act in bursts. A minute in which Maya does anything holds about {{signals_per_save}}. So a worker holds her signals
+      for up to {{hold_time}}, adds them up, and saves once. Adding them up early is safe, because they'd fade at the same rate
+      anyway. That leaves {{shards_gathered}}. They must all reach the same worker, so the log is split into parts by viewer, as the scores are, and
+      one worker reads each part. Her minute starts at her first signal, so the saves are spread out and don't all land on the same second. It is measured on the signals'
+      own times: it ends once the worker reads any signal that happened a minute after her first, or by the worker's clock if the part is quiet.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    worked: >-
+      In one minute, Maya sends Tom three of her six messages and takes her one look at Ben's profile. That's four signals:
+      12 points for Tom and 1 for Ben. Two rows change, in one save to her shard.
+    options:
+      - try: More shards, and a save for every signal
+        verdict: works at a cost
+        why: it works, with about four times the machines
+      - try: Any worker takes any signal, and holds it for a minute
+        verdict: breaks
+        why: Maya's four signals reach four workers, so they're still four saves
+      - try: One worker per viewer, and one save a minute
+        verdict: our pick
+        why: about a quarter of the saves, for up to a minute's delay
+    cost: A signal now waits up to {{hold_time}} before it shows. We promised five minutes, so we can afford it.
+    leaves_open: The worker holds a minute of signals in memory. What if it crashes?
+    numbers: [node_saves, shards_unbatched, signals_per_save, hold_time, shards_gathered]
+    term: write-batching
+    pictures: [map:gather, 'four-signals:gather']
+    ask: Four of Maya's signals arrive within a minute, and each one is a save. We have five minutes. How can we save less often?
+    wrong:
+      - says: Hold signals for the full five minutes
+        breaks: a crash or a slow save would then break the five-minute promise
+      - says: Let every worker gather whatever signals it gets
+        breaks: Maya's signals are on different workers, so there's nothing to add together
+    exit: Why must all of Maya's signals reach the same worker?
+
+  - id: apply-once
+    title: Crash without counting twice
+    reason:
+      kind: example
+      says: A worker saves Maya's minute, 12 points for Tom and 1 for Ben. Then it meets a broken signal and crashes before noting how far it got. It restarts, reads that minute again, adds it again, and crashes again. After ten repeats Ben has 11 points. One glance now beats Leo's 10.
+    idea: >-
+      Every signal in a part of the log has an offset, its place in line. When a worker saves Maya's scores, the same save
+      also writes the offset of the last signal it counted for her. Her scores and her offset sit on one shard, so
+      they change together or not at all. And the store takes the save only if her offset is still the one the worker read, checked and
+      saved in one step, so an old save can't land on top of a newer one. The worker also notes its own place in the log, every few seconds. That place never moves past the
+      oldest signal it still holds for anyone. After a crash, it reads again from there. What was held is read again and counted. What was saved
+      is skipped, by each viewer's offset. If the worker doesn't come back, another takes its part within {{notice_s}}. Starts are counted beside the noted place, so a signal
+      that keeps crashing workers is found and set aside.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: Note the place in the log first, then save
+        verdict: works at a cost
+        why: nothing counts twice, but a crash in between loses a minute for every viewer that worker had
+      - try: Save first, then note the place
+        verdict: breaks
+        why: each crash in between adds the same minute again
+      - try: Save the scores and the offset together
+        verdict: our pick
+        why: a repeat is seen and skipped
+    cost: >-
+      One more small value for each viewer, and a read before each save. It catches what we read twice. If chat writes the same signal
+      to the log twice, that's two offsets, and it counts twice. That's rare and doesn't repeat, so we accept it.
+    leaves_open: Signals are safe now. But each viewer's scores still sit on one machine.
+    numbers: [notice_s]
+    term: offset
+    pictures: [map:apply-once, 'same-minute:apply-once', noted-place]
+    ask: A worker saved Maya's minute and crashed before noting it. It will read that minute again. How does it know not to add it?
+    wrong:
+      - says: Note the place first, then save
+        works_at_a_cost: a crash in between loses a minute of signals for every viewer on that worker
+      - says: Keep a list of every signal id ever counted
+        works_at_a_cost: it works, but it stores and checks billions of ids a day where one number per viewer will do
+    exit: Why must the offset be saved in the same save as the scores?
+
+  - id: three-copies
+    title: Keep going when a machine stops
+    reason:
+      kind: example
+      says: At 20:00 the machine with Maya's scores stops. Her feed gets nothing, and neither does anyone else's on that shard. If its disk is gone, so are their scores.
+    idea: >-
+      Keep each shard on three machines. Each copy is a replica. One is the leader: it takes the saves, and a save counts once a second copy has it. If the
+      leader stops, the two left are a majority, and agree on a copy that has every counted save as the leader within {{takeover_s}}. New saves wait in the log until then, and the log has three copies too. A read may use any
+      copy. When a copy sends nothing at all for {{down_after}}, the service marks it as down and stops asking it. It tries it again every few seconds.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: One copy, and a backup every night
+        verdict: breaks
+        why: Maya's feed has no scores for the hours it takes to load the backup and read a day of the log again
+      - try: Three copies, and a save waits for all three
+        verdict: works at a cost
+        why: nothing can be lost, but one stopped machine then stops every save
+      - try: Three copies, and a save waits for two
+        verdict: our pick
+        why: any one machine can stop, and the saves go on
+    cost: Three times the disks. A copy can be a moment behind the leader, which is nothing for a feed. Workers always read from the leader.
+    leaves_open: Until the service gives up on a copy, the reads sent there wait. And a machine that is only slow is never marked as down.
+    numbers: [takeover_s, down_after]
+    term: replica
+    pictures: [map:three-copies, leader-stops]
+    ask: The machine with Maya's scores stops. What should already be in place, so that her feed and her new signals don't stop with it?
+    wrong:
+      - says: Restore last night's backup on a new machine
+        works_at_a_cost: it takes hours, and everyone on that shard has no scores until it's done
+      - says: Keep a second copy that's updated every few minutes
+        breaks: its last few minutes are missing when it takes over, and the workers have already moved past them in the log
+    exit: The leader of Maya's shard stops. What happens to her feed's reads, and what happens to her new signals?
+
+  - id: slow-copy
+    title: Don't wait for a slow machine
+    reason:
+      kind: example
+      says: One copy of Maya's shard hasn't stopped. Its disk is failing, and each read takes two seconds. It keeps sending answers, only late, so nobody marks it as down, and a third of her feeds wait on it.
+    idea: >-
+      If the first copy hasn't answered in {{hedge_after}}, ask a second one too, and take whichever answers first. That's a hedged request. If nothing comes
+      within {{read_limit}}, the service says "no scores", and the feed ranks without closeness, by what else it knows. "No scores" isn't a
+      zero: a zero would say that Maya knows nobody. When many copies are slow, asking twice doubles the load and makes it worse. So second requests are capped
+      at {{hedge_cap}} of all reads. The cap is for slowness. A stopped copy is covered by marking it as down.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: A few reads are done twice. And on a bad evening, some feeds are ranked without closeness.
+    leaves_open: It runs, and it survives. Then the team wants a message to be worth more.
+    numbers: [hedge_after, read_limit, hedge_cap]
+    term: hedged-request
+    pictures: [map:slow-copy, second-copy, no-scores]
+    ask: One copy of Maya's shard has become very slow, but it still answers. How long should her feed wait, and what then?
+    wrong:
+      - says: Ask all three copies every time
+        works_at_a_cost: the feed is fast, but the store does three times the work for every read, all day
+      - says: Return zero for everyone when it's late
+        breaks: the feed can't tell that from a viewer with no friends, so it treats her close friends as strangers
+    exit: Two copies are slow and the third is down. What does Maya see, and after how long?
+
+  - id: rebuild
+    title: Change what a message is worth
+    reason:
+      kind: example
+      says: The team wants a message to be worth 6, not 4. Tom has 24 points. Nothing in that number says how many of them came from messages.
+    idea: >-
+      Build a second set of scores from the signal files, with the new weights, while the old set keeps serving. The files keep each signal's part of the log and its
+      offset, so the job can read up to a chosen offset in each part. It takes the time each signal happened, as the workers do, and writes that offset with each viewer's scores. A second group of
+      workers then reads the log from there, and catches up. A year is {{file_signals}}, so the job adds up each viewer in memory and loads finished rows in bulk. We compare the two sets for a sample of viewers, try the new one on a few feeds, then switch the reads
+      over. The old set stays for some days, in case we must go back. The same rebuild repairs scores after a bug.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: Multiply every score by 6 and divide by 4
+        verdict: breaks
+        why: likes and views would grow too, so the order stays exactly as it was
+      - try: Use the new weight for new signals only
+        verdict: works at a cost
+        why: old and new messages count differently for months, until the old ones fade
+      - try: Build a second set from the files, then switch
+        verdict: our pick
+        why: every score follows one rule, and we can switch back
+    why_enough: >-
+      We keep {{file_days}} of files. By then a signal has halved twelve times, to less than a four-thousandth of its
+      points. Eighty messages from back then, 480 points at the new weight, come to less than an eighth of a point today. That's
+      under the floor, so they'd be gone anyway. A thousand would still leave a little over a point, more than a view and less than a like, and we accept that.
+    cost: For a few days we pay for two sets of scores and two groups of workers. A year of who did what to whom has to be guarded, and deleted when someone asks.
+    leaves_open: Nothing. This is the final design.
+    numbers: [file_days, file_signals, file_bytes, build_rate]
+    term: backfill
+    pictures: [map:rebuild, 'second-set:rebuild']
+    ask: A message should now be worth 6 points. Each score is one mixed number. How do we get the right scores without stopping the feed?
+    wrong:
+      - says: Multiply every score by one and a half
+        breaks: likes and views grow as well, so nobody's place changes
+      - says: Update the scores where they are, while reading the files
+        breaks: for hours the feed would compare people scored by two different rules
+    exit: The new set is built up to an offset. Why does that make it safe for the workers to take over from there?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-signal
+      title: Maya's message reaches her score
+      lines:
+        - Chat saves Maya's message to Tom.
+        - Chat writes one signal to her part of the log, with who, to whom, what kind and when.
+        - Her worker holds her signals for up to {{hold_time}}.
+        - It reads her saved scores and offset, and skips what was already counted.
+        - It fades Tom's score to now, adds the minute's points, and works out the new last day.
+        - It saves the scores and the new offset together, only if her offset is still the one it read. The save counts once two copies have it.
+    - id: flow-read
+      title: Maya opens her feed
+      lines:
+        - Feed ranking sends Maya and 500 people to the affinity service.
+        - The service asks one copy of Maya's shard.
+        - If nothing comes in {{hedge_after}}, it asks a second copy.
+        - The first copy to answer sends the rows she has among those people.
+        - It fades each score to now, and gives zero to people with no row.
+        - Feed ranking gets the scores, or "no scores" after {{read_limit}}.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: grow-new
+    title: Grow new signals instead of fading old ones
+    covers: >-
+      forward decay: count a signal as more the later it comes, from one fixed start date, so a save is a plain add, order and lateness don't
+      matter, a viewer's people can be kept sorted, and why the number doesn't overflow for decades at this half-life
+    pictures: [two-rulers]
+  - id: how-fresh
+    title: 'Five minutes, added up'
+    covers: >-
+      the log, the minute's hold, the save and the copy on a normal day; then a worker that dies late in the minute: how
+      long until it's noticed, reading what was missed without a second hold, and the spare speed the workers need to catch up at the peak
+    pictures: [fresh-path]
+  - id: old-worker
+    title: A replaced worker wakes up
+    covers: >-
+      a worker pauses, its part of the log goes to another, and it wakes up with an old sum: the leader accepts a save
+      only if the viewer's offset is still the one the worker read, checked and saved in one step
+    pictures: [late-save]
+  - id: noisy-evening
+    title: 'Sixty messages about a sofa'
+    covers: >-
+      a daily cap for each pair and kind, kept on the pair's row; a script that likes all day; how weights are chosen and tested; and turning
+      points into 0 to 1 within one viewer, since points can't be compared between viewers
+    pictures: [sofa]
+  - id: both-ways
+    title: 'Is Tom close to Maya too?'
+    covers: >-
+      suggestions that want both directions read the other side only for a short final list; profile views are left out of it, or
+      Ben could guess; and scoring someone Maya never met through the people she's close to
+    pictures: [both-sides]
+  - id: sizing
+    title: 'How many machines, and is a cache worth it?'
+    covers: >-
+      shards for the saves at half load; why the reads, with one copy down, and the disk need no more than that; what a cache would save; adding
+      store shards by moving viewers with their scores and offset together; and starting with many more log parts than workers
+  - id: block-or-leave
+    title: When Maya blocks Ben, or leaves
+    covers: >-
+      the block list hides Ben at once, in the features; the block also goes through her log part in order, so a held
+      minute or a rebuild can't bring the score back; and deleting a person from scores, from other viewers' rows and from the files
+    pictures: [blocked]
+  - id: other-ways
+    title: Other ways
+    covers: >-
+      an unlike or a deleted message, which we let fade; counts per day and kind for each pair, which make new weights easy and reads heavier; a short and a long half-life side by side; a
+      nightly batch job alone; a graph database; and a learned model fed by these scores
+
+pictures:
+  - id: question
+    shows: 'Where signals come from, and who asks for scores'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [add-up, fade, one-number, by-viewer, expire, log-first, gather, apply-once, three-copies, slow-copy, rebuild]
+    note: >-
+      signal rows come at add-up and leave at log-first, when the files take their place; scores come at one-number and become shards at by-viewer;
+      log, workers and files come at log-first; fade, expire, gather and apply-once change a box's note; copies come at three-copies; the
+      rebuild job and the second set at rebuild
+  - id: signal-rows
+    shows: 'Five of the rows of signals, and the query that adds them up'
+    kind: 'table and SQL'
+    look: clean
+    where: add-up
+  - id: two-friends
+    shows: 'Leo''s and Tom''s points, first added up, then by age'
+    kind: 'hand-drawn bars, two stages'
+    look: sketch
+    where: [add-up, fade]
+    stages: [add-up, fade]
+  - id: cooling
+    shows: 'Leo''s 160 points over 120 days: a 30-day cut-off against halving'
+    kind: 'hand-made drawing, two curves'
+    look: sketch
+    where: fade
+  - id: short-way
+    shows: 'Tom''s saved number on days 120, 150 and 180, and the same sum done the long way'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: one-number
+    note: 'the key picture of the question: 24, 16 and 8 on top, 6 and 2 below'
+  - id: her-scores
+    shows: 'Where Maya''s scores sit on three machines: by pair, then by viewer'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: by-viewer
+    stages: [by-pair, by-viewer]
+  - id: last-day
+    shows: 'Ben''s 1 point from day 120, the floor, and day 210'
+    kind: 'hand-made drawing, a curve and a floor'
+    look: sketch
+    where: expire
+  - id: one-message
+    shows: 'Maya''s message while her shard is down: what chat does, and where the signal waits'
+    kind: 'numbered flow'
+    look: sketch
+    where: log-first
+  - id: four-signals
+    shows: 'Maya''s four signals in one minute: four workers, then one'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: gather
+    stages: [any-worker, gather]
+  - id: same-minute
+    shows: 'Ben''s points as the same minute is read again: without an offset, then with one'
+    note: 'Ben goes 1, 2, 3 and on to 11, past Leo at 10; with the offset he stays at 1'
+    kind: 'step-through, two stages'
+    look: sketch
+    where: apply-once
+    stages: [no-memory, apply-once]
+  - id: noted-place
+    shows: 'Maya''s saved signals and Nora''s held ones in one part of the log, and where the worker starts again'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: apply-once
+    stages: [before, again]
+  - id: leader-stops
+    shows: 'Maya''s shard on three machines, before and after the leader stops'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: three-copies
+    stages: [before, after]
+  - id: second-copy
+    shows: 'A read whose first copy is slow'
+    kind: sequence
+    look: clean
+    where: slow-copy
+  - id: no-scores
+    shows: 'A read that no copy answers in time, and the feed that goes on'
+    kind: sequence
+    look: clean
+    where: slow-copy
+  - id: second-set
+    shows: 'Two sets of scores: files, catching up, then the switch'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: rebuild
+    stages: [from-files, catch-up, rebuild]
+  - id: flow-signal
+    shows: 'Maya''s message, from chat to her score'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-read
+    shows: 'Maya''s feed reads her scores'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and for how long'
+    kind: table
+    look: clean
+    where: final
+  - id: two-rulers
+    shows: 'The same two signals, fading old ones and growing new ones'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: fresh-path
+    shows: 'From signal to score: a normal minute, and one with a dead worker'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: late-save
+    shows: 'An old worker''s save is refused'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
+  - id: sofa
+    shows: 'Sixty messages in one evening against Tom, with and without a daily cap'
+    kind: 'bar chart'
+    look: clean
+    where: 'go deeper'
+  - id: both-sides
+    shows: 'Maya''s score for Tom and Tom''s for Maya, on two shards'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: blocked
+    shows: 'A block passing through the log behind a held minute'
+    kind: sequence
+    look: clean
+    where: 'go deeper'
