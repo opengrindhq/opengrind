@@ -9,7 +9,8 @@ public:
         vector<int> queue = {start};
         for (size_t head = 0; head < queue.size(); head++) {
             int x = queue[head];
-            int nextSteps = steps[x] + 1;
+            int stepsHere = steps[x];
+            int nextSteps = stepsHere + 1;
             for (int num : nums) {
                 int moves[] = {x + num, x - num, x ^ num};
                 for (int y : moves) {

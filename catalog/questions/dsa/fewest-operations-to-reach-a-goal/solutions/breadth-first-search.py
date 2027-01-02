@@ -2,7 +2,8 @@ def minimum_operations(nums, start, goal):
     steps = {start: 0}
     queue = [start]
     for x in queue:
-        next_steps = steps[x] + 1
+        steps_here = steps[x]
+        next_steps = steps_here + 1
         for num in nums:
             moves = (x + num, x - num, x ^ num)
             for y in moves:

@@ -3,7 +3,8 @@ function minimumOperations(nums, start, goal) {
     const queue = [start];
     for (let head = 0; head < queue.length; head++) {
         const x = queue[head];
-        const nextSteps = steps.get(x) + 1;
+        const stepsHere = steps.get(x);
+        const nextSteps = stepsHere + 1;
         for (const num of nums) {
             const moves = [x + num, x - num, x ^ num];
             for (const y of moves) {

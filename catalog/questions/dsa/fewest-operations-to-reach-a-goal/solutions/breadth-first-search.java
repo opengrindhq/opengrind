@@ -7,7 +7,8 @@ class Solution {
         queue[tail++] = start;
         while (head < tail) {
             int x = queue[head++];
-            int nextSteps = steps.get(x) + 1;
+            int stepsHere = steps.get(x);
+            int nextSteps = stepsHere + 1;
             for (int num : nums) {
                 int[] moves = {x + num, x - num, x ^ num};
                 for (int y : moves) {

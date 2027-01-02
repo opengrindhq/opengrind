@@ -12,7 +12,7 @@ So compare each landing with the goal first, and check the range second.
 
 Now go round by round. List every value one step can land on. From those, list every value two steps can land on, and so on. The first round that lands on the goal is the answer.
 
-The picture below does this for the fourth example: from 1 to 11, with the entry 3. Watch the orange cells.
+The picture below does this for the fourth example: from 1 to 11, with the entry 3. Watch the orange cells, which are old values coming back.
 
 <figure data-figure="rounds"></figure>
 
@@ -24,7 +24,7 @@ The cost is the repeats. One round can try `n × 1001` values and entries, and t
 
 What you can do from a value depends only on the value, not on how you got there. So arriving again, later, offers nothing new. Each value needs its moves tried once, on its first arrival.
 
-Give every value from 0 to 1000 a cell for its fewest steps, left blank until it is reached. Keep the reached values in a queue: a line where new ones join at the back and the front one leaves first. Take the front value and try every entry on it. A new landing gets one step more than the value it came from, and joins the back.
+So write each value down when it is first reached, with its steps. Keep the reached values in a queue: a line where new ones join at the back and the front one leaves first. Take the front value and try every entry on it. A new landing gets one step more than the value it came from, and joins the back.
 
 The picture below makes the same trip, from 1 to 11. Every value is now taken at most once.
 
