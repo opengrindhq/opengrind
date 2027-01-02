@@ -19,10 +19,10 @@ The odd sum is a square of `n` rows of `n`. The even sum is the same square plus
 
 ## Traps
 
-- **Starting the odd numbers at 0.** Ask: "What does your loop add first?" Let them run `odd-sum-trap`: the wrong sum gives 10, not 5. The three examples all pass, because `n` is even in each.
-- **Adding the odd and even numbers up to `n`.** The task wants `n` of each. Let them run `example-1`: it gives 1, not 2.
-- **32-bit sums in C++ or Java.** Ask how large the sums get when `n` is a million. Let them run `limit-max`.
-- **Returning `b` when the loop ends.** It is always 0 by then. Ask which of the two still holds a divisor.
+- **Starting the odd numbers at 0.** Ask: "What does your loop add first?" Let them run `odd-sum-trap`: the wrong sum gives 10, not 5. The three examples all pass, because n is even in each.
+- **Adding the odd and even numbers up to n.** The task wants n of each. Let them run `example-1`: it gives 1, not 2.
+- **32-bit sums in C++ or Java.** Ask how large the sums get when n is a million. Let them run `limit-max`.
+- **Returning b when the loop ends.** It is always 0 by then. Ask which of the two still holds a divisor.
 
 ## Prerequisites
 
