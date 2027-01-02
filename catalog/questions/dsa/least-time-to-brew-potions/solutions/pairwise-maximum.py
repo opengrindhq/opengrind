@@ -6,5 +6,14 @@ def min_time(skill: list[int], mana: list[int]) -> int:
     total = 0
     for j in range(len(mana) - 1):
         a, b = mana[j], mana[j + 1]
-        total += max(a * prefix[i + 1] - b * prefix[i] for i in range(n))
+        # When each wizard works on this potion and on the next, each counted from that potion's own start.
+        now = [(a * prefix[i], a * prefix[i + 1]) for i in range(n)]
+        then = [(b * prefix[i], b * prefix[i + 1]) for i in range(n)]
+        gap = 0
+        for i in range(n):
+            leaves = now[i][1]
+            arrives = then[i][0]
+            need = leaves - arrives
+            gap = max(gap, need)
+        total += gap
     return total + prefix[n] * mana[-1]

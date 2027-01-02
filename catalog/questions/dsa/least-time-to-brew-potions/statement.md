@@ -1,8 +1,14 @@
-A row of wizards must brew potions, one after another. Wizard `i` has skill `skill[i]`, and potion `j` has mana `mana[j]`. Wizard `i` needs `skill[i] * mana[j]` time units to work on potion `j`.
+A row of wizards brews potions, one after another. Wizard `i` has skill `skill[i]`, and potion `j` has mana `mana[j]`. Wizard `i` works on potion `j` for `skill[i] * mana[j]` units of time.
 
-Every potion goes through the wizards from first to last. As soon as a wizard finishes a potion, the potion moves on to the next wizard, so a potion never waits between two wizards. A wizard may wait before starting a potion, and each wizard handles the potions in order, one at a time.
+- Every potion goes through all the wizards, from first to last.
+- A potion never waits between two wizards. When one wizard finishes it, the next must start on it at once.
+- Each wizard works on one potion at a time, and takes the potions in the order given.
 
-Start the first potion at time 0. Return the earliest time at which the last wizard finishes the last potion.
+A potion may wait before it starts down the row.
+
+<figure data-figure="question"></figure>
+
+The first potion starts at time 0. Return the earliest time at which the last wizard can finish the last potion.
 
 ## Constraints
 
