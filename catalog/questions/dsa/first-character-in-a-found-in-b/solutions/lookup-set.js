@@ -1,7 +1,12 @@
 function firstSharedIndex(a, b) {
-    const seen = new Set(b);
+    const bLetters = new Set();
+    for (const letter of b) {
+        bLetters.add(letter);
+    }
     for (let i = 0; i < a.length; i++) {
-        if (seen.has(a[i])) return i;
+        const ch = a[i];
+        const shared = bLetters.has(ch);
+        if (shared) return i;
     }
     return -1;
 }
