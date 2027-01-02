@@ -5,11 +5,16 @@ class Solution {
 public:
     string finalDirection(string moves) {
         string names = "NESW";
-        int d = 0;
-        for (char c : moves) {
-            if (c == 'R') d++;
-            else d--;
+        int net = 0;
+        for (char turn : moves) {
+            if (turn == 'R') {
+                net += 1;
+            } else {
+                net -= 1;
+            }
         }
-        return string(1, names[((d % 4) + 4) % 4]);
+        // % keeps the sign of net here, so add 4 before the last %.
+        int place = ((net % 4) + 4) % 4;
+        return string(1, names[place]);
     }
 };

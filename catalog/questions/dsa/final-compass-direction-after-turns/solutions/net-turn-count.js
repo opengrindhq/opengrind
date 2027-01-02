@@ -1,8 +1,14 @@
 function finalDirection(moves) {
     const names = 'NESW';
-    let d = 0;
-    for (const c of moves) {
-        d += c === 'R' ? 1 : -1;
+    let net = 0;
+    for (const turn of moves) {
+        if (turn === 'R') {
+            net += 1;
+        } else {
+            net -= 1;
+        }
     }
-    return names[((d % 4) + 4) % 4];
+    // % keeps the sign of net here, so add 4 before the last %.
+    const place = ((net % 4) + 4) % 4;
+    return names[place];
 }

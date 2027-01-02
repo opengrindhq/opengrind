@@ -1,10 +1,12 @@
-You are given a string `moves` made only of the characters `L` and `R`. A pointer starts facing the heading labelled `N`.
+You are given a string `moves` made only of the letters `L` and `R`. A pointer starts facing the heading `N`.
 
-The four headings in clockwise order are `N`, `E`, `S`, `W`, and then back to `N`.
+The four headings in clockwise order are `N`, `E`, `S`, `W`, and after `W` comes `N` again.
 
-Each `L` turns the pointer one heading to the left (anticlockwise). Each `R` turns it one heading to the right. Apply the turns in order.
+<figure data-figure="question"></figure>
 
-Return the letter of the heading the pointer faces at the end: `N`, `E`, `S` or `W`.
+Each `R` turns the pointer to the next heading clockwise. Each `L` turns it to the next heading anticlockwise. Apply the turns in order.
+
+Return the letter of the heading the pointer faces at the end: `N`, `E`, `S` or `W`. If `moves` is empty, that is `N`.
 
 ## Constraints
 
