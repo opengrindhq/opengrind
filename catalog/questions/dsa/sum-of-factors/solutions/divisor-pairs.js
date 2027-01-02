@@ -3,9 +3,11 @@ function sumOfFactors(nums) {
     for (const x of nums) {
         let total = 0;
         for (let d = 1; d * d <= x; d++) {
-            if (x % d === 0) {
+            const remainder = x % d;
+            if (remainder === 0) {
+                const partner = x / d;
                 total += d;
-                if (d !== x / d) total += x / d;
+                if (d !== partner) total += partner;
             }
         }
         result.push(total);

@@ -8,9 +8,11 @@ public:
         for (int x : nums) {
             int total = 0;
             for (int d = 1; d * d <= x; d++) {
-                if (x % d == 0) {
+                int remainder = x % d;
+                if (remainder == 0) {
+                    int partner = x / d;
                     total += d;
-                    if (d != x / d) total += x / d;
+                    if (d != partner) total += partner;
                 }
             }
             result.push_back(total);
