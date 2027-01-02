@@ -1,6 +1,8 @@
 Given three integers `a`, `b` and `c`, return the largest of them.
 
-If two or more of the numbers tie for the largest, return that value.
+<figure data-figure="question"></figure>
+
+If two or all three of them tie for the largest, return that value.
 
 ## Constraints
 
