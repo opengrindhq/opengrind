@@ -10,7 +10,7 @@ The picture below runs this on the moves `NSNE`. Watch the order of the line, an
 
 This search is called breadth-first search. Routes wait in order of length, so the first to arrive is a shortest one. Routes of the same length wait in letter order, because each route adds its letters in the order E, N, S, W. So the first to arrive is also the smallest.
 
-It is correct, but it visits far too much. Say the finish is `d` steps away. The search can check about `2d²` cells on the way. For 100,000 E moves that is about 20 billion. Each waiting route also holds up to `d` letters. So it takes O(n + d³) time and O(d³) space, where `n` is the number of moves.
+It is correct, but it visits far too much. Say the finish is `d` steps away. The search can check about `2d²` cells on the way. For 100,000 E moves that is about 20 billion. Only routes of two lengths wait at once, a few times `d` of them, each up to about `d` letters. So it takes O(n + d³) time and O(d²) space, where `n` is the number of moves.
 
 ## Net moves, then letters
 
