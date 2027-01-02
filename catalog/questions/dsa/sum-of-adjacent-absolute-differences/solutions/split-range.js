@@ -7,5 +7,10 @@
 function sumAdjacentAbsDiffs(nums, lo, hi) {
     if (lo >= hi) return 0;
     const mid = Math.floor((lo + hi) / 2);
-    return sumAdjacentAbsDiffs(nums, lo, mid) + sumAdjacentAbsDiffs(nums, mid + 1, hi) + Math.abs(nums[mid + 1] - nums[mid]);
+    // The crossing pair has one value in each half, so neither half can count it.
+    const crossing = Math.abs(nums[mid + 1] - nums[mid]);
+    const left = sumAdjacentAbsDiffs(nums, lo, mid);
+    const right = sumAdjacentAbsDiffs(nums, mid + 1, hi);
+    const total = left + right + crossing;
+    return total;
 }
