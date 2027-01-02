@@ -1,0 +1,208 @@
+# The interviewer's notes for Team Task Manager, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a task manager for one team. People create tasks, assign them to each other, set when they're due, and
+  mark them done. Everyone sees the same tasks. One engineer will run it. Where would you start?
+clarifications:
+- ask: How many people use it?
+  answer: One team of about {{team_size}}. Others may want it later, so don't rule out a second team.
+  shows: question@ask
+- ask: Can everyone see and change every task?
+  answer: Yes. Everyone sees the same list, and anyone may change a task.
+- ask: How soon must a change show for others?
+  answer: Within about a second, on a page that's open, and without a reload.
+- ask: Is a due date a day, or a time?
+  answer: A day and a time. If someone picks only the day, it means 17:00 in the team's time zone.
+- ask: What happens when a task is overdue?
+  answer: It shows in red for everyone. The person it's assigned to gets one email, even if the app is closed.
+- ask: How many tasks are there?
+  answer: Each person adds about {{new_each}} a day and has about {{open_each}}. Done tasks are kept for years.
+- ask: How often do tasks change?
+  answer: Assume about {{changes_each}} to each task over its life, and {{busy_share}} of a day's changes in the busiest hour.
+- ask: How fast must a list load?
+  answer: A person's own list in a fifth of a second, even after years of tasks.
+- ask: May the app be down for an update?
+  answer: No. Updating it, or losing one server, shouldn't stop it.
+- ask: May we lose a saved task?
+  answer: Not when one machine dies.
+- ask: Do we need comments, attachments, search or private tasks?
+  answer: Not now. Leave out repeating tasks and editing offline as well.
+path:
+- phase: Scope, and how small the load is
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, and a fast list'
+  minutes: 8
+  steps:
+  - one-table
+  - my-list
+- phase: 'Open pages: new changes, missed changes, two edits'
+  minutes: 14
+  steps:
+  - push-changes
+  - catch-up
+  - same-task
+- phase: Losing a server, and losing the database
+  minutes: 8
+  steps:
+  - two-servers
+  - second-copy
+- phase: Overdue tasks, and one email
+  minutes: 10
+  steps:
+  - overdue
+  - remind
+probes:
+- step: one-table
+  first: Where does a task live, and how do two people come to see the same one?
+  push:
+  - How much load is this, roughly, and what does that tell you?
+  good: One row per task, with each list a query over it. Works out about {{busy_changes}} at the busiest, against about
+    {{db_writes}} for one database, and says nothing needs splitting.
+- step: my-list
+  first: It's five years later. Leo opens his own list. What does the database do?
+  push:
+  - Does that work grow with every task the team finishes?
+  - And the team's whole list?
+  good: Finds his open tasks side by side, ordered by person and then due time, with finished ones left out. Says that
+    reading all {{tasks_kept}} would take about {{scan_time}}. A second order, by due time, serves the team's list.
+- step: push-changes
+  first: Leo already has the page open when Maya gives him a task. What happens on his screen?
+  push:
+  - What would it cost if every page just asked, again and again?
+  - What if the save fails?
+  good: The server sends the saved task down an open connection, after the save and never before. Asking every second is
+    {{poll_requests}} and would also meet the promise, so either is fine if the trade is stated.
+- step: catch-up
+  first: Leo closes his laptop for ten minutes and opens it again. Is his screen right?
+  push:
+  - Two people save at nearly the same moment. Could his page end up with one and never hear of the other?
+  - What if the thing he missed was a delete?
+  good: Every save gets the next number, and the page asks for what's above its own. Changes are sent in number order by one
+    sender, so a page that has 43 has 42. Only what that sender sends moves the page's number, never a save's reply or a list. A deleted task keeps its row. Times don't work, since a save is stamped before
+    it can be seen.
+- step: same-task
+  first: Maya and Leo have the same task open, and both press Save. What does each of them see?
+  push:
+  - What if they changed different fields?
+  - What if it's the same note?
+  good: Sends only what changed, with the version it was read at. Saves only if the version still matches, as one statement.
+    The one refused sees both and chooses. Different fields are sent again without asking.
+- step: two-servers
+  first: You want to update the app at noon without anyone noticing. What changes?
+  push:
+  - Maya and Leo are now on different servers. Does he still see her change?
+  - The word between the servers gets lost. Then what?
+  good: Says one server carries the load, and the second buys updates and survival. The change is read from the shared
+    database by number. A notice only wakes the servers, and each also looks every {{recheck_s}}, so a lost one means a
+    short delay.
+- step: second-copy
+  first: The database's disk dies in the afternoon. Tell me what people see, and what is gone.
+  push:
+  - Your second copy was down at that moment. Now what?
+  - What if someone deleted the wrong tasks?
+  good: A save counts only once a second machine has it. Takeover takes about {{failover_s}}, with lists still on screens and
+    saves trying again. With the second copy down, saves rest on one disk, and it says so. A nightly backup, with the
+    log of saves since, goes back to just before a mistake. A backup alone would lose the day.
+- step: overdue
+  first: Friday at five passes, and nobody does anything. How does a task become overdue?
+  push:
+  - Someone moves it to Monday. What has to be undone?
+  good: Works it out from the due time and one trusted clock, so nothing is stored and nothing needs undoing. Sees that
+    nothing on the server notices by itself.
+- step: remind
+  first: The person's laptop is shut. How do they hear, and how often?
+  push:
+  - The server dies halfway through sending. What does the person get?
+  - The late task is given to someone else. What happens?
+  good: Records a reminder once per task, due time and person, claims it in one statement with a time limit of about
+    {{claim_min}}, sends, then marks it. Accepts a rare second email over none. Exactly once needs the email service to drop
+    repeats.
+- step: number-order
+  first: Your numbers come from the database's own automatic counter. Any risk?
+  good: They're handed out before a save can be seen, so 43 can appear before 42. A counter on the team's row stays locked
+    until the save completes, so numbers appear in order.
+- step: lost-reply
+  first: Maya presses Save on a new task and her wifi drops. She presses it again. How many tasks are there?
+  good: One. Her page chose the task's id before sending, so the second try finds it already there.
+- step: bigger
+  first: A hundred teams want it. What gives out first?
+  good: The open connections, long before the saves. One server holds about {{server_pages}}, so about {{teams_by_pages}}. Adds
+    servers. Each team keeps its own counter, so teams don't wait for each other.
+wrong_roads:
+- says: Keep a copy of the task in each person's list
+  exposes: One copy is marked done, and the others still say open.
+- says: Services, queues and caches from the start
+  exposes: The busiest hour brings {{busy_changes}}. Ask what each part is for, and who will run it.
+- says: Ask for everything changed since a time
+  exposes: A save is stamped when it starts and seen when it ends, so one can slip behind the time asked for.
+  shows: asleep
+- says: The last save wins
+  exposes: Two people rewrite one note, and the first is lost without a word.
+- says: A nightly job marks overdue tasks
+  exposes: A task due at 17:00 stays black until the job runs, and every moved due time must clear the mark.
+- says: A timer in the server for each reminder
+  exposes: A restart forgets every timer.
+- says: Mark the reminder sent, then send it
+  exposes: A crash in between means the person is never told.
+levels:
+  mid: Keeps one row per task and makes lists queries. Speeds up a person's list with an index once asked about years of tasks.
+    Gets a change onto open pages, by sending it or by asking. Works out overdue from the due time.
+  senior: Says early that the load is tiny, and keeps the design small. Numbers the changes so that a page catches up exactly.
+    Refuses an edit made on an old version. Carries changes between two servers through the database, and keeps reminders as
+    rows.
+  staff: 'Finds the quiet failures alone: changes sent out of order, a standby that was down, a crash between an email and its
+    mark. Says what each extra machine buys on these numbers, and what it would leave out. Knows what the engineer would have
+    to watch and practise, such as loading a backup.'
+rubric:
+- dimension: requirements
+  strong: Asks how many people, how soon a change must show, what overdue means and who runs it. Lets "one engineer" shape
+    the design.
+  weak: Starts drawing without asking what "right away" or "overdue" means.
+  level:
+    mid: Asks about the size of the team and how soon changes show.
+    senior: Also asks what overdue should do when the app is closed, and who runs it.
+    staff: Turns "one engineer" into a rule for choosing between designs.
+- dimension: estimation
+  strong: Works out about twenty changes a minute and a table of nearly two million rows, and uses both to decide.
+  weak: Assumes millions of users, or does sums that decide nothing.
+  level:
+    mid: Sees that the load is small.
+    senior: Compares it with one database, and sizes the table after years.
+    staff: Says what would have to grow before the design changes.
+- dimension: architecture
+  strong: One database and one app, with open connections to pages, then a second server and a standby, each for a stated reason.
+  weak: Many services, queues and caches for a load that one database carries.
+  level:
+    mid: Reaches one table, a fast list and a way to tell open pages.
+    senior: Adds catching up, a second server and a standby, and says why.
+    staff: Lets one mechanism do several jobs, and says which parts could be left out.
+- dimension: deepDive
+  strong: Shows that a page can't miss a change, even after a sleep, a restart or two saves at once.
+  weak: Says "it reconnects" and stops there.
+  level:
+    mid: Sees that a page that was away misses changes, once shown a case.
+    senior: Catches up by number, and checks an edit's version in one statement.
+    staff: Finds the out-of-order send alone, and fixes it with one sender.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a connection per page, a wait for the standby, a rare second email.'
+  weak: Presents every choice as free, or as the only way.
+  level:
+    mid: Names the cost of asking every second.
+    senior: Weighs asking against being told, and two emails against none.
+    staff: Says plainly that one server would do, and what the second one buys.
+- dimension: communication
+  strong: Follows one task through the design, and names what goes wrong before each fix.
+  weak: Lists technologies without saying what each is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads, with a small example for each problem.
+    staff: Keeps time, and spends it on the parts that can go quietly wrong.
+notes: 'The load is small on purpose. If a candidate draws queues, caches or several services, ask what each one is for and who
+  will run it, and let them take it away again. Asking every second is a fair answer at this size. Don''t mark it down if they
+  give its cost. The same goes for staying with one server, as long as they say that an update then stops the app for some
+  seconds. Listen for the sleeping laptop: most candidates say the page reconnects, and never say how it learns what it missed.
+  If they answer with a time, describe two saves that overlap. Loading the whole list again is workable too. Ask what happens to
+  a change that arrives during the load. Two ideas for reminders both fail: a timer in memory, and looking only at the last
+  minute. Ask what a restart or an outage does to each. Don''t name a fix. Ask a smaller question, such as what the page could
+  say about what it already has. Judge by what they reach alone: a step reached only after a nudge counts a level lower. Keep to
+  the minutes, so that overdue and the email get asked.'
