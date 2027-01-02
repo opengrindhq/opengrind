@@ -7,7 +7,8 @@ public:
         vector<int> alerts;
         int run = 1;
         for (int i = 1; i < (int)temps.size(); i++) {
-            if (temps[i] > temps[i - 1]) run++;
+            int before = temps[i - 1];
+            if (temps[i] > before) run++;
             else run = 1;
             if (run >= 5) alerts.push_back(i);
         }
