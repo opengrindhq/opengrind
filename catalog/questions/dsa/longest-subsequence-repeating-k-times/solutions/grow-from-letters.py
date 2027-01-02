@@ -5,17 +5,6 @@ def longest_subsequence_repeated_k(s: str, k: int) -> str:
     # Only letters that appear at least k times can be part of an answer.
     letters = sorted(ch for ch in counts if counts[ch] >= k)
 
-    def repeats(seq: str) -> bool:
-        # Match seq k times in a row against s, always taking the earliest next match.
-        pos = 0
-        for _ in range(k):
-            for ch in seq:
-                pos = s.find(ch, pos)
-                if pos < 0:
-                    return False
-                pos += 1
-        return True
-
     best = ""
     level = [""]
     while level:
@@ -24,10 +13,25 @@ def longest_subsequence_repeated_k(s: str, k: int) -> str:
         for seq in level:
             for ch in letters:
                 cand = seq + ch
-                if repeats(cand):
+                wanted = cand * k
+                spots = earliest_spots(s, wanted)
+                fits = len(spots) == len(wanted)
+                if fits:
                     survivors.append(cand)
-        for cand in survivors:
-            if len(cand) > len(best) or (len(cand) == len(best) and cand > best):
-                best = cand
+        for kept in survivors:
+            if len(kept) > len(best) or (len(kept) == len(best) and kept > best):
+                best = kept
         level = survivors
     return best
+
+
+def earliest_spots(s: str, wanted: str) -> list[int]:
+    # Where each letter of wanted is found in s, always the earliest one left. Stops at the first letter not found.
+    spots = []
+    spot = -1
+    for ch in wanted:
+        spot = s.find(ch, spot + 1)
+        if spot < 0:
+            break
+        spots.append(spot)
+    return spots
