@@ -26,9 +26,10 @@ function longestEnding(coordinates, sweep, keyRank, m) {
         while (end < n && coordinates[sweep[end]][0] === x) end++;
         for (let t = start; t < end; t++) {
             const p = sweep[t];
-            let res = 0;
-            for (let i = keyRank[p] - 1; i > 0; i -= i & -i) res = Math.max(res, tree[i]);
-            best[p] = res + 1;
+            const r = keyRank[p];
+            let longest = 0;  // among the stored points with a smaller rank
+            for (let i = r - 1; i > 0; i -= i & -i) longest = Math.max(longest, tree[i]);
+            best[p] = longest + 1;
         }
         for (let t = start; t < end; t++) {
             const p = sweep[t];

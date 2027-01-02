@@ -1,13 +1,17 @@
-You are given `n` points on a plane, listed in `coordinates`, where `coordinates[i] = [x, y]` is point number `i`, counting from 0. All points are different.
+You are given a list of points on a plane. Point `i` is `coordinates[i] = [x, y]`, and points are numbered from 0. All points are different, but two of them may share an `x` or a `y`.
 
-A path is a list of points taken from `coordinates`, in some order. A path is increasing when each point in it has a larger `x` and a larger `y` than the point just before it. A single point is also a path.
+A path visits some of the points, in any order you choose. A path is increasing when each point has a strictly larger `x` and a strictly larger `y` than the point before it. A single point is also an increasing path.
 
-You are also given an index `k`. Return the most points an increasing path can have if that path passes through point `k`.
+You are also given an index `k`. Return the largest number of points in an increasing path that visits point `k`.
+
+The picture below draws the points of the first example. Point `k` is purple.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= n <= 10^5`, where `n` is the length of `coordinates`
+- `1 <= coordinates.length <= 10^5`
 - `coordinates[i].length == 2`
-- `0 <= coordinates[i][0], coordinates[i][1] <= 10^9`
+- `0 <= x, y <= 10^9`
 - All points are different.
-- `0 <= k < n`
+- `0 <= k < coordinates.length`

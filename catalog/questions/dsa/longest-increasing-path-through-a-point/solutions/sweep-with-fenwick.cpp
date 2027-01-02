@@ -39,9 +39,10 @@ private:
             while (end < n && coordinates[sweep[end]][0] == x) end++;
             for (int t = start; t < end; t++) {
                 int p = sweep[t];
-                int res = 0;
-                for (int i = keyRank[p] - 1; i > 0; i -= i & -i) res = max(res, tree[i]);
-                best[p] = res + 1;
+                int r = keyRank[p];
+                int longest = 0;  // among the stored points with a smaller rank
+                for (int i = r - 1; i > 0; i -= i & -i) longest = max(longest, tree[i]);
+                best[p] = longest + 1;
             }
             for (int t = start; t < end; t++) {
                 int p = sweep[t];
