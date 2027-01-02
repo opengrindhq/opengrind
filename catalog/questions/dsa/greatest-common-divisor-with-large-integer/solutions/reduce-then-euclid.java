@@ -4,9 +4,11 @@ class Solution {
         for (int i = 0; i < a.length; i++) {
             long x = a[i];
             long r = 0;
-            for (char ch : b[i].toCharArray()) {
-                r = (r * 10 + (ch - '0')) % x;
+            for (int k = 0; k < b[i].length(); k++) {
+                long value = r * 10 + (b[i].charAt(k) - '0');
+                r = value % x;
             }
+            // gcd(x, b) equals gcd(x, r), so Euclid runs on x and r.
             long p = x, q = r;
             while (q != 0) {
                 long t = p % q;
