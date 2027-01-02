@@ -24,7 +24,7 @@ The latest cut that fits gives both the smallest last block and the most blocks.
 
 ## Traps
 
-- **Cutting as soon as the block is large enough.** Ask: "What does the last 3 have to beat?" Let them run `trap-cut-early`.
+- **Cutting as soon as the block is large enough.** Ask: "In 2, 1, 3, 3, what does the last 3 have to beat?" Let them run `trap-cut-early`.
 - **Taking the earliest cut with the most blocks.** Ask: "Both give as many blocks. Which leaves the smaller last block?" Let them run `trap-cut-early`.
 - **Needing the next block to be larger, not at least as large.** Ask: "Can two equal elements stand side by side?" Let them run `two-equal`.
 - **Never dropping from the back.** Ask: "The cut behind is ready. Who is in its way?" Let them run `typical-seven-b`.
