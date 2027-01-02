@@ -9,11 +9,14 @@ public:
         unordered_map<int, int> first;
         int best = 0;
         for (int i = 0; i < (int)nums.size(); i++) {
-            auto it = first.find(nums[i]);
-            if (it == first.end()) {
-                first[nums[i]] = i;
+            int value = nums[i];
+            auto it = first.find(value);
+            if (it != first.end()) {
+                int start = it->second;  // never overwritten, so this is the earliest copy
+                int gap = i - start;
+                best = max(best, gap);
             } else {
-                best = max(best, i - it->second);
+                first[value] = i;
             }
         }
         return best;

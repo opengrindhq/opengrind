@@ -3,10 +3,13 @@ class Solution {
         Map<Integer, Integer> first = new HashMap<>();
         int best = 0;
         for (int i = 0; i < nums.length; i++) {
-            if (first.containsKey(nums[i])) {
-                best = Math.max(best, i - first.get(nums[i]));
+            int value = nums[i];
+            if (first.containsKey(value)) {
+                int start = first.get(value);  // never overwritten, so this is the earliest copy
+                int gap = i - start;
+                best = Math.max(best, gap);
             } else {
-                first.put(nums[i], i);
+                first.put(value, i);
             }
         }
         return best;
