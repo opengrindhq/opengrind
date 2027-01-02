@@ -1,6 +1,12 @@
-You are given a list of intervals. Each interval is a pair `[start, end]` with `start <= end`. Two intervals overlap when they share at least one point. Touching counts as overlap: `[2, 4]` and `[4, 7]` overlap. Two identical intervals also overlap each other.
+You are given a list of intervals, in any order. Each one is a pair `[start, end]` with `start <= end`, and it covers every point from `start` to `end`, both included.
 
-An interval is isolated when it overlaps no other interval in the list. Return every isolated interval as `[start, end]`, sorted by start. If no interval is isolated, return an empty list.
+Two intervals overlap when they share at least one point. So `[2, 4]` and `[4, 7]` overlap, because both cover 4. Two identical intervals in the list also overlap each other.
+
+An interval is isolated when it overlaps no other interval in the list.
+
+<figure data-figure="question"></figure>
+
+Return every isolated interval as `[start, end]`, sorted by start. If none is isolated, return an empty list.
 
 ## Constraints
 
