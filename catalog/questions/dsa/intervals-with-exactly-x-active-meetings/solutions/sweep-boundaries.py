@@ -8,9 +8,10 @@ def exact_active_windows(meetings: list[list[int]], x: int) -> list[list[int]]:
     count = 0
     for i in range(len(times) - 1):
         t = times[i]
-        count += deltas[t]
+        nxt = times[i + 1]
+        change = deltas[t]
+        count += change
         if count == x:
-            nxt = times[i + 1]
             if result and result[-1][1] == t:
                 result[-1][1] = nxt
             else:

@@ -10,9 +10,10 @@ class Solution {
         int count = 0;
         for (int i = 0; i + 1 < times.length; i++) {
             int t = times[i];
-            count += deltas.get(t);
+            int nxt = times[i + 1];
+            int change = deltas.get(t);
+            count += change;
             if (count == x) {
-                int nxt = times[i + 1];
                 if (!result.isEmpty() && result.get(result.size() - 1)[1] == t) {
                     result.get(result.size() - 1)[1] = nxt;
                 } else {
