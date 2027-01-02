@@ -10,7 +10,7 @@ What can come next depends only on the value just before it. So for each of the 
 
 1. Show `question`. Which values can one index end on?
 2. How would you find the answer with no cleverness at all? Show `every-array`, then step through it.
-3. How many arrays is that for three values? For twenty?
+3. How many arrays is that for three indices? For twenty?
 4. What if we go left to right and always take the cheapest value that fits? Show `stuck`, then step through it.
 5. Where did that go wrong? Which first value would have left more room?
 6. Could we have known that at the first index?

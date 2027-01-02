@@ -44,4 +44,4 @@ There is a pattern in the results. A rising array can hold 0 only once, so at le
 
 And one index can always stay. If a rising array has no 0, put 0 in place of its last negative value, or of its first value if none is negative. It still rises, with one move fewer. So the answer is always `n - 1` or -1.
 
-That gives a second O(n) solution. Look for an index where the steps before it strictly fall and the steps after it strictly rise.
+That gives a second O(n) solution. Look for an index where the values of `a` before it strictly fall and those after it strictly rise.
