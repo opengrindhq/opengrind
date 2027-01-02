@@ -1,10 +1,12 @@
 function findNumbers(nums) {
     const found = new Set();
     for (const n of nums) {
-        const s = String(n);
-        if (s.includes('1') && s.includes('2') && s.includes('3')) {
+        const digits = String(n);
+        const missing = [...'123'].filter((d) => !digits.includes(d));
+        if (missing.length === 0) {
             found.add(n);
         }
     }
-    return [...found].sort((a, b) => a - b);
+    const answer = [...found].sort((a, b) => a - b);
+    return answer;
 }
