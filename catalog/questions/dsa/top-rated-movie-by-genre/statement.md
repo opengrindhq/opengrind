@@ -2,6 +2,8 @@ A lookup for one genre has already returned its movies as two parallel lists. `t
 
 Return the title of the highest-rated movie. If several movies share the highest rating, return the one whose title comes first in dictionary order, comparing character codes one at a time. Capital letters come before lowercase letters, and a title that is the start of another title comes first.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= titles.length == ratings.length <= 100000`
