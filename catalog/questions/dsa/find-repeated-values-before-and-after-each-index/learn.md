@@ -21,7 +21,7 @@ Walking from the right, the values already passed are exactly the ones after the
 ## Traps
 
 - **Adding before asking.** Ask: "What does the set say about a value that was just added?" Let them run `example-3`.
-- **Keeping the set between the walks.** Ask: "What is in the set when the second walk starts?" Let them run `no-repeats`.
+- **Using the first walk's set again.** Ask: "What is in the set when the second walk starts?" Let them run `no-repeats`.
 - **Counting copies in the whole list.** Ask: "The count is 2. Which side is the other copy on?" Let them run `alternating`.
 - **Appending flags while walking from the right.** Ask: "Which position's flag did you write first?" Let them run `mixed-repeats`.
 

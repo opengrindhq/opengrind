@@ -12,7 +12,7 @@ It is correct, because a scan stops early only when it has found its copy. But a
 
 ## Two passes with a set of seen values
 
-The scan to the right from position 1 compares 2 with 4, 4 and 7. The scan from position 0 has just looked at those same values. We keep reading the same part of the list again.
+The scan to the right from position 1 reads every value after it. The scan from position 2 then reads position 3 again, and the scan from position 3 reads position 4 again. We keep reading the same part of the list.
 
 Walk from the right end instead, and remember every value you pass. At any position, the values passed so far are exactly the values after it. So "is there a copy after me?" becomes "have I passed this value already?"
 
@@ -25,7 +25,7 @@ The picture below fills the first string. The shaded values in the list are the 
 
 <figure data-figure="from-the-right"></figure>
 
-The second string asks about the other side, so walk the other way. Empty the set, start at the left end, and do the same two steps. Now the values passed are exactly the ones before the current position.
+The second string asks about the other side, so walk the other way. Start at the left end with a new, empty set, and do the same two steps. Now the values passed are exactly the ones before the current position.
 
 <figure data-figure="from-the-left"></figure>
 
@@ -38,7 +38,7 @@ When a position asks, the set holds every value on one side of it and nothing el
 Three slips break this:
 
 - **Adding before asking.** The value then finds itself, and every flag is `1`. On `nums = [7]` both strings come out as `1`, but both should be `0`.
-- **Keeping the set between the walks.** The second walk then starts with every value already in the set, so the second string is all `1`s.
+- **Using the first walk's set again.** The second walk then starts with every value already in the set, so the second string is all `1`s.
 - **Counting copies in the whole list.** A count above 1 doesn't say which side the copy is on. On `nums = [2, 1, 2, 1]` both strings come out as `1111`, but they should be `1100` and `0011`.
 
 ### Cost
