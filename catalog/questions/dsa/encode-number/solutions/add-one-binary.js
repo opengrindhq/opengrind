@@ -1,9 +1,10 @@
 function encodeNumber(num) {
-    let v = num + 1;
-    let bits = '';
-    while (v > 1) {
-        bits = (v % 2) + bits;
-        v = Math.floor(v / 2);
+    let rest = num + 1;
+    const digits = [];
+    while (rest > 1) {  // the last 1 left is the leading digit, which the code leaves out
+        const digit = rest % 2;
+        digits.push(digit);
+        rest = Math.floor(rest / 2);
     }
-    return bits;
+    return digits.reverse().join('');  // the last digit was found first
 }
