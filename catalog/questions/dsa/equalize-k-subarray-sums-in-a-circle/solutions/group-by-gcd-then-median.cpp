@@ -17,9 +17,12 @@ public:
             }
             sort(values.begin(), values.end());
             long long middle = values[values.size() / 2];
+            long long cost = 0;
             for (long long v : values) {
-                total += v > middle ? v - middle : middle - v;
+                long long gap = v > middle ? v - middle : middle - v;
+                cost += gap;
             }
+            total += cost;
         }
         return total;
     }

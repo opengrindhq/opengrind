@@ -18,9 +18,12 @@ class Solution {
             }
             Arrays.sort(values);
             int middle = values[size / 2];
+            long cost = 0;
             for (int v : values) {
-                total += Math.abs((long) v - middle);
+                long gap = Math.abs((long) v - middle);
+                cost += gap;
             }
+            total += cost;
         }
         return total;
     }

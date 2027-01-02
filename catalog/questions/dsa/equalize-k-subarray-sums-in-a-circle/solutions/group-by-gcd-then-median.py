@@ -9,5 +9,9 @@ def make_sub_k_sum_equal(arr: list[int], k: int) -> int:
     for start in range(groups):
         values = sorted(arr[start::groups])
         middle = values[len(values) // 2]
-        total += sum(abs(v - middle) for v in values)
+        cost = 0
+        for v in values:
+            gap = abs(v - middle)
+            cost += gap
+        total += cost
     return total
