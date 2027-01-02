@@ -3,6 +3,7 @@ def check_knocks(pattern: list[int], knocks: list[int], tolerance: int) -> str:
         return 'deny'
     for i, stored in enumerate(pattern):
         gap = knocks[i + 1] - knocks[i]
-        if abs(gap - stored) > tolerance:
+        off = abs(gap - stored)
+        if off > tolerance:
             return 'deny'
     return 'unlock'
