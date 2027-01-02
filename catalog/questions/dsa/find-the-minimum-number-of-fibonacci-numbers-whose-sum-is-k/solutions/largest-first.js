@@ -13,7 +13,8 @@ function findMinFibonacciNumbers(k) {
     while (rest > 0) {
         // The list is in order, so the index only ever moves down while the leftover shrinks.
         while (fibs[i] > rest) i--;
-        rest -= fibs[i];
+        const taken = fibs[i];
+        rest -= taken;
         count++;
     }
     return count;
