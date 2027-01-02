@@ -1,11 +1,13 @@
-There is a tree with `n` nodes numbered 0 to `n - 1`. Node `i` holds the lowercase letter `letters[i]`. The tree is given by `edges`: `n - 1` pairs `[u, v]`, each joining two nodes, and every node can reach every other node.
+There is a tree with `n` nodes numbered 0 to `n - 1`. Node `i` holds the lowercase letter `letters[i]`. The tree is given by `edges`: `n - 1` pairs `[u, v]`, each joining two nodes. Every node can reach every other node.
 
 `ops` is a list of operations, applied in order:
 
-- `[1, u, x]` changes the letter on node `u` to the letter with index `x`, where `0` is `a` and `25` is `z`.
-- `[2, u, v]` counts the distinct letters on the simple path from node `u` to node `v`, including both end nodes. `u` and `v` may be the same node.
+- `[1, u, x]` changes the letter on node `u` to the letter with index `x`, where `0` is `a` and `25` is `z`. The new letter may be the same as the old one.
+- `[2, u, v]` counts the distinct letters on the path from node `u` to node `v`, both ends included. `u` and `v` may be the same node.
 
-Let `C_1, C_2, ...` be the answers to the query operations, in order. Return the sum of `C_k * 3^k` over all query operations, taken modulo 1000000007. If there are no query operations, return 0.
+<figure data-figure="question"></figure>
+
+Let `C_1, C_2, ...` be the answers to the queries, in order. Changes are not counted in this numbering. Return the sum of `C_k * 3^k` over all queries, modulo 1000000007. If there are no queries, return 0.
 
 ## Constraints
 

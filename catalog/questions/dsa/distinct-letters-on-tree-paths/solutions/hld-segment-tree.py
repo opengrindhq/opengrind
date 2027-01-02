@@ -6,16 +6,13 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
         adj[v].append(u)
     parent = [-1] * n
     depth = [0] * n
-    seen = [False] * n
-    seen[0] = True
     order = []
     stack = [0]
     while stack:
         u = stack.pop()
         order.append(u)
         for w in adj[u]:
-            if not seen[w]:
-                seen[w] = True
+            if w != parent[u]:
                 parent[w] = u
                 depth[w] = depth[u] + 1
                 stack.append(w)
@@ -30,15 +27,15 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
             heavy[p] = u
     head = [0] * n
     pos = [0] * n
-    counter = 0
+    line = []
     stack = [0]
     while stack:
         top = stack.pop()
         u = top
         while u != -1:
             head[u] = top
-            pos[u] = counter
-            counter += 1
+            pos[u] = len(line)
+            line.append(u)
             for w in adj[u]:
                 if w != parent[u] and w != heavy[u]:
                     stack.append(w)
@@ -49,17 +46,21 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
     for i in range(n - 1, 0, -1):
         tree[i] = tree[2 * i] | tree[2 * i + 1]
 
-    def range_or(l, r):
+    def range_or(start, end):
         res = 0
-        l += n
-        r += n + 1
+        l = n + start
+        r = n + end + 1
         while l < r:
             if l & 1:
-                res |= tree[l]
+                node = l
+                block = tree[node]
+                res |= block
                 l += 1
             if r & 1:
                 r -= 1
-                res |= tree[r]
+                node = r
+                block = tree[node]
+                res |= block
             l >>= 1
             r >>= 1
         return res
@@ -67,21 +68,30 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
     def set_letter(u, x):
         i = n + pos[u]
         tree[i] = 1 << x
-        i >>= 1
-        while i:
-            tree[i] = tree[2 * i] | tree[2 * i + 1]
+        while i > 1:
             i >>= 1
+            left = tree[2 * i]
+            right = tree[2 * i + 1]
+            both = left | right
+            tree[i] = both
 
     def path_letters(u, v):
-        res = 0
+        found = 0
         while head[u] != head[v]:
             if depth[head[u]] < depth[head[v]]:
                 u, v = v, u
-            res |= range_or(pos[head[u]], pos[u])
-            u = parent[head[u]]
+            top = head[u]
+            up = parent[top]
+            start, end = pos[top], pos[u]
+            piece = range_or(start, end)
+            found |= piece
+            u = up
         if depth[u] > depth[v]:
             u, v = v, u
-        return res | range_or(pos[u], pos[v])
+        start, end = pos[u], pos[v]
+        piece = range_or(start, end)
+        found |= piece
+        return found
 
     total = 0
     power = 1
@@ -89,6 +99,7 @@ def distinct_letters_on_paths(n: int, letters: str, edges: list[list[int]], ops:
         if kind == 1:
             set_letter(a, b)
         else:
+            count = bin(path_letters(a, b)).count('1')
             power = power * 3 % MOD
-            total = (total + bin(path_letters(a, b)).count('1') * power) % MOD
+            total = (total + count * power) % MOD
     return total
