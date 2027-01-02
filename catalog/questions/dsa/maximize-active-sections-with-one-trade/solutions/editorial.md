@@ -32,7 +32,7 @@ If no run of `1`s has a `0` on both sides, no trade is possible. The best gain s
 
 A run of `1`s at an end of the string has `0`s on one side at most. It can't be turned off. On `0011` the answer stays 2, and a version that trades the last run returns 4.
 
-The longest single run of `0`s is not the gain either. On `1000010` it is 4 long, which would give 6. The trade that turns off the middle `1` wins the 4 on its left and the 1 on its right, so the answer is 7.
+The longest single run of `0`s is not the gain either. On `1000010` it is 4 long, which would give 6. The trade that turns off the second `1` wins the 4 on its left and the 1 on its right, so the answer is 7.
 
 ### Cost
 
