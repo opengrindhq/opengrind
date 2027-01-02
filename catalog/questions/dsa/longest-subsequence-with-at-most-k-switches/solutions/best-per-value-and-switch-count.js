@@ -10,19 +10,20 @@ function longestSubsequence(nums, k) {
         const row = best.get(x);
         const extended = new Array(k + 1);
         for (let j = 0; j <= k; j++) {
-            let length = row[j] + 1;
+            // Repeat x: one longer, no switch paid.
+            const stay = row[j] + 1;
+            extended[j] = stay;
             if (j > 0) {
+                // Switch to x: the longest entry under a different value, with one switch fewer.
                 const entry = top[j - 1];
                 const other = entry[1] === x ? entry[2] : entry[0];
-                length = Math.max(length, other + 1);
+                const switched = other + 1;
+                extended[j] = Math.max(stay, switched);
             }
-            extended[j] = length;
         }
         for (let j = 0; j <= k; j++) {
-            if (extended[j] > row[j]) {
-                row[j] = extended[j];
-                insertTop(top[j], extended[j], x);
-            }
+            row[j] = extended[j];
+            insertTop(top[j], extended[j], x);
         }
         answer = Math.max(answer, extended[k]);
     }
