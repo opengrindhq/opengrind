@@ -1,17 +1,23 @@
-A drone flies over a rectangular field of cells. Cell `grid[r][c]` is one of three kinds:
-- `0`: open ground, the drone may fly over it.
-- `1`: a no-fly cell, the drone may never enter it.
+A drone flies over a rectangular grid, from the top-left cell to the customer in the bottom-right cell. Each cell `grid[r][c]` is one of three kinds:
+
+- `0`: open ground.
+- `1`: a no-fly cell, which the drone may never enter.
 - `2`: a battery swap kiosk.
 
-The drone starts at the top-left cell with a full battery holding `battery` charge. Each move goes one cell up, down, left or right and uses one unit of charge. A move needs at least one unit of charge, but landing with no charge left is fine. The top-left and bottom-right cells are never no-fly cells.
+The start and the customer's cell are never no-fly cells.
 
-The drone also has `vouchers` swap vouchers. When it lands on a kiosk, it may spend one voucher to replace its battery with a full one, holding `battery` charge again. It can't swap without a voucher, and it may decline a swap. A swap never costs a move.
+The drone starts with a full battery, holding `battery` units of charge, and with `vouchers` swap vouchers.
 
-Return the fewest moves needed to reach the bottom-right cell, the customer. Return -1 if the customer can't be reached.
+- **A move** goes one cell up, down, left or right, inside the grid. It uses one unit of charge, so the drone needs at least one unit left to move. Landing with none left is fine.
+- **A swap** is allowed each time the drone lands on a kiosk. It uses one voucher and fills the battery back to `battery` units. It is not a move, and the drone may decline it.
+
+Return the fewest moves needed to reach the customer, or -1 if the drone can't get there.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `2 <= len(grid) <= 40` and `2 <= len(grid[0]) <= 40`
-- each cell is `0`, `1` or `2`
+- Each cell is `0`, `1` or `2`.
 - `1 <= battery <= 30`
 - `0 <= vouchers <= 3`
