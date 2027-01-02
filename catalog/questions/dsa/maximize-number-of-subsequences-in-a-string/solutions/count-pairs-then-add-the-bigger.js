@@ -8,5 +8,9 @@ function maximumSubsequenceCount(text, pattern) {
     }
     if (ch === first) seenFirst++;
   }
-  return pairs + Math.max(seenFirst, seenSecond);
+  // A first letter at the start pairs with every second letter; a second letter at the end pairs with every first.
+  const fromStart = pairs + seenSecond;
+  const fromEnd = pairs + seenFirst;
+  const best = Math.max(fromStart, fromEnd);
+  return best;
 }

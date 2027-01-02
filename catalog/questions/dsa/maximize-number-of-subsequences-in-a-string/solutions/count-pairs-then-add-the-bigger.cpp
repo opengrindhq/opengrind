@@ -14,6 +14,10 @@ public:
             }
             if (ch == first) seenFirst++;
         }
-        return pairs + max(seenFirst, seenSecond);
+        // A first letter at the start pairs with every second letter; a second letter at the end pairs with every first.
+        long long fromStart = pairs + seenSecond;
+        long long fromEnd = pairs + seenFirst;
+        long long best = max(fromStart, fromEnd);
+        return best;
     }
 };

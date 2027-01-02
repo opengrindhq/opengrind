@@ -10,5 +10,8 @@ def maximum_subsequence_count(text, pattern):
             seen_second += 1
         if ch == first:
             seen_first += 1
-    # Adding the first letter at the start gains seen_second matches; adding the second at the end gains seen_first.
-    return pairs + max(seen_first, seen_second)
+    # A first letter at the start pairs with every second letter; a second letter at the end pairs with every first.
+    from_start = pairs + seen_second
+    from_end = pairs + seen_first
+    best = max(from_start, from_end)
+    return best
