@@ -10,5 +10,5 @@ Upper and lower case are different characters, so `A` does not match `a`.
 ## Constraints
 
 - `0 <= len(s) <= 10^5`, so `s` can be empty
-- `c` is exactly one character, and it can be a space
+- `c` is exactly one ASCII character, and it can be a space
 - `s` can hold spaces and letters outside ASCII, but no emoji: every character is a single 16-bit character, so a position is simply the character's place in the string
