@@ -6,28 +6,31 @@ using namespace std;
 class Solution {
 public:
     int longestShrinkingSubsequence(vector<int>& nums) {
-        const int TOP = 300;
-        vector<vector<int>> best(TOP + 1);  // empty: value not seen yet
+        int top = *max_element(nums.begin(), nums.end());
+        // best[v][g]: longest chain ending on value v that can take a next gap of g,
+        // so its last gap is at least g. Empty: v not seen yet.
+        vector<vector<int>> best(top + 1);
         int answer = 1;
         for (int w : nums) {
-            vector<int> exact(TOP + 1, 0);
-            for (int v = 1; v <= TOP; v++) {
+            // exact[g]: longest chain ending at this pick whose last gap is exactly g.
+            vector<int> exact(top + 1, 0);
+            for (int v = 1; v <= top; v++) {
                 if (best[v].empty()) continue;
-                int g = abs(w - v);
-                exact[g] = max(exact[g], best[v][g] + 1);
+                const vector<int>& row = best[v];
+                int gap = abs(w - v);
+                int length = row[gap] + 1;
+                exact[gap] = max(exact[gap], length);
             }
-            for (int g = 0; g <= TOP; g++) answer = max(answer, exact[g]);
-            vector<int> fresh(TOP + 1, 1);
-            int running = 1;
-            for (int g = TOP; g >= 0; g--) {
-                running = max(running, exact[g]);
-                fresh[g] = running;
-            }
+            vector<int> fresh(top + 1, 1);  // this pick alone takes any gap
+            // no gap is larger than top - 1
+            for (int g = top - 1; g >= 0; g--) fresh[g] = max(fresh[g + 1], exact[g]);
             if (best[w].empty()) {
                 best[w] = fresh;
             } else {
-                for (int g = 0; g <= TOP; g++) best[w][g] = max(best[w][g], fresh[g]);
+                for (int g = 0; g <= top; g++) best[w][g] = max(best[w][g], fresh[g]);
             }
+            int longest = best[w][0];  // every chain can take a gap of 0
+            answer = max(answer, longest);
         }
         return answer;
     }

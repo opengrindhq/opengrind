@@ -6,9 +6,10 @@ def longest_shrinking_subsequence(nums: list[int]) -> int:
     for j in range(n):
         for i in range(j):
             gap = abs(nums[j] - nums[i])
-            length[i][j] = 2
+            chain = 2
             for k in range(i):
                 if abs(nums[i] - nums[k]) >= gap:
-                    length[i][j] = max(length[i][j], length[k][i] + 1)
-            answer = max(answer, length[i][j])
+                    chain = max(chain, length[k][i] + 1)
+            length[i][j] = chain
+            answer = max(answer, chain)
     return answer
