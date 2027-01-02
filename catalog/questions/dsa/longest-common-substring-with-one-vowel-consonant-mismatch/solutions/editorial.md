@@ -6,7 +6,7 @@ So try every pair of starts. From each pair, walk right through both strings tog
 
 Two things stop the walk before a string ends. One is a vowel against a consonant, which no match may hold. The other is a second mismatch. The pair that stops the walk is not counted.
 
-The picture below runs this on `s = "abb"` and `t = "aebc"`. Each step fills one cell of the grid, for one pair of starts. Watch the last column: the `b` and `c` at the two ends are compared again and again.
+The picture below runs this on `s = "abb"` and `t = "aebc"`. Each step fills one cell of the grid, for one pair of starts. Watch the last `b` of `s` and the `c`: that pair is compared from three different starts.
 
 <figure data-figure="every-start"></figure>
 
