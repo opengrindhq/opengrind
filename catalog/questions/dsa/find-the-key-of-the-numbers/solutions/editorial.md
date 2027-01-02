@@ -20,7 +20,7 @@ The extra zeros must go in front. Put them behind, and every digit of a short nu
 
 The test `same-digits-five` catches it. Three fives should give 5, but zeros behind them give 5000.
 
-Returning the smallest of the three numbers fails too. For 1234, 1243 and 1324, that gives 1234. The key is 1223, because its last digit comes from the second number.
+Returning the smallest of the three numbers fails too. For 1234, 1243 and 1324, that gives 1234. The key is 1223: its tens digit comes from the third number and its last digit from the second.
 
 ### Cost
 
