@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -5,7 +6,9 @@ class Solution {
 public:
     int finalX(int start, vector<vector<int>>& props) {
         long long x = start;
-        long long top = 1000000000LL;
+        long long top = 0;
+        for (auto& prop : props) top = max(top, (long long)max(prop[1], prop[3]));
+        top++;  // above every prop
         while (true) {
             int best = -1;
             long long bestNum = 0, bestDen = 1;
@@ -14,7 +17,7 @@ public:
                 if (x < x1 || x > x2) continue;
                 long long den = x2 - x1;
                 long long num = y1 * den + (y2 - y1) * (x - x1);
-                if (num >= top * den) continue;
+                if (num >= top * den) continue;  // at or above the object
                 if (best < 0 || num * bestDen > bestNum * den) {
                     best = i;
                     bestNum = num;

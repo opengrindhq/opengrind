@@ -1,7 +1,9 @@
 class Solution {
     public int finalX(int start, int[][] props) {
         long x = start;
-        long top = 1000000000L;
+        long top = 0;
+        for (int[] prop : props) top = Math.max(top, Math.max(prop[1], prop[3]));
+        top++;  // above every prop
         while (true) {
             int best = -1;
             long bestNum = 0, bestDen = 1;
@@ -10,7 +12,7 @@ class Solution {
                 if (x < x1 || x > x2) continue;
                 long den = x2 - x1;
                 long num = y1 * den + (y2 - y1) * (x - x1);
-                if (num >= top * den) continue;
+                if (num >= top * den) continue;  // at or above the object
                 if (best < 0 || num * bestDen > bestNum * den) {
                     best = i;
                     bestNum = num;

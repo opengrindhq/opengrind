@@ -1,20 +1,22 @@
 def final_x(start: int, props: list[list[int]]) -> int:
     x = start
-    top = 10**9  # far above every prop, so every prop is below at first
+    top = max((max(y1, y2) for _, y1, _, y2 in props), default=0) + 1  # above every prop
     while True:
-        best = None  # (num, den, x1, y1, x2, y2): the prop's height at x is num / den
-        for x1, y1, x2, y2 in props:
-            if not x1 <= x <= x2:
+        best = -1  # the highest prop under the object; its height at x is best_num / best_den
+        best_num, best_den = 0, 1
+        for i in range(len(props)):
+            x1, y1, x2, y2 = props[i]
+            if x < x1 or x > x2:
                 continue
             den = x2 - x1
             num = y1 * den + (y2 - y1) * (x - x1)
             if num >= top * den:
                 continue  # at or above the object
-            if best is None or num * best[1] > best[0] * den:
-                best = (num, den, x1, y1, x2, y2)
-        if best is None:
+            if best < 0 or num * best_den > best_num * den:
+                best, best_num, best_den = i, num, den
+        if best < 0:
             return x
-        _, _, x1, y1, x2, y2 = best
+        x1, y1, x2, y2 = props[best]
         if y1 <= y2:
             x, top = x1, y1
         else:

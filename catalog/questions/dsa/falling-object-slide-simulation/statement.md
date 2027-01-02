@@ -1,8 +1,15 @@
-A falling object is released straight down from the x coordinate `start`, very high above the ground. Below it are some props, given as `props`. Each prop is a straight segment that is neither horizontal nor vertical. Each prop is a four-number list, [x1, y1, x2, y2], where (x1, y1) is its left end and (x2, y2) is its right end, so x1 is less than x2. No two props intersect or touch.
+An object is released at the x coordinate `start`, higher than every prop, and falls straight down. Below it are some props, given as `props`. Each prop is a straight slanted segment, never horizontal or vertical, written as `[x1, y1, x2, y2]`. Its left end is (x1, y1) and its right end is (x2, y2), and the y values are heights above the water. No two props cross or touch.
 
-When the object lands on a prop, it slides down that prop to whichever of its two ends is lower, then falls straight down from there. A prop is hit when the object's x coordinate lies between the prop's two x values, ends included, and the prop is below the object at that x. If more than one prop is hit, the object lands on the highest one. Once it has slid off a prop, that prop can no longer stop it. The object keeps falling this way until no prop is below it, and then it reaches the water on the ground.
+- **Landing.** The object lands on the first prop it meets on the way down. A prop covers every x from `x1` to `x2`, both ends included. If several props are under the object, it meets the highest one first.
+- **Sliding.** The object slides to the lower end of that prop, then falls straight down from there. The prop it just left can't stop it again.
 
-Return the x coordinate where the object reaches the water.
+This repeats until no prop is under the object, and it falls into the water.
+
+The picture shows the second example, with the props named A, B and C in list order.
+
+<figure data-figure="question"></figure>
+
+Return the x coordinate where the object reaches the water. If it never lands on a prop, that is `start`.
 
 ## Constraints
 
