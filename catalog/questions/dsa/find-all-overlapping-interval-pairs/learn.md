@@ -24,7 +24,7 @@ In start order, every earlier interval has already started, so one question sett
 - **Counting a touch as an overlap.** Ask: "How long do they share if one ends at 3 and the other starts at 3?" Let them run `touching-ends`, then show the picture that keeps the touching interval.
 - **Comparing neighbours only.** Ask: "What if one interval is much longer than the rest?" Let them run `example-2`.
 - **Dropping only from the front of the list.** Ask: "The list is in start order. Is it also in the order they end?" Let them run `example-4`, where interval 2 ends while interval 1, in front of it, is still running.
-- **Answering with positions in the sorted order, or the larger index first.** Ask: "Which list do the numbers in a pair refer to?" Let them run `unsorted-nest`.
+- **Answering with positions in the sorted order.** Ask: "Which list do the numbers in a pair refer to?" Let them run `unsorted-nest`.
 
 ## Prerequisites
 
