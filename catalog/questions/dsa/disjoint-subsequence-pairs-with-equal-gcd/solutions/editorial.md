@@ -26,7 +26,7 @@ The picture below runs this on `[2, 2, 1]`. Watch how whole groups of splits mov
 
 Each split sits in exactly one cell, so the cells where both GCDs are equal add up to the answer. Skip the cell for two empty sides.
 
-Read from the old table and write to the new one. With a single table, the count that just put `x` on one side is read again, and `x` lands on both. On `[200]` that counts splits that can't exist, but the answer is 0.
+Read from the old table and write to the new one. With a single table, the count that just put `x` on one side is read again, and `x` lands on both. On `[200]` that can give a count above 0, but one number can't fill two sides, so the answer is 0.
 
 This is dynamic programming over pairs of GCD values. Each of the `n` numbers looks at up to `(M + 1)²` cells, so it takes O(n · M²) time. The table takes O(M²) space.
 
