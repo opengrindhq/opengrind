@@ -1,11 +1,12 @@
 class Solution {
     public String kthLuckyNumber(int k) {
-        long m = k + 1L;
-        StringBuilder out = new StringBuilder();
-        while (m > 1) {
-            out.append((m & 1) == 1 ? '7' : '4');
-            m >>= 1;
+        long place = k + 1L;
+        StringBuilder digits = new StringBuilder();
+        while (place > 1) {
+            char digit = place % 2 == 1 ? '7' : '4';
+            digits.append(digit);
+            place /= 2;
         }
-        return out.reverse().toString();
+        return digits.reverse().toString();
     }
 }

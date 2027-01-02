@@ -1,6 +1,8 @@
-A lucky number is a positive whole number whose decimal digits are each either 4 or 7.
+A lucky number is a positive whole number whose every digit is 4 or 7. The smallest are 4, 7, 44 and 47.
 
-Sort all lucky numbers from smallest to largest. Given `k`, return the k-th one in that order, counting from 1, as a string.
+Count the lucky numbers from the smallest up, starting at 1. Given `k`, return the `k`-th one as a string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

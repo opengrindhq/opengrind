@@ -1,9 +1,11 @@
 function kthLuckyNumber(k) {
-    let m = k + 1;
-    let out = '';
-    while (m > 1) {
-        out = (m % 2 === 1 ? '7' : '4') + out;
-        m = Math.floor(m / 2);
+    let place = k + 1;
+    const digits = [];
+    while (place > 1) {
+        const digit = place % 2 === 1 ? '7' : '4';
+        digits.push(digit);
+        place = Math.floor(place / 2);
     }
-    return out;
+    digits.reverse();
+    return digits.join('');
 }
