@@ -1,11 +1,17 @@
-Given a list of time intervals, find every pair of intervals that overlap, and return those pairs.
+You are given a list `intervals`. Interval `i` starts at `intervals[i][0]` and ends at `intervals[i][1]`.
 
-Interval `i` runs from `intervals[i][0]`, its start, to `intervals[i][1]`, its end. Two intervals overlap when they share some stretch of time, so each one starts before the other one ends. Intervals that only meet at a single moment, where one ends exactly as the other begins, do not overlap.
+Two intervals **overlap** when they share some stretch of time. If one ends at the exact moment the other starts, they only touch, and that is not an overlap.
 
-Return each overlapping pair as `[i, j]` with `i < j`, where `i` and `j` are indices into `intervals`. The pairs may come back in any order. If no two intervals overlap, return an empty list.
+<figure data-figure="question"></figure>
+
+Find every pair of intervals that overlap. Return each pair as `[i, j]` with `i < j`, where `i` and `j` are indices into `intervals`, counting from 0.
+
+Return the pairs in any order. If no two intervals overlap, return an empty list.
+
+The intervals come in any order, and two of them may have the same times.
 
 ## Constraints
 
 - `1 <= intervals.length <= 2000`
-- Each `intervals[i]` has exactly two values, a start and an end.
-- `0 <= start < end <= 10^9`
+- `intervals[i].length == 2`
+- `0 <= intervals[i][0] < intervals[i][1] <= 10^9`

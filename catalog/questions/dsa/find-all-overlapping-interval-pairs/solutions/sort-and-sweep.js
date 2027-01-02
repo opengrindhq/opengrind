@@ -5,8 +5,9 @@ function findOverlappingPairs(intervals) {
     const pairs = [];
     for (const j of order) {
         const start = intervals[j][0];
-        active = active.filter(k => intervals[k][1] > start);
-        for (const k of active) pairs.push([Math.min(k, j), Math.max(k, j)]);
+        const running = active.filter(k => intervals[k][1] > start);
+        for (const k of running) pairs.push([Math.min(k, j), Math.max(k, j)]);
+        active = running;
         active.push(j);
     }
     return pairs;
