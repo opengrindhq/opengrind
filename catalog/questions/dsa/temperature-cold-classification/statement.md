@@ -1,4 +1,6 @@
-Given a temperature reading, return `Cold` if the temperature is below 15, otherwise return `Not Cold`. The temperature is an integer.
+You get a temperature reading, an integer. Return `Cold` if the reading is below 15. Otherwise return `Not Cold`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
