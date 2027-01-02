@@ -15,9 +15,10 @@ function findMinimumTime(strength, k) {
         const factor = 1 + broken * k;
         for (let i = 0; i < n; i++) {
             if (mask >> i & 1) continue;
+            const nxt = mask | 1 << i;
             const minutes = Math.ceil(strength[i] / factor);
-            const next = mask | 1 << i;
-            best[next] = Math.min(best[next], best[mask] + minutes);
+            const cost = best[mask] + minutes;
+            best[nxt] = Math.min(best[nxt], cost);
         }
     }
     return best[(1 << n) - 1];

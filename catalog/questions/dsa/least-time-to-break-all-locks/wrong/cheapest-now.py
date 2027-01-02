@@ -3,8 +3,10 @@ def find_minimum_time(strength: list[int], k: int) -> int:
     left = list(range(len(strength)))
     factor, total = 1, 0
     while left:
-        i = min(left, key=lambda j: (-(-strength[j] // factor), j))
-        total += -(-strength[i] // factor)
+        minutes = [-(-s // factor) for s in strength]
+        i = min(left, key=lambda j: (minutes[j], j))
+        fewest = minutes[i]
+        total += fewest
         left.remove(i)
         factor += k
     return total

@@ -1,8 +1,14 @@
-Bob is trapped in a dungeon and must break `n` locks, in whatever order he likes. Lock `i` needs `strength[i]` units of energy from his sword before it breaks.
+Bob is trapped in a dungeon and must break `n` locks, in any order he likes. Lock `i` breaks once his sword holds at least `strength[i]` energy.
 
-The sword starts with 0 energy and a factor `x` of 1. Every minute, the energy goes up by the current factor. Bob breaks a lock in the first minute the energy is at least that lock's strength. Right after a break, the energy drops back to 0 and the factor goes up by `k`. The next lock starts again from 0 energy with the new factor.
+The sword starts with 0 energy and a factor of 1. Every minute, its energy goes up by the current factor. Bob breaks one lock at a time, in the first minute the energy is at least that lock's strength.
+
+After each break, the energy drops back to 0, so nothing is left over, and the factor goes up by `k`.
 
 Return the least number of minutes Bob needs to break every lock.
+
+<figure data-figure="question"></figure>
+
+Two locks may have the same strength.
 
 ## Constraints
 
