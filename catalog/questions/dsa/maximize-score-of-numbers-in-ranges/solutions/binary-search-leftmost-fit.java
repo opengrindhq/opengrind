@@ -1,22 +1,25 @@
 class Solution {
     public int maxPossibleScore(int[] start, int d) {
-        long[] points = new long[start.length];
-        for (int i = 0; i < start.length; i++) points[i] = start[i];
+        int n = start.length;
+        long[] points = new long[n];
+        for (int i = 0; i < n; i++) points[i] = start[i];
         Arrays.sort(points);
-        int n = points.length;
         long low = 0, high = (points[n - 1] + d - points[0]) / (n - 1);
         while (low < high) {
-            long gap = (low + high + 1) / 2;
-            // Place each number as far left as the gap allows, and check it still lies in its range.
-            long previous = points[0];
-            boolean fits = true;
-            for (int i = 1; i < n && fits; i++) {
-                long spot = Math.max(points[i], previous + gap);
-                if (spot > points[i] + d) fits = false;
-                previous = spot;
+            long gap = (low + high + 1) / 2;  // round up, so moving low onto gap always shrinks the range
+            long[] picks = new long[n];
+            picks[0] = points[0];
+            int placed = 1;
+            for (int i = 1; i < n; i++) {
+                long last = picks[i - 1];
+                long least = last + gap;  // anything lower is too close to the last pick
+                long end = points[i] + d;
+                long pick = Math.max(points[i], least);
+                if (pick > end) break;
+                picks[placed++] = pick;
             }
-            if (fits) low = gap;
-            else high = gap - 1;
+            if (placed == n) low = gap;  // the same picks suit every narrower gap; this one may still be the widest
+            else high = gap - 1;  // too wide, so every wider gap is too
         }
         return (int) low;
     }

@@ -8,16 +8,18 @@ function maxPossibleScore(start, d) {
     const n = points.length;
     let low = 0, high = Math.floor((points[n - 1] + d - points[0]) / (n - 1));
     while (low < high) {
-        const gap = Math.floor((low + high + 1) / 2);
-        // Place each number as far left as the gap allows, and check it still lies in its range.
-        let previous = points[0], fits = true;
-        for (let i = 1; i < n && fits; i++) {
-            const spot = Math.max(points[i], previous + gap);
-            if (spot > points[i] + d) fits = false;
-            previous = spot;
+        const gap = Math.floor((low + high + 1) / 2);  // round up, so moving low onto gap always shrinks the range
+        const picks = [points[0]];
+        for (let i = 1; i < n; i++) {
+            const last = picks[picks.length - 1];
+            const least = last + gap;  // anything lower is too close to the last pick
+            const end = points[i] + d;
+            const pick = Math.max(points[i], least);
+            if (pick > end) break;
+            picks.push(pick);
         }
-        if (fits) low = gap;
-        else high = gap - 1;
+        if (picks.length === n) low = gap;  // the same picks suit every narrower gap; this one may still be the widest
+        else high = gap - 1;  // too wide, so every wider gap is too
     }
     return low;
 }
