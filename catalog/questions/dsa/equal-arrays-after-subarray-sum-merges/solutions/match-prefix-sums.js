@@ -4,21 +4,20 @@
  * @return {number}
  */
 function maxEqualLength(a, b) {
-    let sa = 0, sb = 0;
-    for (const x of a) sa += x;
-    for (const y of b) sb += y;
-    if (sa !== sb) return -1;
+    let sumA = 0, sumB = 0;
+    for (const x of a) sumA += x;
+    for (const y of b) sumB += y;
+    if (sumA !== sumB) return -1;
     const seen = new Set();
-    let total = 0;
-    for (const x of a) {
-        total += x;
-        seen.add(total);
-    }
+    let totalA = 0, totalB = 0;
     let count = 0;
-    total = 0;
+    for (const x of a) {
+        totalA += x;
+        seen.add(totalA);
+    }
     for (const y of b) {
-        total += y;
-        if (seen.has(total)) count++;
+        totalB += y;
+        if (seen.has(totalB)) count++;
     }
     return count;
 }

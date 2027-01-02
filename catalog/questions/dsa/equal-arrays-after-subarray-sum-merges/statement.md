@@ -1,12 +1,12 @@
-You are given two arrays `a` of length `n` and `b` of length `m`. Every value is a positive integer.
+You are given two arrays of positive integers, `a` and `b`. Values may repeat.
 
-One move: pick any contiguous block of one array and replace it with a single element equal to the sum of that block. You may make moves on either array, as many times as you like, in any order.
+In one move, pick a block of neighbouring elements in either array and replace it with a single element, the sum of that block. You may make any number of moves, on either array, in any order.
 
-Return the largest length the two arrays can have while being equal after some moves. Return -1 if no sequence of moves makes them equal.
+<figure data-figure="question"></figure>
 
-A subarray is a contiguous part of an array. An array may end up with a single element.
+Return the largest length the two arrays can have once they are equal. If they can never be made equal, return `-1`.
 
 ## Constraints
 
-- `1 <= n, m <= 10^5`
+- `1 <= a.length, b.length <= 10^5`
 - `1 <= a[i], b[j] <= 10^4`
