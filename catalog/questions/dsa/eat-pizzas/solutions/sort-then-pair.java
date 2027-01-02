@@ -1,18 +1,24 @@
 class Solution {
     public long maxWeight(int[] pizzas) {
+        int n = pizzas.length;
         int[] sorted = pizzas.clone();
         Arrays.sort(sorted);
-        int n = sorted.length;
+        int[] ranked = new int[n]; // heaviest first
+        for (int i = 0; i < n; i++) {
+            ranked[i] = sorted[n - 1 - i];
+        }
         int days = n / 4;
         int oddDays = (days + 1) / 2;
-        int evenDays = days / 2;
+        int top = 0; // the heaviest pizza not yet used
         long total = 0;
-        for (int i = 0; i < oddDays; i++) {
-            total += sorted[n - 1 - i];
-        }
-        // Each even day spends one heavier pizza and gains the next one down.
-        for (int j = 0; j < evenDays; j++) {
-            total += sorted[n - 1 - (oddDays + 1 + 2 * j)];
+        // Plan all the odd days, then all the even days.
+        for (int day = 0; day < days; day++) {
+            if (day >= oddDays) {
+                top++; // an even day spends one pizza above its gain
+            }
+            int gain = ranked[top];
+            top++;
+            total += gain;
         }
         return total;
     }

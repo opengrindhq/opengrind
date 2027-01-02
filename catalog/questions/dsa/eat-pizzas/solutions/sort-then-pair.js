@@ -4,16 +4,18 @@
  */
 function maxWeight(pizzas) {
     const ranked = [...pizzas].sort((a, b) => b - a);
-    const days = ranked.length / 4;
-    const oddDays = Math.ceil(days / 2);
-    const evenDays = Math.floor(days / 2);
+    const days = Math.floor(ranked.length / 4);
+    const oddDays = Math.floor((days + 1) / 2);
+    let top = 0; // the heaviest pizza not yet used
     let total = 0;
-    for (let i = 0; i < oddDays; i++) {
-        total += ranked[i];
-    }
-    // Each even day spends one heavier pizza and gains the next one down.
-    for (let j = 0; j < evenDays; j++) {
-        total += ranked[oddDays + 1 + 2 * j];
+    // Plan all the odd days, then all the even days.
+    for (let day = 0; day < days; day++) {
+        if (day >= oddDays) {
+            top++; // an even day spends one pizza above its gain
+        }
+        const gain = ranked[top];
+        top++;
+        total += gain;
     }
     return total;
 }

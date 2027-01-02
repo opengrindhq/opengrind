@@ -1,11 +1,15 @@
-There are `n` pizzas in a row, and pizza `i` weighs `pizzas[i]`. You eat all of them over several days, exactly four pizzas per day. The number of pizzas is a multiple of four, so the last day finishes exactly.
+There are `n` pizzas, and pizza `i` weighs `pizzas[i]`. You eat all of them over several days, exactly four a day. Each pizza is eaten once, and `n` is a multiple of four.
 
-On each day you choose any four pizzas that are still uneaten. Look at their weights from lightest to heaviest, as `w`, `x`, `y` and `z`. Your metabolism means you gain the weight of only one of the four:
+Each day you choose any four pizzas that are still uneaten. Call their weights `w`, `x`, `y` and `z`, from lightest to heaviest. You gain the weight of only one of them:
 
-- On an odd-numbered day (day 1, day 3, and so on) you gain `z`, the heaviest of the four.
-- On an even-numbered day (day 2, day 4, and so on) you gain `y`, the second-heaviest of the four.
+- On an odd-numbered day (day 1, day 3, and so on) you gain `z`, the heaviest.
+- On an even-numbered day (day 2, day 4, and so on) you gain `y`, the second-heaviest.
 
-Return the largest total weight you can gain once every pizza has been eaten. Each pizza is eaten exactly once.
+<figure data-figure="question"></figure>
+
+Weights can repeat. When the two heaviest are equal, `y` and `z` are the same weight.
+
+Return the largest total weight you can gain once every pizza has been eaten.
 
 ## Constraints
 
