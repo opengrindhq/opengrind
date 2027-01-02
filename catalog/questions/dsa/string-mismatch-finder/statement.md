@@ -1,6 +1,10 @@
-You are given two strings, `s1` and `s2`, of the same length. Compare them character by character, case-sensitively, and find every index where the characters differ.
+You are given two strings, `s1` and `s2`, of the same length. Find every index where their characters differ.
 
-Return the mismatched indices as a sorted list, counting from 0. If the two strings are identical, return `[-1]`.
+<figure data-figure="question"></figure>
+
+Two characters match only when they are exactly the same. So `a` and `A` differ, and spaces and symbols count like any other character.
+
+Return the indices where the strings differ, counting from 0, from smallest to largest. If the two strings are identical, return `[-1]`.
 
 ## Constraints
 
