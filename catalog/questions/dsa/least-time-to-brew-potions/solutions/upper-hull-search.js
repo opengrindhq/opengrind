@@ -1,4 +1,14 @@
-function upperHull(points) {
+/**
+ * @param {number[]} skill
+ * @param {number[]} mana
+ * @return {number}
+ */
+function minTime(skill, mana) {
+    const n = skill.length, m = mana.length;
+    const prefix = new Array(n + 1).fill(0);
+    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
+    // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
+    const points = skill.map((_, i) => [prefix[i], prefix[i + 1]]);
     const hull = [];
     for (const p of points) {
         while (hull.length >= 2) {
@@ -10,20 +20,6 @@ function upperHull(points) {
         }
         hull.push(p);
     }
-    return hull;
-}
-
-/**
- * @param {number[]} skill
- * @param {number[]} mana
- * @return {number}
- */
-function minTime(skill, mana) {
-    const n = skill.length, m = mana.length;
-    const prefix = new Array(n + 1).fill(0);
-    for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
-    // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
-    const hull = upperHull(skill.map((_, i) => [prefix[i], prefix[i + 1]]));
     let total = 0;
     for (let j = 0; j + 1 < m; j++) {
         const a = mana[j], b = mana[j + 1];

@@ -2,7 +2,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 class Solution {
-    private List<long[]> upperHull(long[][] points) {
+    public long minTime(int[] skill, int[] mana) {
+        int n = skill.length, m = mana.length;
+        long[] prefix = new long[n + 1];
+        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
+        // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
+        long[][] points = new long[n][];
+        for (int i = 0; i < n; i++) points[i] = new long[] {prefix[i], prefix[i + 1]};
         List<long[]> hull = new ArrayList<>();
         for (long[] p : points) {
             while (hull.size() >= 2) {
@@ -14,17 +20,6 @@ class Solution {
             }
             hull.add(p);
         }
-        return hull;
-    }
-
-    public long minTime(int[] skill, int[] mana) {
-        int n = skill.length, m = mana.length;
-        long[] prefix = new long[n + 1];
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
-        // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
-        long[][] points = new long[n][];
-        for (int i = 0; i < n; i++) points[i] = new long[] {prefix[i], prefix[i + 1]};
-        List<long[]> hull = upperHull(points);
         long total = 0;
         for (int j = 0; j + 1 < m; j++) {
             long a = mana[j], b = mana[j + 1];

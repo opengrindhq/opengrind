@@ -6,11 +6,11 @@ Take one potion with mana `a` and the next with mana `b`. Count the time for eac
 
 The next potion has to satisfy every wizard, so its wait is the largest of these. Starting any earlier makes two potions meet, and starting any later wastes time.
 
-The picture below shows one pair, with manas 2 and 3. Watch the red stretch: it is the wait one wizard needs.
+The picture below shows one pair, with manas 3 and 4. Watch the red stretch: it is the wait one wizard needs.
 
 <figure data-figure="one-gap"></figure>
 
-Wizard 2 needs the longest wait, 5. Starting once wizard 0 is free, after 2, would be too early.
+Wizard 1 needs the longest wait, 13. Starting once wizard 0 is free, after 6, would be too early.
 
 The waits of all the pairs add up to the start of the last potion. Add the time that potion takes to pass every wizard, and we have the answer.
 
@@ -24,7 +24,7 @@ Put each wizard on a plane. Across is the skill before it, and up is the skill w
 
 Take three points from left to right. Suppose the middle one is on or below the straight line joining the other two. Its wait is then no more than a mix of the waits at the two ends, so it can't beat both. That holds for every pair of manas. We can drop the middle point for good.
 
-The picture below adds the wizards one at a time. Watch the last point on the blue line: it goes when the straight line past it is not below it.
+The picture below adds the wizards one at a time. Each step tests one point: it stays only if it is above the straight line past it.
 
 <figure data-figure="drop-points"></figure>
 
@@ -40,7 +40,7 @@ The picture below runs all three pairs of the fourth example. Each test rules ou
 
 A point leaves the line only when one of two others is at least as good for every pair of manas. In the search, a stretch that gains nothing means no later stretch gains either, because each is flatter. A stretch that gains means every earlier one did too.
 
-Keep the top edge, not the bottom one. On the fourth example, the bottom edge gives 42, but the answer is 54. A dropped point here is one on or *below* the line.
+Keep the top edge, not the bottom one. On the fourth example, the bottom edge gives 49, but the answer is 63. A dropped point here is one on or *below* the line.
 
 Use 64-bit integers. The `random-large` test has an answer above 50 trillion.
 

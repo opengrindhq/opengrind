@@ -5,7 +5,14 @@ using namespace std;
 class Solution {
     typedef pair<long long, long long> Point;
 
-    vector<Point> upperHull(const vector<Point>& points) {
+public:
+    long long minTime(vector<int>& skill, vector<int>& mana) {
+        int n = skill.size(), m = mana.size();
+        vector<long long> prefix(n + 1, 0);
+        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
+        // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
+        vector<Point> points;
+        for (int i = 0; i < n; i++) points.push_back(make_pair(prefix[i], prefix[i + 1]));
         vector<Point> hull;
         for (const Point& p : points) {
             while (hull.size() >= 2) {
@@ -18,18 +25,6 @@ class Solution {
             }
             hull.push_back(p);
         }
-        return hull;
-    }
-
-public:
-    long long minTime(vector<int>& skill, vector<int>& mana) {
-        int n = skill.size(), m = mana.size();
-        vector<long long> prefix(n + 1, 0);
-        for (int i = 0; i < n; i++) prefix[i + 1] = prefix[i] + skill[i];
-        // Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
-        vector<Point> points;
-        for (int i = 0; i < n; i++) points.push_back(make_pair(prefix[i], prefix[i + 1]));
-        vector<Point> hull = upperHull(points);
         long long total = 0;
         for (int j = 0; j + 1 < m; j++) {
             long long a = mana[j], b = mana[j + 1];

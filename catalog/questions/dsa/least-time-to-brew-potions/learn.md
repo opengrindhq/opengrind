@@ -21,12 +21,12 @@ Each wizard is one fixed point, and the two manas only decide which point wins. 
 
 ## Traps
 
-- **Starting when the first wizard is free.** A later wizard may still be busy. On `one-pair` this gives 38, and the answer is 41. Let them run `first-wizard-only`.
+- **Starting when the first wizard is free.** A later wizard may still be busy. Let them run `one-pair`: this gives 58, and the answer is 65.
 - **Starting when the whole row is free.** The potions then never overlap, which wastes time. On `example-1` this gives 30, and the answer is 26.
 - **Letting a potion wait between wizards.** That is a different question with a smaller answer. On `falling-skill` it gives 205, and the answer is 223.
-- **Trusting the slowest wizard.** The largest skill doesn't always set the wait, because the manas matter too. On `example-4` this gives 49, and the answer is 54.
-- **Skipping the last wizard.** Let them run `last-wizard-skipped`. It fails on `last-wizard-binds`.
-- **Keeping the wrong edge of the points.** The bottom edge gives 42 on `example-4`, and the answer is 54.
+- **Trusting the slowest wizard.** The largest skill doesn't always set the wait, because the manas matter too. On `example-4` this gives 59, and the answer is 63.
+- **Skipping the last wizard.** The last one often decides the wait. Let them run `last-wizard-binds`: this gives 102, and the answer is 201.
+- **Keeping the wrong edge of the points.** The bottom edge gives 49 on `example-4`, and the answer is 63.
 
 ## Prerequisites
 

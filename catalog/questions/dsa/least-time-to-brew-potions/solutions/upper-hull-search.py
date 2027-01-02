@@ -1,4 +1,10 @@
-def upper_hull(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+def min_time(skill: list[int], mana: list[int]) -> int:
+    n = len(skill)
+    prefix = [0] * (n + 1)
+    for i, s in enumerate(skill):
+        prefix[i + 1] = prefix[i] + s
+    # Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
+    points = [(prefix[i], prefix[i + 1]) for i in range(n)]
     hull = []
     for p in points:
         while len(hull) >= 2:
@@ -9,16 +15,6 @@ def upper_hull(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
                 break
             hull.pop()
         hull.append(p)
-    return hull
-
-
-def min_time(skill: list[int], mana: list[int]) -> int:
-    n = len(skill)
-    prefix = [0] * (n + 1)
-    for i, s in enumerate(skill):
-        prefix[i + 1] = prefix[i] + s
-    # Wizard i is the point (prefix[i], prefix[i + 1]). Only points on the upper hull can give the largest gap.
-    hull = upper_hull([(prefix[i], prefix[i + 1]) for i in range(n)])
     total = 0
     for j in range(len(mana) - 1):
         a, b = mana[j], mana[j + 1]
