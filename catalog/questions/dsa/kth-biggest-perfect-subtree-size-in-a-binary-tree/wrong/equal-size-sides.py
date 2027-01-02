@@ -6,12 +6,14 @@ def kth_largest_perfect_subtree(root: TreeNode, k: int) -> int:
         if node is None:
             return 0
         if node.left is None and node.right is None:
-            sizes.append(1)
-            return 1
+            size = 1
+            sizes.append(size)
+            return size
         left, right = count(node.left), count(node.right)
+        size = left + right + 1
         if node.left is not None and node.right is not None and left == right:
-            sizes.append(left + right + 1)
-        return left + right + 1
+            sizes.append(size)
+        return size
 
     count(root)
     sizes.sort(reverse=True)
