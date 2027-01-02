@@ -23,7 +23,7 @@ When a stretch takes in one letter, only a forbidden string that ends at that le
 - **Starting on the forbidden string's first letter.** The string is still inside. Ask them to read the stretch out loud. Let them run `pair-then-b`.
 - **Letting the start move back.** A longer string can end later and start earlier. Ask whether it is still inside the stretch. Let them run `long-string-inside-short`.
 - **Looking up pieces of the longest length only.** Shorter strings slip through. Let them run `example-4`.
-- **Forgetting to add one to the length.** From `start` to `end`, both letters count. Let them run `one-letter-kept`.
+- **Forgetting to add one to the length.** The first and the last letter of the stretch both count. Let them run `one-letter-kept`.
 
 ## Prerequisites
 

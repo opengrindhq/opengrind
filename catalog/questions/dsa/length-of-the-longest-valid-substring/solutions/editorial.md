@@ -24,7 +24,7 @@ The picture below does those lookups on the first example. Watch what a match te
 
 A matching piece that starts at `hit` rules out every stretch that starts at `hit` or earlier and reaches this letter. So `start` moves to `hit + 1`. If several strings end here, the one that starts last decides. Nothing ruled out can become valid later, because a longer stretch still holds the string.
 
-This is a sliding window: both ends of the stretch only ever move right. The picture below runs it. Each step settles one column of the grid: one stretch is measured in blue, shorter ones are grey, and the spoiled ones are crossed out.
+This is a sliding window: both ends of the stretch only ever move right. The picture below runs it. Each step settles one column of the grid: one stretch is measured in blue, or green when it is a new longest. Shorter ones are grey, and the spoiled ones are crossed out.
 
 <figure data-figure="slide"></figure>
 
