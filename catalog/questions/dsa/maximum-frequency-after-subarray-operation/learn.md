@@ -21,12 +21,14 @@ One shift turns only one value into `k`, and it spoils every `k` in its block. S
 
 ## Traps
 
-- **Counting a value everywhere.** Ask what happens to a `k` between two copies of the value. Let them run `block-with-target-inside`.
-- **Dropping the block at every `k`.** Ask whether losing one can be worth it. Let them run `example-4`.
+A target here is a copy of the value k.
+
+- **Counting a value everywhere.** Ask what happens to a target between two copies of the value. Let them run `block-with-target-inside`.
+- **Dropping the block at every target.** Ask whether losing one can be worth it. Let them run `example-4`.
 - **Letting the gain fall below 0.** Ask: "Would a new block starting here do better?" Let them run `edge-values`.
 - **Returning the last gain.** The gain can fall after its peak, so the best must be kept apart. Let them run `example-3`.
-- **Forgetting the copies of `k` outside the block.** The gain is only the change. Let them run `example-2`.
-- **Scanning for `k` itself.** That counts its copies twice. Let them run `all-target`.
+- **Forgetting the targets outside the block.** The gain is only the change. Let them run `example-2`.
+- **Scanning for the target itself.** That counts its copies twice. Let them run `all-target`.
 
 ## Prerequisites
 

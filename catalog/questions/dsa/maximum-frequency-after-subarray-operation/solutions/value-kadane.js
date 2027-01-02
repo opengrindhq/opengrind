@@ -15,7 +15,8 @@ function maxFrequency(nums, k) {
         if (!present[v] || v === k) continue;
         // Score +1 for each copy of v, -1 for each copy of k, and find the best run.
         let current = 0;
-        for (const a of nums) {
+        for (let i = 0; i < nums.length; i++) {
+            const a = nums[i];
             if (a === v) {
                 current++;
                 bestGain = Math.max(bestGain, current);

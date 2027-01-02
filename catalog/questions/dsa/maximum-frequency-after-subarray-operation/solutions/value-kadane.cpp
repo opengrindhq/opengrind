@@ -16,7 +16,8 @@ public:
             if (!present[v] || v == k) continue;
             // Score +1 for each copy of v, -1 for each copy of k, and find the best run.
             int current = 0;
-            for (int a : nums) {
+            for (int i = 0; i < (int)nums.size(); i++) {
+                int a = nums[i];
                 if (a == v) {
                     current++;
                     bestGain = max(bestGain, current);
