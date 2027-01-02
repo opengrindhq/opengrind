@@ -14,12 +14,12 @@ public:
         vector<vector<int>> pairs;
         for (int j : order) {
             int start = intervals[j][0];
-            vector<int> kept;
+            vector<int> running;
             for (int k : active) {
-                if (intervals[k][1] > start) kept.push_back(k);
+                if (intervals[k][1] > start) running.push_back(k);
             }
-            active = kept;
-            for (int k : active) pairs.push_back({min(k, j), max(k, j)});
+            for (int k : running) pairs.push_back({min(k, j), max(k, j)});
+            active = running;
             active.push_back(j);
         }
         return pairs;

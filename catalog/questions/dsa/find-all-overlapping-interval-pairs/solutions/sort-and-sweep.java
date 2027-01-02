@@ -8,8 +8,12 @@ class Solution {
         List<List<Integer>> pairs = new ArrayList<>();
         for (int j : order) {
             int start = intervals[j][0];
-            active.removeIf(k -> intervals[k][1] <= start);
-            for (int k : active) pairs.add(List.of(Math.min(k, j), Math.max(k, j)));
+            List<Integer> running = new ArrayList<>();
+            for (int k : active) {
+                if (intervals[k][1] > start) running.add(k);
+            }
+            for (int k : running) pairs.add(List.of(Math.min(k, j), Math.max(k, j)));
+            active = running;
             active.add(j);
         }
         return pairs;

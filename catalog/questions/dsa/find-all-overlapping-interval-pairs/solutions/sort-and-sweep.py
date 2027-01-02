@@ -4,8 +4,8 @@ def find_overlapping_pairs(intervals: list[list[int]]) -> list[list[int]]:
     pairs = []
     for j in order:
         start = intervals[j][0]
-        active = [k for k in active if intervals[k][1] > start]
-        for k in active:
+        running = [k for k in active if intervals[k][1] > start]
+        for k in running:
             pairs.append([min(k, j), max(k, j)])
-        active.append(j)
+        active = running + [j]
     return pairs
