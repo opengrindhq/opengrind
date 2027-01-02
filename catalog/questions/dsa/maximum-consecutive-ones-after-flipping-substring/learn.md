@@ -21,10 +21,10 @@ A block of ones ends only at a zero left alone or at an edge. The zeros flipped 
 
 ## Traps
 
-- **Reading `k` as a count of zeros.** Ask how far apart the two zeros are. Let them run `spread-zeros-trap`.
+- **Reading k as a count of zeros.** Ask how far apart the two zeros are. Let them run `spread-zeros-trap`.
 - **Measuring a group as last minus first.** It misses one box, so a group one box too wide slips in. Let them run `example-4`: it returns 8, not 6.
 - **No zeros at all.** The walk never starts, and the best stays 0. Let them run `all-ones`.
-- **Using 0 for the left edge.** The edge sits just before position 0, so it is `-1`. Let them run `zero-at-start`.
+- **Using 0 for the left edge.** The edge sits just before position 0, so it is -1. Let them run `zero-at-start`.
 
 ## Prerequisites
 
