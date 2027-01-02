@@ -22,7 +22,7 @@ Only the digit sum and the digit product decide whether a number is beautiful. T
 
 ## Traps
 
-- **Multiplying in the zeros in front.** Then 11 looks like 011 with product 0, and it is counted. Let them run `no-answer-range` with both limits written in three digits. Nothing there is beautiful, but this code counts nine numbers.
+- **Multiplying in the zeros in front.** Then 11 looks like 011 with product 0, and it is counted. Let them run `first-thousand`. This code says all 1000 numbers are beautiful, but only 334 are.
 - **Taking off the count up to l itself.** That drops l when l is beautiful. Let them run `starts-on-beautiful`.
 - **Forgetting the limit itself.** It never drops below itself, so it is in no group. Let them run `example-4`, where 22 goes missing.
 - **Treating product 0 as not beautiful.** Every sum divides 0. Let them run `zero-digit`.
