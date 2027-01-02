@@ -1,10 +1,10 @@
-You are given `n` items. Item `i` has cost `costs[i]` and type `types[i]`, where the type is 0 or 1.
+You are given `n` items. Item `i` costs `costs[i]` and has type `types[i]`, which is 0 or 1. Each item can be selected at most once, in any order.
 
-You have a budget `budget`. Each item can be selected at most once. If you select at least one item of type 1, you also pay a one-time fee of `fee`, paid once however many type-1 items you select. Selecting only type-0 items costs no fee.
+The items you select must be paid for from `budget`. You pay the sum of their costs. If you select one or more items of type 1, you also pay `fee`, once, however many type-1 items you select. With only type-0 items there is no fee.
 
-The amount paid is the total cost of the selected items, plus `fee` when a type-1 item is selected. That amount must not exceed `budget`.
+Return the largest number of items you can select without paying more than `budget`. If nothing fits, return 0.
 
-Return the largest number of items you can select.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
