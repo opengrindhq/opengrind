@@ -61,8 +61,13 @@ function markShortestEdges(n, edges) {
     const fromStart = shortestFrom(0);
     const fromEnd = shortestFrom(n - 1);
     const best = fromStart[n - 1];
-    if (best === Infinity) return edges.map(() => false);
-    return edges.map(([a, b, w]) =>
-        fromStart[a] + w + fromEnd[b] === best || fromStart[b] + w + fromEnd[a] === best
-    );
+    const answer = new Array(edges.length).fill(false);
+    if (best === Infinity) return answer;
+    for (let i = 0; i < edges.length; i++) {
+        const [a, b, w] = edges[i];
+        const oneWay = fromStart[a] + w + fromEnd[b];
+        const otherWay = fromStart[b] + w + fromEnd[a];
+        answer[i] = oneWay === best || otherWay === best;
+    }
+    return answer;
 }

@@ -43,7 +43,9 @@ public:
         if (best >= INF) return answer;
         for (size_t i = 0; i < edges.size(); i++) {
             long long a = edges[i][0], b = edges[i][1], w = edges[i][2];
-            answer[i] = fromStart[a] + w + fromEnd[b] == best || fromStart[b] + w + fromEnd[a] == best;
+            long long oneWay = fromStart[a] + w + fromEnd[b];
+            long long otherWay = fromStart[b] + w + fromEnd[a];
+            answer[i] = oneWay == best || otherWay == best;
         }
         return answer;
     }

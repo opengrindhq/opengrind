@@ -24,9 +24,11 @@ def mark_shortest_edges(n: int, edges: list[list[int]]) -> list[bool]:
     from_start = shortest_from(0)
     from_end = shortest_from(n - 1)
     best = from_start[n - 1]
+    answer = [False] * len(edges)
     if best == float("inf"):
-        return [False] * len(edges)
-    return [
-        from_start[a] + w + from_end[b] == best or from_start[b] + w + from_end[a] == best
-        for a, b, w in edges
-    ]
+        return answer
+    for i, (a, b, w) in enumerate(edges):
+        one_way = from_start[a] + w + from_end[b]
+        other_way = from_start[b] + w + from_end[a]
+        answer[i] = one_way == best or other_way == best
+    return answer
