@@ -1,17 +1,21 @@
 function squareFreeSubsets(nums) {
     const MOD = 1000000007;
-    const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+    const PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
     const counts = new Array(31).fill(0);
     for (const v of nums) {
         counts[v]++;
     }
-    const full = 1 << primes.length;
-    const ways = new Array(full).fill(0);
-    ways[0] = 1;
+    const values = [];
     for (let v = 2; v <= 30; v++) {
-        if (counts[v] === 0) {
-            continue;
+        if (counts[v] > 0) {
+            values.push(v);
         }
+    }
+    // A prime that divides no value never needs a bit.
+    const primes = PRIMES.filter((p) => values.some((v) => v % p === 0));
+    const ways = new Array(1 << primes.length).fill(0);
+    ways[0] = 1;
+    for (const v of values) {
         let mask = 0;
         let squareFree = true;
         for (let i = 0; i < primes.length; i++) {
@@ -27,8 +31,10 @@ function squareFreeSubsets(nums) {
         if (!squareFree) {
             continue;
         }
-        for (let used = full - 1; used >= 0; used--) {
+        // Only one copy of v can be picked, since copies share every prime; each copy is a separate choice.
+        for (let used = 0; used < ways.length; used++) {
             if ((used & mask) === 0) {
+                // Below 10^9 * 1000, so this stays an exact number.
                 ways[used | mask] = (ways[used | mask] + ways[used] * counts[v]) % MOD;
             }
         }
@@ -37,10 +43,10 @@ function squareFreeSubsets(nums) {
     for (const w of ways) {
         total = (total + w) % MOD;
     }
-    let power = 1n;
+    let withOnes = total;
     for (let i = 0; i < counts[1]; i++) {
-        power = (power * 2n) % 1000000007n;
+        withOnes = (withOnes * 2) % MOD;
     }
-    const product = (BigInt(total) * power) % 1000000007n;
-    return Number((product - 1n + 1000000007n) % 1000000007n);
+    const answer = (withOnes - 1 + MOD) % MOD;
+    return answer;
 }

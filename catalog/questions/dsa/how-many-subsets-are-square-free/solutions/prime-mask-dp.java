@@ -1,22 +1,37 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     public int squareFreeSubsets(int[] nums) {
         final long MOD = 1000000007L;
-        int[] primes = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
+        final int[] PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29};
         long[] counts = new long[31];
         for (int v : nums) {
             counts[v]++;
         }
-        int full = 1 << primes.length;
-        long[] ways = new long[full];
-        ways[0] = 1;
+        List<Integer> values = new ArrayList<>();
         for (int v = 2; v <= 30; v++) {
-            if (counts[v] == 0) {
-                continue;
+            if (counts[v] > 0) {
+                values.add(v);
             }
+        }
+        // A prime that divides no value never needs a bit.
+        List<Integer> primes = new ArrayList<>();
+        for (int p : PRIMES) {
+            for (int v : values) {
+                if (v % p == 0) {
+                    primes.add(p);
+                    break;
+                }
+            }
+        }
+        long[] ways = new long[1 << primes.size()];
+        ways[0] = 1;
+        for (int v : values) {
             int mask = 0;
             boolean squareFree = true;
-            for (int i = 0; i < primes.length; i++) {
-                int p = primes[i];
+            for (int i = 0; i < primes.size(); i++) {
+                int p = primes.get(i);
                 if (v % (p * p) == 0) {
                     squareFree = false;
                     break;
@@ -28,7 +43,8 @@ class Solution {
             if (!squareFree) {
                 continue;
             }
-            for (int used = full - 1; used >= 0; used--) {
+            // Only one copy of v can be picked, since copies share every prime; each copy is a separate choice.
+            for (int used = 0; used < ways.length; used++) {
                 if ((used & mask) == 0) {
                     ways[used | mask] = (ways[used | mask] + ways[used] * counts[v]) % MOD;
                 }
@@ -38,10 +54,11 @@ class Solution {
         for (long w : ways) {
             total = (total + w) % MOD;
         }
-        long power = 1;
-        for (long i = 0; i < counts[1]; i++) {
-            power = power * 2 % MOD;
+        long withOnes = total;
+        for (int i = 0; i < counts[1]; i++) {
+            withOnes = withOnes * 2 % MOD;
         }
-        return (int) ((total * power % MOD - 1 + MOD) % MOD);
+        long answer = (withOnes - 1 + MOD) % MOD;
+        return (int) answer;
     }
 }
