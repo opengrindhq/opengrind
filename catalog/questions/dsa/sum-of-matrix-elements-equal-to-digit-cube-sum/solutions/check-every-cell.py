@@ -3,7 +3,15 @@ def digit_cube_total(matrix: list[list[int]]) -> int:
     found = False
     for i, row in enumerate(matrix):
         for j, value in enumerate(row):
-            if sum(int(d) ** 3 for d in str(value)) == value:
-                total += i * i + j * j
+            cubes = 0
+            rest = value
+            while rest > 0:
+                digit = rest % 10
+                cube = digit * digit * digit
+                cubes += cube
+                rest //= 10
+            if cubes == value:
+                added = i * i + j * j
+                total += added
                 found = True
     return total if found else -1
