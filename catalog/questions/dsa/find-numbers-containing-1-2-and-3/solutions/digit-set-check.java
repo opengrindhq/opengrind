@@ -1,12 +1,17 @@
 class Solution {
     public int[] findNumbers(int[] nums) {
-        TreeSet<Integer> found = new TreeSet<>();
+        TreeSet<Integer> found = new TreeSet<>();  // holds each number once, in increasing order
         for (int n : nums) {
-            String s = String.valueOf(n);
-            if (s.indexOf('1') >= 0 && s.indexOf('2') >= 0 && s.indexOf('3') >= 0) {
+            String digits = String.valueOf(n);
+            String missing = "";
+            for (char d : new char[] {'1', '2', '3'}) {
+                if (digits.indexOf(d) < 0) missing += d;
+            }
+            if (missing.isEmpty()) {
                 found.add(n);
             }
         }
-        return found.stream().mapToInt(Integer::intValue).toArray();
+        int[] answer = found.stream().mapToInt(Integer::intValue).toArray();
+        return answer;
     }
 }

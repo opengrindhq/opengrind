@@ -2,6 +2,8 @@ def find_numbers(nums: list[int]) -> list[int]:
     found = set()
     for n in nums:
         digits = set(str(n))
-        if {'1', '2', '3'} <= digits:
+        missing = [d for d in '123' if d not in digits]
+        if not missing:
             found.add(n)
-    return sorted(found)
+    answer = sorted(found)
+    return answer
