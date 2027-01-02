@@ -1,13 +1,15 @@
-You are given an integer array `arr` of length `n`.
+You are given an integer array `arr`.
 
-For every position `i`, find two values:
+For each position `i`, find two values:
 
-- the value of the nearest element to the left of `i` that is strictly smaller than `arr[i]`;
-- the value of the nearest element to the right of `i` that is strictly smaller than `arr[i]`.
+- the nearest value to the left of `i` that is strictly smaller than `arr[i]`;
+- the nearest value to the right of `i` that is strictly smaller than `arr[i]`.
 
-If no such element exists on that side, the value for that side is 0.
+If a side has no such value, use 0 for that side.
 
-For each position, take the absolute difference between its left value and its right value. Return the largest of these differences over all positions.
+<figure data-figure="question"></figure>
+
+The difference at a position is the absolute difference between its two values. Return the largest difference over all positions.
 
 ## Constraints
 

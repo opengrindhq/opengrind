@@ -1,22 +1,36 @@
 class Solution {
+    private int[] smallerOnLeft(int[] arr) {
+        int[] left = new int[arr.length];
+        Deque<Integer> stack = new ArrayDeque<>(); // positions whose values rise from bottom to top
+        for (int i = 0; i < arr.length; i++) {
+            int value = arr[i];
+            while (!stack.isEmpty() && arr[stack.peek()] >= value) stack.pop();
+            if (!stack.isEmpty()) left[i] = arr[stack.peek()];
+            stack.push(i);
+        }
+        return left;
+    }
+
+    private int[] smallerOnRight(int[] arr) {
+        int[] right = new int[arr.length];
+        Deque<Integer> stack = new ArrayDeque<>();
+        for (int i = arr.length - 1; i >= 0; i--) {
+            int value = arr[i];
+            while (!stack.isEmpty() && arr[stack.peek()] >= value) stack.pop();
+            if (!stack.isEmpty()) right[i] = arr[stack.peek()];
+            stack.push(i);
+        }
+        return right;
+    }
+
     public int maxNearestSmallerDiff(int[] arr) {
-        int n = arr.length;
-        int[] left = new int[n];
-        int[] right = new int[n];
-        Deque<Integer> st = new ArrayDeque<>();
-        for (int i = 0; i < n; i++) {
-            while (!st.isEmpty() && arr[st.peek()] >= arr[i]) st.pop();
-            if (!st.isEmpty()) left[i] = arr[st.peek()];
-            st.push(i);
-        }
-        st.clear();
-        for (int i = n - 1; i >= 0; i--) {
-            while (!st.isEmpty() && arr[st.peek()] >= arr[i]) st.pop();
-            if (!st.isEmpty()) right[i] = arr[st.peek()];
-            st.push(i);
-        }
+        int[] left = smallerOnLeft(arr);
+        int[] right = smallerOnRight(arr);
         int best = 0;
-        for (int i = 0; i < n; i++) best = Math.max(best, Math.abs(left[i] - right[i]));
+        for (int i = 0; i < arr.length; i++) {
+            int difference = Math.abs(left[i] - right[i]);
+            best = Math.max(best, difference);
+        }
         return best;
     }
 }
