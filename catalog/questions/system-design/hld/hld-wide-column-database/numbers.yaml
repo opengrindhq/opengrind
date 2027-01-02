@@ -1,0 +1,193 @@
+# The wide-column database's numbers. Each one shows only where it decides something; the
+# outline names which step shows which. Values given are assumptions, and the page says so.
+given:
+  - id: row_count
+    label: Messages in the table today
+    value: 100000000000
+    unit: messages
+  - id: row_bytes
+    label: One message's row, with all its cells
+    value: 1000
+    unit: bytes
+  - id: new_rows_day
+    label: New messages a day
+    value: 200000000
+    unit: messages a day
+  - id: writes_per_row
+    label: Writes for each message, with reactions and receipts
+    value: 5
+    unit: writes
+  - id: copies
+    label: Copies of every tablet
+    value: 3
+    unit: copies
+  - id: disk_bytes
+    label: The disk in one server
+    value: 5000000000000
+    unit: bytes
+  - id: server_room
+    label: What we put on one server, leaving room to merge files and take over
+    value: 3000000000000
+    unit: bytes
+  - id: tablet_bytes
+    label: A tablet just after a split
+    value: 10000000000
+    unit: bytes
+  - id: split_bytes
+    label: The size at which a tablet splits
+    value: 20000000000
+    unit: bytes
+  - id: unsplit_bytes
+    label: A tablet left to grow ten times further
+    value: 200000000000
+    unit: bytes
+  - id: meta_entry_bytes
+    label: One tablet's line in the metadata table
+    value: 200
+    unit: bytes
+  - id: copy_rate
+    label: How fast we let a server copy, so readers don't feel it
+    value: 100
+    unit: MB a second
+  - id: export_readers
+    label: Readers the nightly export runs side by side
+    value: 100
+    unit: readers
+  - id: reader_rate
+    label: How fast one export reader reads
+    value: 100
+    unit: MB a second
+  - id: lease_s
+    label: How long a leader's lease lasts
+    value: 3
+    unit: seconds
+  - id: vote_s
+    label: Time for the vote, and for waiting out clock differences
+    value: 1
+    unit: seconds
+  - id: retry_s
+    label: Time for a caller to notice and try again
+    value: 1
+    unit: seconds
+  - id: allowed_stop_s
+    label: How long a conversation may stop after a server dies
+    value: 10
+    unit: seconds
+  - id: gone_wait_min
+    label: How long a silent server is given before we copy it again
+    value: 10
+    unit: minutes
+  - id: leader_rate
+    label: Writes a second one tablet's leader takes
+    value: 10000
+    unit: writes a second
+  - id: group_members
+    label: People in one huge group chat
+    value: 5000
+    unit: people
+  - id: group_msgs
+    label: Messages a second in that group at its busiest
+    value: 10
+    unit: messages a second
+
+sums:
+  - id: table_bytes
+    label: One copy of the whole table
+    formula: row_count * row_bytes
+    unit: bytes
+    how: each message times the size of its row
+  - id: servers
+    label: Servers that hold the three copies
+    formula: ceil(table_bytes * copies / server_room)
+    unit: servers
+    how: three copies of the table, divided by what we put on one server
+  - id: day_bytes
+    label: New bytes a day, all copies counted
+    formula: new_rows_day * row_bytes * copies
+    unit: bytes
+    how: the day's new messages times a row's size, kept three times
+  - id: days_per_server
+    label: How often the table fills another server
+    formula: server_room / day_bytes
+    unit: days
+    how: what we put on one server, divided by the bytes a day adds
+  - id: scan_hours
+    label: How long an export takes to read the table
+    formula: round(table_bytes / (export_readers * reader_rate * MB) / HOUR)
+    unit: hours
+    how: one copy of the table, divided by what all the readers take in an hour, to the nearest hour
+  - id: tablet_count
+    label: Tablets in the table, at most
+    formula: table_bytes / tablet_bytes
+    unit: tablets
+    how: one copy of the table, if every tablet were as small as just after a split
+  - id: copies_per_server
+    label: Tablet copies on one server, at most
+    formula: tablet_count * copies / servers
+    unit: copies
+    how: every tablet three times, shared among the servers
+  - id: metadata_bytes
+    label: The metadata table
+    formula: tablet_count * meta_entry_bytes
+    unit: bytes
+    how: one line for each tablet
+  - id: server_writes
+    label: Writes a second on one server, on average, all copies counted
+    formula: round(new_rows_day * writes_per_row * copies / DAY / servers / 50) * 50
+    unit: writes a second
+    how: the day's messages and their later writes, three times, spread over the day and the servers, to the nearest 50
+  - id: failover_s
+    label: How long a tablet stops when its leader dies
+    formula: lease_s + vote_s + retry_s
+    unit: seconds
+    how: the lease runs out, then the vote, then the caller tries again
+  - id: copy_s
+    label: Time to copy a tablet just after a split
+    formula: tablet_bytes / (copy_rate * MB)
+    unit: seconds
+    how: its size divided by the speed we allow
+  - id: copy_full_s
+    label: Time to copy a tablet about to split
+    formula: split_bytes / (copy_rate * MB)
+    unit: seconds
+    how: its size divided by the speed we allow
+  - id: copy_unsplit_min
+    label: Time to copy a tablet that never split
+    formula: round(unsplit_bytes / (copy_rate * MB) / 60)
+    unit: minutes
+    how: its size divided by the speed we allow
+  - id: fill_hours
+    label: Time to fill a new server
+    formula: round(server_room / (copy_rate * MB) / HOUR)
+    unit: hours
+    how: what we put on one server, divided by the speed we allow
+  - id: splits_in_scan
+    label: Splits while one export runs
+    formula: round(new_rows_day * row_bytes / tablet_bytes * scan_hours / 24)
+    unit: splits
+    how: each split adds one small tablet's worth of new messages, and the export sees its share of the day
+  - id: rebuild_min
+    label: Time to copy a dead server's tablets onto the others
+    formula: round(server_room / (servers - 1) / (copy_rate * MB) / 60)
+    unit: minutes
+    how: what it held, shared evenly by all the servers left, each copying at the speed we allow
+  - id: loss_window_min
+    label: From a server's death until its copies exist again
+    formula: gone_wait_min + rebuild_min
+    unit: minutes
+    how: the wait before we call it dead, then the copying
+  - id: servers_left
+    label: Servers left when one of three buildings is dark
+    formula: round(servers * 2 / 3)
+    unit: servers
+    how: two thirds of them
+  - id: crowded_bytes
+    label: On each server left, if the dark building's copies were made again
+    formula: table_bytes * copies / servers_left
+    unit: bytes
+    how: all three copies of the table, on two thirds of the servers
+  - id: receipts_rate
+    label: Read receipts a second in the huge group
+    formula: group_members * group_msgs
+    unit: writes a second
+    how: each person marks each message as read

@@ -1,0 +1,253 @@
+# The interviewer's notes for the wide-column database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the database behind a messaging company's chat history. It stores every message ever
+  sent, and each message is a row with its own mix of columns. People read their conversations in order, and
+  a nightly job reads the whole table. A write we've confirmed must never vanish, and the nightly job must
+  never skip rows without saying so. Where would you start?
+clarifications:
+- ask: What is one row, and what is its key?
+  answer: One message. Its key is the conversation and the message's number in it, which the chat service gives
+    it.
+- ask: What columns does a row have?
+  answer: It varies. A text, a photo, a caption, who has read it, each person's reaction. Most rows have only
+    a few.
+- ask: How do people read?
+  answer: Mostly one conversation's newest messages. Sometimes a run of many conversations. And every night
+    a job exports the whole table.
+  shows: question
+- ask: How big is the table, and how fast does it grow?
+  answer: '{{row_count}} today, about {{row_bytes}} each. It grows by {{new_rows_day}}.'
+- ask: How much fits on one server?
+  answer: A disk of {{disk_bytes}}. Say you'd put {{server_room}} on it, and keep the rest free for merging files
+    and for taking over from a dead server.
+- ask: What must a confirmed write survive?
+  answer: Losing any one server for good, or a whole data centre building for a while. Assume three buildings
+    close to each other.
+- ask: May a conversation stop for a while when a server dies?
+  answer: Yes, up to {{allowed_stop_s}}. But never show an old answer as if it were the newest.
+- ask: How many writes are there?
+  answer: About {{writes_per_row}} for each message, counting edits, reactions and read receipts. Spread out,
+    that isn't much for one server.
+- ask: Must the nightly export show one exact moment?
+  answer: No. Every row that was there the whole time must be in it, once. Rows added or deleted meanwhile may
+    go either way.
+- ask: Do changes cover several rows at once?
+  answer: No. One row at a time is enough, but all of a row's change must be there or none of it.
+- ask: Do we need a second region, or search inside messages?
+  answer: Not today.
+path:
+- phase: 'Scope: a row, the ranges, what must survive'
+  minutes: 5
+  steps: []
+- phase: 'One server: the order of rows, their columns, a safe write'
+  minutes: 8
+  steps:
+  - sorted-rows
+  - cells
+  - sort-in-memory
+  - log-first
+- phase: 'Many servers: cutting the list, and finding a key'
+  minutes: 8
+  steps:
+  - tablets
+  - find-tablet
+- phase: 'Failures: a dead server, and one that is only cut off'
+  minutes: 12
+  steps:
+  - three-copies
+  - one-leader
+- phase: 'Change under load: growth, a new server, the long read'
+  minutes: 12
+  steps:
+  - split
+  - add-server
+  - whole-scan
+probes:
+- step: sorted-rows
+  first: Somebody opens a chat with fifty thousand messages. What does your database read?
+  push:
+  - And if I want everything one person ever sent?
+  good: Rows are sorted by conversation, then message number, so it starts at the conversation's end and walks
+    back a page. Says that a read by person doesn't follow the key's order, so it would need a second table
+    sorted that way.
+- step: cells
+  first: Two people react to the same message in the same instant. What's stored?
+  push:
+  - Next month we add polls. What changes in the database?
+  good: Each column of a row is its own sorted entry, so the two reactions are two entries and both are kept.
+    A new feature is a new column name, and nothing is declared. Knows the database no longer checks what
+    a row holds.
+- step: log-first
+  first: I pull the plug a second after someone saw "sent". Walk me through the next start.
+  push:
+  - How long does that start take if the server has run for a month?
+  good: The write was on disk before "sent". The server reads that file from the last write that reached a
+    finished sorted file, and rebuilds what was in memory. Only the tail is read, so a month of running doesn't
+    matter. Writes that arrive together share one wait for the disk.
+- step: tablets
+  first: One copy is {{table_bytes}}. How do you share it out?
+  push:
+  - Why not hash the key? It's simpler and the load is even.
+  - What kind of key would ruin your plan?
+  good: Cuts the sorted list into ranges, about {{tablet_bytes}} each, many to a server. Hashing every key scatters
+    a conversation, and hashing the conversation loses runs of many. Sees that keys which count upwards
+    send every new row to the last range.
+- step: find-tablet
+  first: A caller wants one key. How does it know which server to ask?
+  push:
+  - Its information is an hour old. What goes wrong?
+  - And how does it find the list itself?
+  good: A small list of ranges and servers, about {{metadata_bytes}}, remembered by each caller. A server checks
+    that the key is in a range it holds and refuses otherwise, so an old list costs one trip and never gives
+    a wrong answer. Callers are set up with the addresses of the servers that hold the list.
+- step: three-copies
+  first: The server that took the write is destroyed. Show me that the message is still there.
+  push:
+  - One of the two left never received it. What stops that one from taking over?
+  - A server cut off for an hour comes back with a longer log than anyone. Can it take over?
+  good: A write is confirmed on two of three. Taking over needs two votes, and nobody votes for a log that's behind.
+    Behind compares the election number of the last entry first, and only then the length, so a longer log
+    full of unconfirmed entries loses. Any two of three overlap, so a winner has every confirmed write.
+- step: one-leader
+  first: The old one in charge isn't dead. It just can't reach the others. Someone reads from it. What do they
+    see?
+  push:
+  - How can it know, if no message reaches it?
+  - Its clock runs slow. Does your answer still hold?
+  good: 'It may answer only for a short time, here {{lease_s}}, which it must keep renewing with a majority. Those
+    who renew promise not to vote until that time is over. It counts from when it sent, they count from when
+    they received, plus a margin for clocks that run at different speeds. A failover takes about {{failover_s}},
+    inside {{allowed_stop_s}}. Asking a second copy on each read also works, and costs a trip.'
+- step: split
+  first: One piece has grown to {{split_bytes}}. Cut it in two while people write to it.
+  push:
+  - The machine in charge dies halfway through. What state are we in?
+  - For a second, could two machines both accept a write to the same key?
+  good: The cut is an entry in the piece's own log, so every copy cuts between the same two writes. After
+    a crash, either two copies have the entry and the cut stands, or it may never have happened. The whole piece
+    takes no writes after that entry, and earlier promises cover both halves, so two never own one key.
+- step: add-server
+  first: An empty server arrives, and the others are nearly full. What happens next?
+  push:
+  - Messages keep coming while you copy. How is the new copy complete?
+  - When does the new copy start to count, and when does the old one stop?
+  good: Sends the files as of one log entry, then the entries since. The new copy counts only once it has caught
+    up, and the old one leaves after that. Copying is held to a speed readers don't feel, and the server fills
+    in about {{fill_hours}}. A dead server is rebuilt the same way, and its dead copies are taken off the list.
+- step: whole-scan
+  first: The nightly export said "done", no read failed, and some rows are missing. Nobody deleted anything.
+    How?
+  push:
+  - How would the job notice?
+  - A block on one disk is damaged. What does the job report?
+  good: Finds that a piece was cut after the job took its list, so the old name covered fewer keys. Each answer
+    must say which keys it covered, the next request starts there, and the job is done only when the ranges
+    join from the first key to the end. Anything unreadable is an error. Damaged blocks are caught by checksums
+    and fetched from another copy.
+- step: building-down
+  first: A whole building loses power. What happens in the first minute, and what should not happen in the next hour?
+  push:
+  - How full would the other servers get?
+  good: About a third of the pieces elect new leaders at once, and each server left leads half as many again.
+    Writes go on with two copies. Nobody starts copying the lost third, since it comes back, and each server
+    left would hold {{crowded_bytes}} of its {{disk_bytes}}.
+- step: busy-tablet
+  first: One group chat with {{group_members}} melts a server. What do you do?
+  good: 'Works out that read receipts are the load: {{receipts_rate}} against the {{leader_rate}} one leader takes.
+    Cutting the range doesn''t help, because new rows land at one end. Moves each person''s "read up to" into
+    a row keyed by person, so those writes spread. Says what that costs: "who has read this?" is now a read for each person.'
+- step: timed-out
+  first: A save times out. The app sends it again. Is that safe?
+  good: No answer means unknown, not failed. Setting the same value again is harmless unless someone changed
+    it in between. Then the save needs a condition, checked and written by the leader in one step, such as "only if it was never
+    written". A deleted value counts as written, or the retry brings it back.
+- step: deletes
+  first: Your files never change. So how does a message get deleted?
+  good: A marker with a higher number hides older values. A merge may drop the marker only when no older file could
+    still hold the value, or the message comes back. Says by when the text is really gone from disk.
+wrong_roads:
+- says: Hash every row's key across the servers
+  exposes: A short range then asks every server, and so does the order people read in.
+- says: Confirm the write, then copy it to the others
+  exposes: A server that dies in between takes a confirmed message with it.
+  shows: three-logs@confirmed
+- says: The longest log wins the vote
+  exposes: A server that was cut off may have added entries that nobody confirmed. Its log can be longest and
+    still lack a confirmed write.
+- says: Any copy may answer reads, they're nearly the same
+  exposes: We were asked never to show an old answer as the newest. A copy that is behind, or a replaced one
+    in charge, does exactly that.
+  shows: old-leader@no-lease
+- says: Freeze all splits and moves while the export runs
+  exposes: Servers still die in those hours, and one stuck export blocks growth. It makes the bug rarer without
+    making the job able to notice.
+- says: Spend the time on the files inside one server
+  exposes: It's well-known ground. The promises in the question break between servers, so move on once a write
+    survives a power cut.
+levels:
+  mid: Sorts rows by conversation, then message, and stores only the columns a row has. Makes a write safe on
+    disk before confirming it. Cuts the list by key range and keeps three copies. Needs help to see the cut-off
+    leader and the missing rows.
+  senior: Confirms on two of three and says why no confirmed write is lost in a vote. Makes a cut-off leader stop
+    answering, and says what the wait costs. Cuts a piece through its log, moves a copy without pausing anyone,
+    and finds why the export lost rows.
+  staff: 'Gets the details that break real systems: what "behind" means when a log is longer, a restart that forgets
+    a promise, two halves that share files, a building that must not be copied again. Makes the long read prove
+    what it read, and says which promise it can''t make.'
+rubric:
+- dimension: requirements
+  strong: Asks how rows are read, what a confirmed write must survive, how long a conversation may stop, and
+    what the export promises about rows that change meanwhile.
+  weak: Starts naming databases before asking how the rows are read.
+  level:
+    mid: Asks about the reads and the size.
+    senior: Asks what failures a write must survive, and for how long a piece may stop.
+    staff: Pins down what "never skip" means for rows added or deleted during the export.
+- dimension: estimation
+  strong: Sees that size breaks one server and the rate of writes doesn't. Uses the growth to show that adding a
+    server is routine, and the export's hours to show that pieces change under it.
+  weak: Sizes writes a second in detail, and never compares the table with one disk.
+  level:
+    mid: Compares one copy with what a server holds.
+    senior: Works out how often a server is added, and how long a copy takes.
+    staff: Checks the lease and the vote against the allowed stop, and what the disks hold after losing a building.
+- dimension: architecture
+  strong: Sorted ranges, each with a log and three copies. Callers remember where ranges are and servers check.
+    One service decides the moves and is on no read or write path.
+  weak: One central router or master that every read and write passes through, with no word on its failure.
+  level:
+    mid: Reaches ranges on many servers, each copied, with help on how callers find them.
+    senior: Has servers refuse keys they don't hold, and keeps the mover off the data path.
+    staff: Puts splits and changes of members into the same log as the writes, and says why.
+- dimension: deepDive
+  strong: Walks a vote entry by entry, and shows which copy can't win. Shows why a cut-off leader stops before
+    a new one starts. Explains the missing rows from the exact request and answer.
+  weak: Says "we use Raft" and can't say which copy may take over.
+  level:
+    mid: Explains why two of three is enough for one dead server.
+    senior: Handles the cut-off leader and a crash in the middle of a split.
+    staff: Finds the longer log that must lose, and the restart that forgets its promise.
+- dimension: tradeoffs
+  strong: 'Names what each choice costs: reads that only follow the key, a trip to another building for each write,
+    a few seconds without a leader, trust in clocks.'
+  weak: Presents three copies and key ranges as free.
+  level:
+    mid: Says what ranges cost when keys aren't even.
+    senior: Compares a lease with asking a second copy, and hashing with ranges.
+    staff: Says when they'd choose copies with no leader, and what the export would then have to do.
+- dimension: communication
+  strong: Follows one message through the design, and says what would go wrong before adding each part.
+  weak: Lists parts by name, and can't say which problem each one answers.
+  level:
+    mid: Explains each part when asked.
+    senior: Says what breaks before each change.
+    staff: Steers to the long read and the failures, and keeps time for them.
+notes: 'Never hand over a fix. When a candidate is stuck, give a case instead: a server that dies at a named moment,
+  or the twelve rows out of fifteen. Don''t say what the export did wrong; the case is that it took a list of pieces
+  at the start, and everything else is theirs to find. Keep the inside of one server short. If they know sorted
+  files well, take it as given and move on. Hashing the conversation with sorted messages inside is a fair design,
+  not a mistake: ask what a read across many conversations then costs, and how one huge conversation is cut. Asking
+  a second copy on each read is also right; ask what it costs. A candidate who says "Raft" should still show which
+  copy may win and why. Clocks matter only for how fast they run, not for the time of day. Judge by what was reached
+  alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so that the long read gets
+  asked.'
