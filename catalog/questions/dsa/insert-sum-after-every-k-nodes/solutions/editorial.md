@@ -18,7 +18,7 @@ To write a group's sum, we don't need its values again. We need their total and 
 
 Keep two numbers for the current group: `count` and `total`. Each node adds 1 to `count` and its value to `total`. When `count` reaches `k`, insert a node holding `total` right after the current one. Then set both back to 0.
 
-The picture below walks the same example. The brace covers the nodes that are in `total`. Watch it let go each time a group fills up.
+The picture below walks the same example. The orange nodes are the ones added to the current group. Each time a group fills up, `count` and `total` drop to 0, and the orange starts again on the next node.
 
 <figure data-figure="grow-group"></figure>
 
