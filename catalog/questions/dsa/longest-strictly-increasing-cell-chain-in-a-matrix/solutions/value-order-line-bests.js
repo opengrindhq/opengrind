@@ -21,15 +21,17 @@ function maxIncreasingCells(mat) {
         for (let k = i; k < j; k++) {
             const r = cells[k][1];
             const c = cells[k][2];
-            const length = 1 + Math.max(rowBest[r], colBest[c]);
+            const bestNext = Math.max(rowBest[r], colBest[c]);
+            const length = 1 + bestNext;
             lengths.push(length);
             answer = Math.max(answer, length);
         }
         for (let k = i; k < j; k++) {
             const r = cells[k][1];
             const c = cells[k][2];
-            rowBest[r] = Math.max(rowBest[r], lengths[k - i]);
-            colBest[c] = Math.max(colBest[c], lengths[k - i]);
+            const found = lengths[k - i];
+            rowBest[r] = Math.max(rowBest[r], found);
+            colBest[c] = Math.max(colBest[c], found);
         }
         i = j;
     }

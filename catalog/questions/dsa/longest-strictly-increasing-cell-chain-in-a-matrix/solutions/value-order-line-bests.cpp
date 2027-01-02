@@ -22,14 +22,15 @@ public:
             vector<int> lengths;
             for (size_t k = i; k < j; k++) {
                 int r = cells[k][1], c = cells[k][2];
-                int length = 1 + max(rowBest[r], colBest[c]);
+                int bestNext = max(rowBest[r], colBest[c]);
+                int length = 1 + bestNext;
                 lengths.push_back(length);
                 answer = max(answer, length);
             }
             for (size_t k = i; k < j; k++) {
-                int r = cells[k][1], c = cells[k][2], length = lengths[k - i];
-                rowBest[r] = max(rowBest[r], length);
-                colBest[c] = max(colBest[c], length);
+                int r = cells[k][1], c = cells[k][2], found = lengths[k - i];
+                rowBest[r] = max(rowBest[r], found);
+                colBest[c] = max(colBest[c], found);
             }
             i = j;
         }
