@@ -7,12 +7,16 @@ def largest_zero_sum_submatrix(matrix: list[list[int]]) -> int:
             for c in range(m):
                 column_sums[c] += matrix[bottom][c]
             height = bottom - top + 1
+            # Running total -> how many columns were added when it first came up.
             first_seen = {0: 0}
             total = 0
-            for j in range(m):
-                total += column_sums[j]
-                if total in first_seen:
-                    best = max(best, height * (j + 1 - first_seen[total]))
-                else:
-                    first_seen[total] = j + 1
+            for right in range(m):
+                total += column_sums[right]
+                added = right + 1
+                if total not in first_seen:
+                    first_seen[total] = added
+                first = first_seen[total]
+                width = added - first  # 0 when the total is new
+                area = height * width
+                best = max(best, area)
     return best

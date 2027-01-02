@@ -6,15 +6,17 @@ function largestZeroSumSubmatrix(matrix) {
         for (let bottom = top; bottom < n; bottom++) {
             for (let c = 0; c < m; c++) columnSums[c] += matrix[bottom][c];
             const height = bottom - top + 1;
+            // Running total -> how many columns were added when it first came up.
             const firstSeen = new Map([[0, 0]]);
             let total = 0;
-            for (let j = 0; j < m; j++) {
-                total += columnSums[j];
-                if (firstSeen.has(total)) {
-                    best = Math.max(best, height * (j + 1 - firstSeen.get(total)));
-                } else {
-                    firstSeen.set(total, j + 1);
-                }
+            for (let right = 0; right < m; right++) {
+                total += columnSums[right];
+                const added = right + 1;
+                if (!firstSeen.has(total)) firstSeen.set(total, added);
+                const first = firstSeen.get(total);
+                const width = added - first;  // 0 when the total is new
+                const area = height * width;
+                best = Math.max(best, area);
             }
         }
     }
