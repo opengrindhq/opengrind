@@ -8,8 +8,8 @@ public:
         set<int> seen;
         vector<int> result(arr.size(), -1);
         for (int i = (int)arr.size() - 1; i >= 0; i--) {
-            auto it = seen.upper_bound(arr[i]);
-            if (it != seen.end()) result[i] = *it;
+            auto place = seen.upper_bound(arr[i]);
+            if (place != seen.end()) result[i] = *place;
             seen.insert(arr[i]);
         }
         return result;
