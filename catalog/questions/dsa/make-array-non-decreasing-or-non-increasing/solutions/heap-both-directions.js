@@ -1,6 +1,6 @@
 function minOperations(nums) {
     function cost(sign) {
-        const heap = [];
+        const heap = []; // a max-heap of kept numbers, times sign
         let total = 0;
         const push = (v) => {
             heap.push(v);
@@ -32,15 +32,18 @@ function minOperations(nums) {
             return top;
         };
         for (const x of nums) {
-            const y = sign * x;
-            push(y);
-            if (heap[0] > y) {
-                total += heap[0] - y;
-                pop();
-                push(y);
+            push(sign * x);
+            const top = sign * heap[0]; // largest kept number when rising, smallest when falling
+            const gap = sign * (top - x);
+            if (gap > 0) {
+                total += gap;
+                pop(); // top leaves, x goes in a second time
+                push(sign * x);
             }
         }
         return total;
     }
-    return Math.min(cost(1), cost(-1));
+    const up = cost(1);
+    const down = cost(-1);
+    return Math.min(up, down);
 }

@@ -6,20 +6,23 @@ using namespace std;
 class Solution {
 public:
     long long minOperations(vector<int>& nums) {
-        return min(cost(nums, 1), cost(nums, -1));
+        long long up = cost(nums, 1);
+        long long down = cost(nums, -1);
+        return min(up, down);
     }
 
 private:
     long long cost(const vector<int>& nums, int sign) {
-        priority_queue<long long> pq;
+        priority_queue<int> heap;  // kept numbers, times sign
         long long total = 0;
         for (int x : nums) {
-            long long y = (long long)sign * x;
-            pq.push(y);
-            if (pq.top() > y) {
-                total += pq.top() - y;
-                pq.pop();
-                pq.push(y);
+            heap.push(sign * x);
+            int top = sign * heap.top();  // largest kept number when rising, smallest when falling
+            int gap = sign * (top - x);
+            if (gap > 0) {
+                total += gap;
+                heap.pop();  // top leaves, x goes in a second time
+                heap.push(sign * x);
             }
         }
         return total;

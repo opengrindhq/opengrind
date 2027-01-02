@@ -1,18 +1,21 @@
 class Solution {
     public long minOperations(int[] nums) {
-        return Math.min(cost(nums, 1), cost(nums, -1));
+        long up = cost(nums, 1);
+        long down = cost(nums, -1);
+        return Math.min(up, down);
     }
 
     private long cost(int[] nums, int sign) {
-        PriorityQueue<Long> pq = new PriorityQueue<>(Collections.reverseOrder());
+        PriorityQueue<Integer> heap = new PriorityQueue<>(Collections.reverseOrder()); // kept numbers, times sign
         long total = 0;
         for (int x : nums) {
-            long y = (long) sign * x;
-            pq.add(y);
-            if (pq.peek() > y) {
-                total += pq.peek() - y;
-                pq.poll();
-                pq.add(y);
+            heap.add(sign * x);
+            int top = sign * heap.peek(); // largest kept number when rising, smallest when falling
+            int gap = sign * (top - x);
+            if (gap > 0) {
+                total += gap;
+                heap.poll(); // top leaves, x goes in a second time
+                heap.add(sign * x);
             }
         }
         return total;
