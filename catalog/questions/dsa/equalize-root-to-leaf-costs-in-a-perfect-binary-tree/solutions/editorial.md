@@ -24,7 +24,7 @@ The same dearest paths were measured over and over. But once the gap at a node i
 
 So work from the bottom up. **Let each node hold the cost of its dearest path down, and its parent needs to read only its two children.** Children have larger numbers than their parent, so going from node `n / 2` down to node 1 always meets the children first.
 
-In the picture below, the number under each node is what it holds. Watch it change when the node is settled, and watch the raises appear on the cheaper children.
+In the picture below, the grid under the tree says what each node holds. Watch a node's number change when it is settled, and watch the raises appear beside the cheaper children.
 
 <figure data-figure="carry-up"></figure>
 
