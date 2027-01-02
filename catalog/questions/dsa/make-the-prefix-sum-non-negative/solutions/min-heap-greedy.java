@@ -7,7 +7,8 @@ class Solution {
             total += x;
             if (x < 0) negatives.add(x);
             while (total < 0) {
-                total -= negatives.poll();
+                int lowest = negatives.poll(); // the most negative number passed so far
+                total -= lowest;
                 count++;
             }
         }

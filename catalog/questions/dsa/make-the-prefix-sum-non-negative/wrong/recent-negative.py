@@ -8,6 +8,7 @@ def min_operations(nums: list[int]) -> int:
         if x < 0:
             stack.append(x)
         while total < 0:
-            total -= stack.pop()
+            newest = stack.pop()
+            total -= newest
             count += 1
     return count

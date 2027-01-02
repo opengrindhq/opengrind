@@ -13,8 +13,9 @@ public:
             total += x;
             if (x < 0) negatives.push(x);
             while (total < 0) {
-                total -= negatives.top();
+                int lowest = negatives.top();  // the most negative number passed so far
                 negatives.pop();
+                total -= lowest;
                 count++;
             }
         }

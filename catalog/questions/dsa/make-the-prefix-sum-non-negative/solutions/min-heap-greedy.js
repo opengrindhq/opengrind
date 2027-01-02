@@ -1,28 +1,29 @@
 function minOperations(nums) {
-    const heap = [];
+    const negatives = [];
+    // negatives is a min-heap: its smallest number is always at the front.
     const push = (v) => {
-        heap.push(v);
-        let i = heap.length - 1;
+        negatives.push(v);
+        let i = negatives.length - 1;
         while (i > 0) {
             const p = (i - 1) >> 1;
-            if (heap[p] <= heap[i]) break;
-            [heap[p], heap[i]] = [heap[i], heap[p]];
+            if (negatives[p] <= negatives[i]) break;
+            [negatives[p], negatives[i]] = [negatives[i], negatives[p]];
             i = p;
         }
     };
     const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length > 0) {
-            heap[0] = last;
+        const top = negatives[0];
+        const last = negatives.pop();
+        if (negatives.length > 0) {
+            negatives[0] = last;
             let i = 0;
             for (;;) {
                 const l = 2 * i + 1, r = l + 1;
                 let m = i;
-                if (l < heap.length && heap[l] < heap[m]) m = l;
-                if (r < heap.length && heap[r] < heap[m]) m = r;
+                if (l < negatives.length && negatives[l] < negatives[m]) m = l;
+                if (r < negatives.length && negatives[r] < negatives[m]) m = r;
                 if (m === i) break;
-                [heap[m], heap[i]] = [heap[i], heap[m]];
+                [negatives[m], negatives[i]] = [negatives[i], negatives[m]];
                 i = m;
             }
         }
@@ -33,7 +34,8 @@ function minOperations(nums) {
         total += x;
         if (x < 0) push(x);
         while (total < 0) {
-            total -= pop();
+            const lowest = pop(); // the most negative number passed so far
+            total -= lowest;
             count++;
         }
     }
