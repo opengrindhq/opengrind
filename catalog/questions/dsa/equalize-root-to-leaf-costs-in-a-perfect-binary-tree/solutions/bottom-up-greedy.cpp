@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <vector>
 using namespace std;
@@ -11,7 +12,8 @@ public:
         long long total = 0;
         for (int i = n / 2; i >= 1; i--) {
             long long left = c[2 * i], right = c[2 * i + 1];
-            total += llabs(left - right);
+            long long gap = llabs(left - right);
+            total += gap;
             c[i] += max(left, right);
         }
         return (int)total;
