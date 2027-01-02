@@ -1,10 +1,15 @@
-Start with one member in generation 1. That member is the root and has the flag true. Every member has a flag, either true or false. Flag true means male and flag false means female, so the answer is true when the member is male.
+A family starts with one member, the root, in generation 1. Every member has a flag: `true` means male and `false` means female. The root's flag is `true`.
 
-A member with flag true has exactly two children: a child with flag true first, then a child with flag false. A member with flag false has exactly two children: a child with flag false first, then a child with flag true.
+Every member has exactly two children in the next generation, in this order:
 
-Generation N has 2^(N - 1) members. Number them 1 to 2^(N - 1) from left to right: the children of an earlier parent come before the children of a later parent, and a parent's first child comes before its second.
+- A member with flag `true` has a `true` child first, then a `false` child.
+- A member with flag `false` has a `false` child first, then a `true` child.
 
-Given N and K, return the flag of the member at position K of generation N.
+Generation `n` has 2^(n - 1) members, in positions 1 to 2^(n - 1) from left to right. The children of an earlier parent come before the children of a later parent.
+
+Given two integers `n` and `k`, return the flag of the member at position `k` of generation `n`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
