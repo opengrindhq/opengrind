@@ -9,6 +9,7 @@ def min_operations(nums1, nums2):
         if gap <= 0:
             break
         if g > 0:
-            gap -= g
+            move = min(g, gap)
+            gap -= move
             ops += 1
     return ops if gap <= 0 else -1
