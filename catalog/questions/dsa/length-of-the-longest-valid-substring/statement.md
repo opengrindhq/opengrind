@@ -1,6 +1,10 @@
-You get a string `word` and a list of strings `forbidden`. A stretch of `word` is valid when none of the forbidden strings appears inside it.
+You get a string `word` and a list of strings `forbidden`. A stretch of `word` is a run of neighbouring letters, with none skipped. It is valid when no forbidden string appears inside it.
 
-A stretch is a run of consecutive letters of `word`, with no letters skipped. Return the length of the longest valid stretch. If every letter of `word` is forbidden, the answer is 0.
+Return the length of the longest valid stretch. If every letter of `word` is forbidden on its own, return 0.
+
+<figure data-figure="question"></figure>
+
+The same string may appear in `forbidden` more than once.
 
 ## Constraints
 
