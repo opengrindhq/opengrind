@@ -15,7 +15,8 @@ function faultySensor(sensor1, sensor2) {
                 if (a[x] !== kept) break;
                 x++;
             }
-            if (x === m) return true;
+            const works = x === m;
+            if (works) return true;
         }
         return false;
     }

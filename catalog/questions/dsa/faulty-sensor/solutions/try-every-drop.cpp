@@ -23,7 +23,8 @@ private:
                 if (a[x] != kept) break;
                 x++;
             }
-            if (x == m) return true;
+            bool works = x == m;
+            if (works) return true;
         }
         return false;
     }

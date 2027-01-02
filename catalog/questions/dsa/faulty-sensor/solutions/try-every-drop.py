@@ -10,7 +10,8 @@ def faulty_sensor(sensor1: list[int], sensor2: list[int]) -> int:
                 if a[x] != kept:
                     break
                 x += 1
-            if x == m:
+            works = x == m
+            if works:
                 return True
         return False
 

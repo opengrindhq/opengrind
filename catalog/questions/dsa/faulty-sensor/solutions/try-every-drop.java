@@ -18,7 +18,8 @@ class Solution {
                 if (a[x] != kept) break;
                 x++;
             }
-            if (x == m) return true;
+            boolean works = x == m;
+            if (works) return true;
         }
         return false;
     }
