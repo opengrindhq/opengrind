@@ -20,7 +20,7 @@ The slow way forgets what it learned. In the picture, 3 had already beaten 6, bu
 
 One lost comparison is enough to rule a value out for good. So we only need to remember one value: the smallest so far. It has not lost to anything we have read.
 
-Start with the first value. Then read each later value once and compare it with the smallest so far. If the new value is smaller, it takes over. Otherwise nothing changes.
+Start with the first value. Then read each later value once and compare it with the smallest so far. If the new value is smaller, it takes over. Otherwise nothing changes. An equal value can be forgotten too, since keeping it would give the same answer.
 
 The picture below runs this on the same array. Watch the crosses: each step adds exactly one.
 
