@@ -1,54 +1,66 @@
 class Solution {
+    private static long pairs(long k) {
+        return k * (k - 1) / 2;
+    }
+
     public int subsequencesWithMiddleMode(int[] nums) {
         final long MOD = 1_000_000_007L;
         int n = nums.length;
         int[] sorted = nums.clone();
         Arrays.sort(sorted);
-        int[] uniq = new int[n];
+        int[] values = new int[n];
         int d = 0;
         for (int i = 0; i < n; i++) {
-            if (i == 0 || sorted[i] != sorted[i - 1]) uniq[d++] = sorted[i];
+            if (i == 0 || sorted[i] != sorted[i - 1]) values[d++] = sorted[i];
         }
         int[] a = new int[n];
-        for (int i = 0; i < n; i++) a[i] = Arrays.binarySearch(uniq, 0, d, nums[i]);
+        for (int i = 0; i < n; i++) a[i] = Arrays.binarySearch(values, 0, d, nums[i]);
         long[] total = new long[d];
         for (int v : a) total[v]++;
-        long[] left = new long[d];
+        long[] left = new long[d];  // how many of each value stand before position j
+        long equalLeft = 0;  // pairs of equal numbers on the left side
+        long equalRight = 0;  // and on the right side
+        for (long c : total) equalRight += pairs(c);
         long answer = 0;
-        // Fix the middle pick at position j. Two picks come from the left, two from the right.
+        // Fix the middle pick at position j. Two picks come from its left and two from its right.
         for (int j = 0; j < n; j++) {
-            int x = a[j];
-            long lx = left[x];
-            long rx = total[x] - lx - 1;
-            long nl = j - lx;
-            long nr = (n - 1 - j) - rx;
-            // Sums over the other values: pairs of equal values on each side, and the sums that count
-            // pairs of picks with two different values, which the one-copy case needs.
-            long s2l = 0;
-            long s2r = 0;
-            long a1 = 0;
-            long b1 = 0;
-            for (int v = 0; v < d; v++) {
-                if (v == x) continue;
-                long lv = left[v];
-                long rv = total[v] - lv;
-                long pl = lv * (lv - 1) / 2;
-                long pr = rv * (rv - 1) / 2;
-                s2l += pl;
-                s2r += pr;
-                a1 += lv * ((nr - rv) * (nr - rv - 1) / 2 + pr);
-                b1 += rv * ((nl - lv) * (nl - lv - 1) / 2 + pl);
+            int middle = a[j];
+            long after = n - 1 - j;
+            long sameLeft = left[middle];
+            long sameRight = total[middle] - sameLeft - 1;
+            long otherLeft = j - sameLeft;
+            long otherRight = after - sameRight;
+            equalRight -= sameRight;  // position j has left the right side
+
+            // Three or more copies of the middle value: the other picks can be anything.
+            long three = pairs(sameLeft) * pairs(otherRight) + pairs(otherLeft) * pairs(sameRight)
+                + sameLeft * otherLeft * sameRight * otherRight;
+            long four = pairs(sameLeft) * sameRight * otherRight + sameLeft * otherLeft * pairs(sameRight);
+            long moreCopies = three + four + pairs(sameLeft) * pairs(sameRight);
+
+            // Exactly two copies: one value v from one side, and two different values, neither of them v, from the other.
+            long twoCopies = 0;
+            if (j >= 2 && after >= 2 && sameLeft + sameRight > 0) {
+                // Pairs of equal numbers on each side, without the middle value.
+                long otherEqualLeft = equalLeft - pairs(sameLeft);
+                long otherEqualRight = equalRight - pairs(sameRight);
+                long differentLeft = 0;
+                long differentRight = 0;
+                for (int v = 0; v < d; v++) {
+                    if (v == middle) continue;
+                    long onLeft = left[v];
+                    long onRight = total[v] - onLeft;
+                    // All pairs without v, less the equal ones.
+                    differentRight += onLeft * (pairs(otherRight - onRight) - (otherEqualRight - pairs(onRight)));
+                    differentLeft += onRight * (pairs(otherLeft - onLeft) - (otherEqualLeft - pairs(onLeft)));
+                }
+                twoCopies = sameLeft * differentRight + sameRight * differentLeft;
             }
-            long pairL = lx * (lx - 1) / 2;
-            long pairR = rx * (rx - 1) / 2;
-            long pick2L = nl * (nl - 1) / 2;
-            long pick2R = nr * (nr - 1) / 2;
-            long count = pairL * pairR;  // all four picks equal x
-            count += pairL * rx * nr + lx * nl * pairR;  // three picks equal x
-            count += pairL * pick2R + pick2L * pairR + lx * nl * rx * nr;  // two picks equal x
-            count += lx * (a1 - s2r * nl) + rx * (b1 - s2l * nr);  // one pick equals x, the other three differ
+
+            long count = moreCopies + twoCopies;
             answer += count;
-            left[x]++;
+            equalLeft += sameLeft;  // position j joins the left side
+            left[middle]++;
         }
         return (int) (answer % MOD);
     }

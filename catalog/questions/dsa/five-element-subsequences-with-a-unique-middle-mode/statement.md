@@ -1,10 +1,14 @@
 Given an integer array `nums`, count the subsequences of length 5 that have a unique middle mode.
 
-A subsequence is picked by choosing 5 positions in `nums`, in increasing order. Two subsequences count as different when their positions differ, even if their values are the same.
+To pick a subsequence, choose 5 positions in `nums` and read their values from left to right. Two subsequences are different when their positions differ, even if their values are the same.
 
-The mode of a sequence is the value that appears most often in it. A sequence has a unique middle mode when its middle element, the third one (position 2, counting from 0), appears strictly more often than any other value in the sequence.
+The mode of a sequence is the value that appears most often in it. A subsequence has a unique middle mode when its middle element, the third of the five, appears strictly more often than every other value in it. A tie doesn't count.
 
-Return the count modulo `10^9 + 7`.
+The picture below shows two subsequences of the second example.
+
+<figure data-figure="question"></figure>
+
+The count can be very large, so return it modulo `10^9 + 7`. Return 0 when no subsequence counts.
 
 ## Constraints
 
