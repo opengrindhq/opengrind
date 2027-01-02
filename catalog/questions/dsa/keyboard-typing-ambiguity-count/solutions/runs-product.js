@@ -6,7 +6,8 @@ function countOriginal(s) {
     while (i < n) {
         let j = i;
         while (j < n && s[j] === s[i]) j++;
-        ans = (ans * (j - i)) % MOD;
+        const size = j - i; // letters in this block, and the choices it gives
+        ans = (ans * size) % MOD;
         i = j;
     }
     return ans;

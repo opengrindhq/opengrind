@@ -7,7 +7,8 @@ class Solution {
         while (i < n) {
             int j = i;
             while (j < n && s.charAt(j) == s.charAt(i)) j++;
-            ans = ans * (j - i) % MOD;
+            int size = j - i; // letters in this block, and the choices it gives
+            ans = ans * size % MOD;
             i = j;
         }
         return (int) ans;
