@@ -23,7 +23,7 @@ Swaps can put neighbouring pieces in any order, and a piece's inside is a smalle
 - **Leaving the insides alone.** The string may be one single piece, so ordering the outside changes nothing. Let them run `nested-trap`.
 - **Sorting before the insides are finished.** An inside that improves can change which piece is larger. Let them run `inside-first-trap`.
 - **Putting the longest piece first.** The first place two pieces differ decides, not the length. Let them run `longer-not-larger-trap`.
-- **Cutting at every 0.** A piece ends only when its 1s and 0s are equal in number. Ask them to cut `1100` by hand.
+- **Cutting at every 0.** A piece ends only when its 1s and 0s are equal in number. Ask them to cut 1100 by hand.
 
 ## Prerequisites
 
