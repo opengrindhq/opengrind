@@ -1,0 +1,248 @@
+# The interviewer's notes for Trending Topics, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the trending page of a social app. For each region, it shows the ten topics people are talking
+  about most right now, and it updates as posts arrive. How would you decide what goes on the list?
+clarifications:
+- ask: Is a topic that's big every day trending?
+  answer: No. We want what's being talked about much more than usual, right now.
+- ask: What counts as a region?
+  answer: A city, a country, or the whole world. About {{areas}} in all. People see their own city's, and can pick
+    another.
+- ask: Is the list personal?
+  answer: No. Everyone in a region sees the same ten topics.
+- ask: How fast should a surge show up?
+  answer: Within about five minutes, for something as big as a main bridge closing in a city. The list can change
+    every minute.
+- ask: How many posts do we get?
+  answer: About {{peak_posts}} at peak, from everywhere. An average post names two topics.
+  shows: question
+- ask: How often is a list opened?
+  answer: About {{list_loads}}, all regions together.
+- ask: Do posts come with topics on them?
+  answer: Some have hashtags. Most are plain text.
+- ask: Is a repost a post?
+  answer: Yes. Someone who reposts is talking about it too.
+- ask: If we aren't sure a topic is real, show it or hold it?
+  answer: Hold it. A fake topic on the list hurts more than a real one a few minutes late.
+- ask: How small can a topic be and still be listed?
+  answer: At least {{min_people}} in that region. Fewer isn't a trend, and the list could point at someone.
+- ask: Do we decide what's true or allowed?
+  answer: No. Another team does, and we obey its decisions. They must be able to take a topic down at once.
+- ask: How much can one counting machine and one database take?
+  answer: Assume one counting machine takes {{counter_rate}}, flat out, and one database takes {{db_writes}}.
+path:
+- phase: 'Scope: trending or just big'
+  minutes: 5
+  steps: []
+- phase: 'A first list: a table, topics from plain text, people not posts'
+  minutes: 7
+  steps:
+  - one-table
+  - topics
+  - people
+- phase: 'The rule: a usual level, a fair score, the right days to compare'
+  minutes: 13
+  steps:
+  - usual
+  - surge-score
+  - same-weekday
+- phase: 'Scale: page loads, regions, mentions a second'
+  minutes: 12
+  steps:
+  - one-list
+  - areas
+  - in-memory
+  - split
+- phase: Fake crowds
+  minutes: 8
+  steps:
+  - check
+probes:
+- step: topics
+  first: Most posts have no hashtag. How do you know what they're about?
+  push:
+  - Two people spell the same name differently. What happens?
+  - How much of your hardware does this step need?
+  good: 'Finds names in the text with a small model as well as taking hashtags, and joins spellings into one topic.
+    Caps the topics one post can name. Knows the step keeps nothing between posts, so it grows by adding copies:
+    about {{pickers}} at an assumed {{picker_rate}} each, far more than the counting.'
+- step: people
+  first: One account posts the same thing 6,000 times. What does your list show?
+  push:
+  - A person posts about the bridge twice, five minutes apart. How much do they add?
+  good: 'Counts each account once for each topic in the fifteen minutes, so the script counts as 1. Says what that
+    costs: the accounts must be remembered, not just a number.'
+- step: usual
+  first: Football has 3,800 people tonight and a closed bridge has 800. Which is first?
+  push:
+  - Why that moment to compare with, and not fifteen minutes ago?
+  - What if the topic had nobody at that time?
+  good: 'Compares each topic with its own normal count at the same time of day: 3,000 for football and 100 for the
+    bridge. Sees that evening talk rises every day, so the previous quarter of an hour is a poor guide. Takes a
+    usual level under 1 as 1.'
+- step: surge-score
+  first: A kite club goes from 5 people to 60. The bridge goes from 100 to 800. Rank them.
+  push:
+  - Football is up 800, from 3,000. Where does it go?
+  - How did you choose the cut-off?
+  good: 'Shows that dividing favours the tiny (12 times against 8) and subtracting favours the huge (800 against
+    700). Divides the jump by how much the count normally moves: about 70, 25 and under 3. Adds a cut-off and a
+    smallest number of people, and calls both judgements to tune on past days.'
+- step: same-weekday
+  first: Every Friday, the word Friday is on your list. Why, and what do you change?
+  push:
+  - One of your past Fridays was a cup final. Does that matter?
+  - What about a public holiday?
+  good: 'Takes the usual level from the same quarter of an hour on the same weekday over several weeks, and uses
+    the middle value so one strange week doesn''t count. Names the cost: holidays look odd, and a new habit takes
+    weeks to become usual.'
+- step: one-list
+  first: The pages get {{list_loads}}. What does one page load do?
+  push:
+  - What does a reader see if the program that makes the lists dies?
+  good: Works out each list once a minute, saves it, and serves copies close to readers. Says how old a list can
+    be, {{list_age}} here. A second ranker stands by, and readers see the last list with its time.
+- step: areas
+  first: The bridge is huge in Lisbon and nothing in Tokyo. How does one post end up on the right lists?
+  push:
+  - How do you know where the person is?
+  - Why not rank the world and filter?
+  good: Keeps a count and a usual level for each topic in each region, and counts a person in their city, country
+    and the world. Uses where the account has mostly been, not what the post claims.
+- step: in-memory
+  first: At peak you get {{mention_rate}}. Where do they go?
+  push:
+  - How much memory is that?
+  - Why not a small fixed-size summary in place of the accounts?
+  - The machine restarts. How long until it's right again?
+  good: 'Uses a log and counts in memory, with each account''s last mention, so a repeat changes nothing. Sizes
+    it: {{voice_memory}} for fifteen minutes, which fits. A Count-Min Sketch or HyperLogLog saves memory that isn''t
+    short, and can''t name accounts. Saves a copy each minute, since reading fifteen minutes again is too slow.'
+- step: split
+  first: One counting machine isn't enough. Which one gets the next mention?
+  push:
+  - Show me that nobody is counted twice.
+  - One machine dies at the busiest moment. What happens to the lists?
+  good: Sends every mention of a topic to one machine, so each account is counted once and the merged list is exact.
+    Runs {{counters}} at half load, so the others can take a dead one's topics, which stand still for about a minute.
+- step: check
+  first: Now 900 accounts each post about a fake coin once. What does your list do?
+  push:
+  - Hundreds of people repost one eyewitness. Do they look the same to you?
+  - What if the 900 accounts only repost one post, each from a different address?
+  - You found the group. What happens to the topic a minute later, when a hundred more accounts join?
+  good: Looks at a topic's accounts together, just before it's shown in that region. Counts a group as one person
+    when it shares two signs, such as the words they wrote and the week they joined. Doesn't punish real reposters. For a repost,
+    only the join week counts as the second sign, which still catches new accounts that all repost one post. Admits
+    that bought accounts of many ages get past. Keeps the share of real people and applies it to later counts until the next check. Says who it can hurt, and
+    lets people overrule it.
+- step: window
+  first: Why count fifteen minutes, and not five or sixty?
+  push:
+  - Add up the time from the bridge closing to the page.
+  good: An hour takes about {{pass_long}} just to pass the cut-off. Five minutes is quicker but leaves quiet places
+    with too few people. With fifteen it's about {{pass_ours}}, plus {{show_delay}} for the path, inside the five
+    minutes.
+- step: leaving
+  first: A story stays big for two weeks. Is it still trending?
+  push:
+  - Its score goes just under the cut-off and back, every minute. What do readers see?
+  good: Also compares with yesterday, and uses the higher level, so old news has to grow again. Uses a lower cut-off
+    to stay than to enter, so a topic doesn't flicker.
+- step: huge-topic
+  first: It's the World Cup final, and half of all posts are about it. What breaks?
+  push:
+  - The machine that has the match dies. How long until it's right again?
+  - Nobody saw it coming, and that machine is already behind. What now?
+  good: 'Works out the busiest machine''s load: {{huge_load}} with all running, {{huge_down}} with one dead, which
+    is its limit, so it never catches up. Adds machines before a known event: then {{huge_catch_up}} to recover. For
+    a surprise, splits that one topic by account, and gives each part its share of the accounts already counted, so
+    nobody is counted twice.'
+- step: tuning
+  first: How would you know whether your list is any good?
+  push:
+  - You want to lower the cut-off. How do you decide?
+  good: Has people mark a sample of listed topics and of missed events. Watches false topics, misses and lateness.
+    Replays past days with the new cut-off before changing it.
+wrong_roads:
+- says: Rank topics by how many posts they have
+  exposes: Football is first every evening, and one account with a script can take its place.
+  shows: one-voice@posts
+- says: Rank by the percentage rise
+  exposes: A club that goes from 5 people to 60 beats a bridge that goes from 100 to 800.
+  shows: three-rules@divide
+- says: Rank by the rise in people
+  exposes: Football is up 800 on a fairly ordinary night, and beats the bridge's 700.
+  shows: three-rules@subtract
+- says: Spread posts evenly over the counting machines and add up
+  exposes: A person whose two posts reach two machines is counted twice.
+  shows: two-counters@any-counter
+- says: Work out the list on each page load
+  exposes: The same work runs for every one of {{list_loads}}, for a list that changes once a minute.
+- says: Block every post whose words match another's
+  exposes: Everyone who reposts an eyewitness has the same words, so the real story drops too.
+levels:
+  mid: Counts topics over the last fifteen minutes, and counts people once pushed. Compares with a usual level.
+    Works out each list once a minute and saves it. Gets to counting in memory with help.
+  senior: Shows with numbers why dividing and subtracting both fail, and divides the jump by the normal wobble.
+    Compares with the same weekday. Splits by topic and says why nobody is counted twice. Looks at accounts together
+    to find a fake crowd.
+  staff: Picks the middle of several weeks and says why. Applies the check's result to later counts, and names who
+    it can hurt. Adds up the five-minute promise. Covers a dead counter, a World Cup final, a story that won't leave,
+    and how to tell whether the list is good.
+rubric:
+- dimension: requirements
+  strong: Asks whether trending means big or unusual, what a region is, how fast, and what to do when unsure.
+  weak: Designs a list of the biggest topics, and never asks what trending means.
+  level:
+    mid: Asks about regions and speed.
+    senior: Settles big against unusual before designing.
+    staff: Also asks whether a doubtful topic is shown or held, and how small a topic may be.
+- dimension: estimation
+  strong: 'Uses a few sums where they decide something: page loads, mentions against one database, memory for fifteen
+    minutes.'
+  weak: Opens with long arithmetic that decides nothing, or never checks that memory fits.
+  level:
+    mid: Sees that page loads and writes are too many for one database.
+    senior: Sizes fifteen minutes of accounts in memory without being asked.
+    staff: Adds up the delay to the page, and the busiest machine's load with one dead.
+- dimension: architecture
+  strong: A topic picker, a log split by topic, counters in memory, a ranker, saved lists close to readers, and
+    a check before showing.
+  weak: One database that's written for each post and queried for each page load.
+  level:
+    mid: Reaches a log, counting machines and saved lists, with help on the split.
+    senior: Splits by topic unprompted, and keeps the accounts rather than a number.
+    staff: Adds past weeks, memory copies and the check, each tied to a need.
+- dimension: deepDive
+  strong: Ranks a few topics by each rule, and shows which one fails where. Explains the wobble in plain words.
+  weak: Names a formula without showing that it ranks a small table correctly.
+  level:
+    mid: Sees that a usual level is needed once football is pointed out.
+    senior: Finds the tiny-topic and huge-topic faults alone, and fixes both with one sum.
+    staff: Handles a cup final among the past weeks, a flickering topic, and a story that stays big.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: late against noisy for the cut-off, old lists for the cache, real people
+    hurt by the check.'
+  weak: Presents the score and the fake-account check as if they're never wrong.
+  level:
+    mid: Names the age of a saved list once asked.
+    senior: Weighs a low cut-off against a high one, and exact accounts against a small summary.
+    staff: Names who the check can wrongly hurt, and how a person puts it right.
+- dimension: communication
+  strong: Keeps one small table of topics on the board, and ranks it again at each change.
+  weak: Draws the final system first, and can't say which fault each part fixes.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads, naming the topic that breaks each rule before fixing it.
+    staff: Keeps time, and spends most of it on the rule rather than the plumbing.
+notes: 'The rule is the heart of this question, so protect its thirteen minutes. When a candidate proposes a rule,
+  give them the numbers: football 3,800 with 3,000 usual, the bridge 800 with 100 usual, the kite club 60 with 5
+  usual. Let them find what''s wrong. If they ask for the count the word Friday has, it''s 1,600 tonight, 150 yesterday,
+  and about 1,570 on a usual Friday. Dividing and subtracting both fail, so never say either could work. Another
+  fair sum, such as comparing with the spread seen over past weeks, is as good as the square root. Keeping small
+  summaries in place of accounts is a fair choice if they say what it loses. Splitting by account is workable too,
+  if they see that every topic must then be added up across all machines. For the fake crowd: 892 of the 900 wrote
+  the same sentence and joined in the same week, and the bridge''s 800 joined over many years. Say so only when
+  they ask what the accounts look like. Don''t hand over a fix. Ask a smaller question about the problem. Judge
+  by what they reached alone, and move on when a phase runs out of time.'
