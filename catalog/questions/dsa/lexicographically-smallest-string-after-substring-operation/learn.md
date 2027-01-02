@@ -11,7 +11,7 @@ Start the run at the first letter that can go down. Keep going while letters go 
 1. Show `question`. What happens to a `c` in the run? What happens to an `a`?
 2. How would you find the answer with no cleverness at all? Show `every-run`, then step through it.
 3. Look at the rows that start on an `a`. What does each of them put in the string?
-4. Two rows start on a letter that goes down. Why does the earlier one win?
+4. Three rows start on a letter that goes down. Why does the earliest one win?
 5. About how many runs are there for 300,000 letters?
 6. So where should the run start? Show `one-run`, then step through it up to the step that settles the start.
 7. The next letter can go down too. Should it join the run?
