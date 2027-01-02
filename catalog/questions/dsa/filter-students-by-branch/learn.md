@@ -21,7 +21,7 @@ Whether a record is kept depends only on that record. So nothing has to be delet
 ## Traps
 
 - **Searching for the word.** Looking for `Foundry` anywhere in the line also accepts `Foundry Shop`. Let them run `near-name-trap`.
-- **Ignoring case.** Lowercasing the branch lets `foundry` and `FOUNDRY` in. Let them run `case-trap`.
+- **Ignoring case.** Lowercasing the branch also accepts one written with a small f or all in capitals. Let them run `case-trap`.
 - **Trimming the branch.** The task says a space after the branch makes it a different one. Let them run `trailing-space`.
 - **Forgetting the message.** An empty answer must become the one fixed line. Let them run `empty-list`.
 - **Stepping on after a delete.** In the deleting version, the next record has moved into the same row. Ask who checks it, then let them run `case-trap`.
