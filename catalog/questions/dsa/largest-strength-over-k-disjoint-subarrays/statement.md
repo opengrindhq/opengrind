@@ -1,8 +1,17 @@
-You get an array `nums` of length `n` and an odd number `k`. Choose exactly `k` subarrays of `nums`. A subarray is a non-empty run of neighbouring elements. The chosen subarrays must not overlap, though two of them may touch, with one ending right where the next begins.
+You get an array of integers `nums` and an odd number `k`. Choose exactly `k` subarrays of `nums`. A subarray is a non-empty run of neighbouring elements.
 
-Number the chosen subarrays from 1 to `k`, in order from left to right. Let `sum_j` be the sum of the elements of subarray `j`. The strength of the choice is the total of `sum_j * (k - j + 1)` over all `j` from 1 to `k`, where the terms for odd `j` are added and the terms for even `j` are subtracted.
+The chosen subarrays must not overlap. They may touch: one can start right after another ends. Elements between them may be left out.
 
-Return the largest strength you can reach.
+Number the chosen subarrays from left to right, 1 to `k`. Each sum is multiplied by a weight that depends only on its number:
+
+- The first sum is multiplied by `k`, the second by `k - 1`, and so on, down to 1 for the last.
+- The results for subarrays 1, 3, 5 and so on are added. The results for subarrays 2, 4, 6 and so on are subtracted.
+
+For `k = 3`, the strength is `3 * sum1 - 2 * sum2 + 1 * sum3`.
+
+<figure data-figure="question"></figure>
+
+Return the largest strength you can reach. It can be negative, and it may not fit in 32 bits.
 
 ## Constraints
 
