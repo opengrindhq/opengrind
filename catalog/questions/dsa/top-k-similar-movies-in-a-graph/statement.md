@@ -1,6 +1,14 @@
-Movies are numbered from 0 to `n - 1`, and movie `i` has rating `ratings[i]`. Some pairs of movies are linked. Each link is a pair `[a, b]`, and links work both ways. Each pair of movies appears in the list at most once, in either order.
+There are `n` movies, with ids from `0` to `n - 1`. Movie `i` has the rating `ratings[i]`.
 
-Given a movie id `target` and a number `k`, return the ids of up to `k` movies linked directly to `target`, ordered by rating from highest to lowest. Two movies with the same rating are ordered by smaller id first. If `target` has fewer than `k` links, return all of them. A movie linked only through another movie is not part of the answer.
+Some pairs of movies are linked. Each entry of `edges` is one link `[a, b]` between movies `a` and `b`. Links work both ways, so the two ids can be in either order.
+
+Given a movie id `target` and a number `k`, return the ids of up to `k` movies linked directly to `target`, ordered by rating from highest to lowest. If two movies have the same rating, the smaller id comes first. A movie linked to `target` only through another movie doesn't count.
+
+If fewer than `k` movies are linked to `target`, return all of them. If there are none, return an empty list.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

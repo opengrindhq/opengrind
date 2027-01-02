@@ -4,6 +4,7 @@ function topKSimilar(ratings, edges, target, k) {
         if (a === target) linked.push(b);
         else if (b === target) linked.push(a);
     }
-    linked.sort((x, y) => ratings[x] !== ratings[y] ? ratings[y] - ratings[x] : x - y);
-    return linked.slice(0, k);
+    const ranked = [...linked].sort((x, y) => ratings[x] !== ratings[y] ? ratings[y] - ratings[x] : x - y);
+    const best = ranked.slice(0, k);
+    return best;
 }
