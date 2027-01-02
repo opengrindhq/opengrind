@@ -5,6 +5,8 @@
  * @return {number}
  */
 function maxContainers(n, w, maxWeight) {
-    // The deck has n * n cells; the weight limit allows floor(maxWeight / w) whole containers.
-    return Math.min(n * n, Math.floor(maxWeight / w));
+    const cells = n * n;
+    const allowed = Math.floor(maxWeight / w);
+    const most = Math.min(cells, allowed);
+    return most;
 }

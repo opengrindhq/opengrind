@@ -1,2 +1,5 @@
 def max_containers(n: int, w: int, max_weight: int) -> int:
-    return min(n * n, max_weight // w)
+    cells = n * n
+    allowed = max_weight // w
+    most = min(cells, allowed)
+    return most
