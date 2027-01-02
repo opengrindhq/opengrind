@@ -2,7 +2,9 @@ class Solution {
     public int winningPlayerCount(int n, int[][] pick) {
         int[][] counts = new int[n][11];
         for (int[] p : pick) {
-            counts[p[0]][p[1]]++;
+            int player = p[0], color = p[1];
+            int held = counts[player][color] + 1;
+            counts[player][color] = held;
         }
         int winners = 0;
         for (int i = 0; i < n; i++) {

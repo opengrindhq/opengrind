@@ -7,7 +7,9 @@ public:
     int winningPlayerCount(int n, vector<vector<int>>& pick) {
         vector<vector<int>> counts(n, vector<int>(11, 0));
         for (auto& p : pick) {
-            counts[p[0]][p[1]]++;
+            int player = p[0], color = p[1];
+            int held = counts[player][color] + 1;
+            counts[player][color] = held;
         }
         int winners = 0;
         for (int i = 0; i < n; i++) {
