@@ -1,6 +1,12 @@
-You get a grid of whole numbers. Walk the grid in a zigzag. Start at the top-left cell and move right along the first row. Then drop to the second row and move left along it. Keep alternating: move right along odd-numbered rows and left along even-numbered rows, until every row has been walked.
+You get a grid of whole numbers. Every row has the same length. Walk through all its cells in a zigzag:
 
-While you walk, skip every other cell. Keep the 1st, 3rd, 5th and so on cell you pass, and skip the 2nd, 4th and so on. Count the walk as one continuous sequence, even across row changes.
+- Start at the top-left cell and move right along the first row.
+- Drop straight down to the second row and move left along it.
+- Keep switching: right along the 1st, 3rd, 5th row and so on, left along the rows between them.
+
+Keep the 1st cell of the walk, skip the 2nd, keep the 3rd, and so on. The whole walk is one sequence: the count does not start again on a new row.
+
+<figure data-figure="question"></figure>
 
 Return the values of the cells you kept, in the order you kept them.
 

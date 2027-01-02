@@ -1,5 +1,8 @@
 def zigzag_traversal(grid: list[list[int]]) -> list[int]:
     walk = []
-    for row_number, row in enumerate(grid):
-        walk.extend(row if row_number % 2 == 0 else row[::-1])
-    return walk[::2]
+    for r in range(len(grid)):
+        walk.extend(grid[r] if r % 2 == 0 else grid[r][::-1])
+    kept = []
+    for i in range(0, len(walk), 2):
+        kept.append(walk[i])
+    return kept

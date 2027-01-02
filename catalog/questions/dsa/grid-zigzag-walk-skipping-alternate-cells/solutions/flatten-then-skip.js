@@ -1,7 +1,11 @@
 function zigzagTraversal(grid) {
   const walk = [];
-  grid.forEach((row, r) => {
-    walk.push(...(r % 2 === 0 ? row : [...row].reverse()));
-  });
-  return walk.filter((_, i) => i % 2 === 0);
+  for (let r = 0; r < grid.length; r++) {
+    walk.push(...(r % 2 === 0 ? grid[r] : [...grid[r]].reverse()));
+  }
+  const kept = [];
+  for (let i = 0; i < walk.length; i += 2) {
+    kept.push(walk[i]);
+  }
+  return kept;
 }
