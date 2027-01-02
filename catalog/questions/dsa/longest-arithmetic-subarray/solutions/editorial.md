@@ -39,7 +39,7 @@ Shorter streaks that end at the same value, the blue cells, don't need their own
 
 ### The trap
 
-The easy mistake is to restart `run` at 1 when the step changes. On `nums = [1, 2, 4, 6]` the steps are 1, 2, 2. The streak 2, 4, 6 has 3 values, but the restart at 1 forgets the first 2 and returns 2.
+The easy mistake is to restart `run` at 1 when the step changes. On `nums = [1, 2, 4, 6]` the steps are 1, 2, 2. The streak 2, 4, 6 has 3 values, but the restart at 1 leaves the 2 out, so the code returns 2.
 
 ### Cost
 
