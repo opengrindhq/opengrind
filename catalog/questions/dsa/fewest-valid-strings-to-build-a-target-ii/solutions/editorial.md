@@ -8,9 +8,9 @@ Taking the longest piece looks natural, but it fails. The picture below tries it
 
 So we need every place a piece could end. For each position, keep `best`: the fewest pieces that spell the target up to there. Then go through the target from left to right.
 
-At each start, compare the target with every word, letter by letter. The longest match is the longest valid piece. Every shorter piece from that start is a beginning of the same word, so it is valid too. Each end up to there is offered one more piece than its start took.
+At each start that some pieces already get to, compare the target with every word, letter by letter. The longest match is the longest valid piece. Every shorter piece from that start is a beginning of the same word, so it is valid too. Each end up to there is offered one more piece than its start took.
 
-In the picture below, each cell is one piece. Its row is the start and its column is the end. Watch position 5: it gets its count from start 2, in the middle of the longest piece.
+In the picture below, each cell is one piece. Its row is the start and its column is the end. Watch position 5: it gets its count from start 2, which falls inside "abcd", the longest piece from position 0.
 
 <figure data-figure="every-piece"></figure>
 
