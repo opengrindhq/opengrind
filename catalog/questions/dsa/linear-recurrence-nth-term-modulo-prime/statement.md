@@ -1,6 +1,10 @@
-Build a sequence `F` that starts with two ones: `F(0) = 1` and `F(1) = 1`. Each later value is built from the two values before it: take twice the previous value and add three times the value before that.
+A sequence `F` starts with two ones: `F(0) = 1` and `F(1) = 1`. Every later term comes from the two terms before it:
 
-Given `n`, return the value at position `n`, reduced modulo `10^9 + 7`.
+`F(k) = 2 × F(k - 1) + 3 × F(k - 2)`
+
+<figure data-figure="question"></figure>
+
+Given `n`, return the remainder when `F(n)` is divided by `10^9 + 7`.
 
 ## Constraints
 

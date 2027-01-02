@@ -1,6 +1,7 @@
 def nth_term(n: int) -> int:
     MOD = 10**9 + 7
-    a, b = 1, 1
-    for _ in range(n - 1):
-        a, b = b, (2 * b + 3 * a) % MOD
-    return b
+    older, newer = 1, 1
+    for position in range(2, n + 1):
+        value = (2 * newer + 3 * older) % MOD
+        older, newer = newer, value
+    return newer
