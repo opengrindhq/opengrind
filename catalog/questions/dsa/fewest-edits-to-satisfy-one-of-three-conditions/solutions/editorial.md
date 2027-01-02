@@ -16,7 +16,7 @@ The order with `b` first needs no second reading. What is on the wrong side for 
 
 The line can't go after `z`, because nothing in the alphabet is left for the later string. That leaves 25 lines. Allowing `z` breaks on `a = "m"`, `b = "aazz"`: it returns 1, but the answer is 2.
 
-With 26 shared letters and 25 lines, we read both strings 51 times. That is O(26 · (n + m)) time. Listing the positions that must change takes O(n + m) space.
+With 26 shared letters and 25 lines, we read both strings up to 51 times. That is O(26 · (n + m)) time. Listing the positions that must change takes O(n + m) space.
 
 ## Count the letters and sweep a dividing letter
 
@@ -24,7 +24,7 @@ Most of that reading is repeated. To price a line we never need to know where a 
 
 Now move the line one letter later. Only the letters it passes change sides. Add their counts to the two numbers of letters at or before the line, and the rest follow by subtraction. Adding up as you go like this is a running total, or prefix sum.
 
-The picture below prices the same two strings from their counts. Each step moves one column across the line.
+The picture below prices the same two strings from their counts. Each step moves one column across the line. Once every letter is at or before it, later lines change nothing, so the code stops.
 
 <figure data-figure="sweep"></figure>
 

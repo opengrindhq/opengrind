@@ -21,9 +21,9 @@ Two strings in strict order always have a line between them in the alphabet. The
 ## Traps
 
 - **Letting both strings keep the letter on the line.** Ask: "Is the rule strict?" Let them run `touching-letters`.
-- **Trying only the order with `a` first.** Ask what happens if the two strings are swapped. Let them run `zz-and-a`.
-- **Drawing a line after `z`.** Ask which letters are left for the later string. Let them run `line-after-z`.
-- **Forgetting the third rule.** Ask what two strings that are already all `q` should cost. Let them run `same-letters`.
+- **Trying only the order with string a first.** Ask what happens if the two strings are swapped. Let them run `zz-and-a`.
+- **Drawing a line after the letter z.** Ask which letters are left for the later string. Let them run `line-after-z`.
+- **Forgetting the third rule.** Ask what two strings that are already all the letter q should cost. Let them run `same-letters`.
 
 ## Prerequisites
 
