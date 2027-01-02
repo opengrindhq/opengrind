@@ -23,7 +23,7 @@ Every AA except the last needs a BB after it, and every BB except the first need
 
 - **Always adding the extra piece.** With equal counts there is none left. Let them run `one-of-each`, where that mistake returns 8, more than all the letters there are.
 - **Saving the AB pieces for the end.** With more AA than BB the string ends in AA, and no AB fits after it. Let them run `example-1`.
-- **Never adding the extra piece.** Ask what can still go after the last BB. Let them run `one-two-one`.
+- **Never adding the extra piece.** Ask whether one more of the bigger kind still fits at either end. Let them run `one-two-one`.
 - **Using all the AA and BB.** Ask what goes between two AA pieces. Let them run `one-fifty-one`.
 - **Returning the number of pieces.** Each one is two letters. Any test shows it.
 
