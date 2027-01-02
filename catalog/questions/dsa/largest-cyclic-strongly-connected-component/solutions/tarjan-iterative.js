@@ -11,12 +11,13 @@ function largestCyclicComponent(n, sources, targets) {
     const stk = [];
     const work = [];
     let counter = 0, best = 0;
+    let written;  // the last low written on reaching a node or using an edge back
     for (let start = 0; start < n; start++) {
         if (index[start] !== -1) continue;
-        index[start] = low[start] = counter++;
         stk.push(start);
         onStack[start] = true;
         work.push([start, 0]);
+        index[start] = low[start] = written = counter++;
         while (work.length > 0) {
             const top = work[work.length - 1];
             const v = top[0];
@@ -24,12 +25,12 @@ function largestCyclicComponent(n, sources, targets) {
                 const w = adj[v][top[1]];
                 top[1]++;
                 if (index[w] === -1) {
-                    index[w] = low[w] = counter++;
                     stk.push(w);
                     onStack[w] = true;
                     work.push([w, 0]);
+                    index[w] = low[w] = written = counter++;
                 } else if (onStack[w]) {
-                    low[v] = Math.min(low[v], index[w]);
+                    low[v] = written = Math.min(low[v], index[w]);
                 }
             } else {
                 work.pop();
@@ -44,7 +45,8 @@ function largestCyclicComponent(n, sources, targets) {
                         onStack[x] = false;
                         size++;
                     } while (x !== v);
-                    if ((size > 1 || selfLoop[v]) && size > best) best = size;
+                    const cyclic = size > 1 || selfLoop[v];
+                    if (cyclic && size > best) best = size;
                 }
             }
         }

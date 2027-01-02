@@ -16,12 +16,13 @@ public:
         vector<bool> onStack(n, false);
         vector<pair<int, int>> work;
         int counter = 0, best = 0;
+        int written;  // the last low written on reaching a node or using an edge back
         for (int start = 0; start < n; start++) {
             if (index[start] != -1) continue;
-            index[start] = low[start] = counter++;
             stk.push_back(start);
             onStack[start] = true;
             work.push_back(make_pair(start, 0));
+            index[start] = low[start] = written = counter++;
             while (!work.empty()) {
                 int v = work.back().first;
                 int pos = work.back().second;
@@ -29,12 +30,12 @@ public:
                     work.back().second++;
                     int w = adj[v][pos];
                     if (index[w] == -1) {
-                        index[w] = low[w] = counter++;
                         stk.push_back(w);
                         onStack[w] = true;
                         work.push_back(make_pair(w, 0));
+                        index[w] = low[w] = written = counter++;
                     } else if (onStack[w]) {
-                        low[v] = min(low[v], index[w]);
+                        low[v] = written = min(low[v], index[w]);
                     }
                 } else {
                     work.pop_back();
@@ -50,7 +51,8 @@ public:
                             onStack[x] = false;
                             size++;
                         } while (x != v);
-                        if ((size > 1 || selfLoop[v]) && size > best) best = size;
+                        bool cyclic = size > 1 || selfLoop[v];
+                        if (cyclic && size > best) best = size;
                     }
                 }
             }

@@ -4,6 +4,10 @@ Two nodes belong to the same group when each one can reach the other by followin
 
 Return the number of nodes in the largest cyclic group. If no group is cyclic, return 0.
 
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 100000`
