@@ -1,8 +1,10 @@
-You get an integer matrix `mat` with `m` rows and `n` columns, and you may begin on any cell.
+You are given a grid of integers `mat` with `m` rows and `n` columns. Values may repeat.
 
-A move takes you from your current cell to a different cell that shares its row or its column. The landing cell must hold a value strictly larger than the cell you leave. Keep moving for as long as a legal move exists. Every cell you stand on counts, including the one you began on.
+Start on any cell. One jump takes you to another cell in the same row or the same column, at any distance, as long as its value is strictly larger than the one you leave.
 
-Return the largest number of cells you can visit in one walk of jumps.
+<figure data-figure="question"></figure>
+
+Return the most cells one walk can visit, counting the cell you start on.
 
 ## Constraints
 

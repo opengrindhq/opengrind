@@ -17,13 +17,16 @@ class Solution {
             int[] lengths = new int[j - i];
             for (int k = i; k < j; k++) {
                 int r = cells[k][1], c = cells[k][2];
-                lengths[k - i] = 1 + Math.max(rowBest[r], colBest[c]);
-                answer = Math.max(answer, lengths[k - i]);
+                int bestNext = Math.max(rowBest[r], colBest[c]);
+                int length = 1 + bestNext;
+                lengths[k - i] = length;
+                answer = Math.max(answer, length);
             }
             for (int k = i; k < j; k++) {
                 int r = cells[k][1], c = cells[k][2];
-                rowBest[r] = Math.max(rowBest[r], lengths[k - i]);
-                colBest[c] = Math.max(colBest[c], lengths[k - i]);
+                int found = lengths[k - i];
+                rowBest[r] = Math.max(rowBest[r], found);
+                colBest[c] = Math.max(colBest[c], found);
             }
             i = j;
         }
