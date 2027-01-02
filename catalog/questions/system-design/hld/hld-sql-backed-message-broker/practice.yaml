@@ -1,0 +1,177 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a message queue inside an online shop's SQL database. Services publish a message when they save
+  their data, and each message goes to one worker in each of three groups. At peak, {{peak_messages}} arrive, and
+  the work on one takes half a second. You may use {{spare_connections}} and {{queue_budget}}, because other applications
+  share the database. Keep messages for a week.
+plan:
+- part: 'Scope: who shares the database, how long the work takes'
+  minutes: 5
+- part: Publish a message, and give it to one worker
+  minutes: 10
+- part: Workers that crash, freeze or meet a bad message
+  minutes: 12
+- part: Several groups, and removing old messages
+  minutes: 8
+- part: The load on the shared database, and when to leave it
+  minutes: 10
+checkpoints:
+- id: crash-after-save
+  case: The order service crashes just after order 7001 is saved. Does the email worker still hear about it?
+  passes: Yes. The message was saved in the same transaction as the order, so both are there or neither is.
+  steps:
+  - save-together
+  hints:
+  - How many separate saves does your design make?
+  - A crash can only land between two saves. What if there were one?
+  - Put the message in a table in the same database, and add it in the order's transaction.
+- id: two-at-once
+  case: Messages 41, 42 and 43 wait. Two workers ask at the same moment. What does each get, and does either wait?
+  passes: One gets 41 and the other gets 42, at once.
+  steps:
+  - claim
+  hints:
+  - What does the second worker see if the first has only read the row?
+  - Reading and taking must be one act, and a taken row should be passed over.
+  - Use FOR UPDATE SKIP LOCKED on the oldest row.
+- id: open-at-peak
+  case: At peak, {{open_work}} receipts are being sent at any moment. How many connections is your design holding
+    for them?
+  passes: Almost none. The claim was written and committed before the send began.
+  steps:
+  - lease
+  - one-asker
+  hints:
+  - What is open in the database while a worker waits for the mail provider?
+  - The claim has to outlive the transaction, so it must be written down.
+  - Write a time on the row until which it's taken, commit, then send.
+- id: dead-worker
+  case: Worker 1 takes message 41 at 10:00:00 and crashes ten seconds later. Who notices, and when is the receipt
+    sent?
+  passes: Nobody has to notice. The claim ends at 10:01:00, and the next worker that asks takes the message.
+  steps:
+  - lease
+  hints:
+  - Could the row become free by itself?
+  - A claim can have an end.
+  - Give each claim an end time a few times longer than the slowest job, by the database's clock.
+- id: back-from-a-freeze
+  case: Worker 1 froze, and Worker 2 now holds message 41. Worker 1 wakes up and tries to delete the row. What happens?
+  passes: Nothing. Its write names claim 1, the row says 2, and no row matches.
+  steps:
+  - late-worker
+  hints:
+  - How can the database tell the two workers' claims apart?
+  - Each claim could get its own number.
+  - Raise a number on the row at every claim, and name it in every later write.
+- id: died-after-sending
+  case: Worker 1 sends Mia's receipt and dies before deleting the row. How many receipts does Mia get?
+  passes: One. The second send carries the same key, and the provider answers without sending.
+  steps:
+  - run-twice
+  hints:
+  - The message will be handled again. Can you stop that, or only make it harmless?
+  - Who knows for certain that the receipt went out?
+  - Send a fixed key, such as 41-email, and let the provider refuse a repeat.
+- id: always-crashes
+  case: Message 57 crashes every worker that takes it. Where is it ten minutes later?
+  passes: Set aside with its body and last error, after {{max_tries}}, and someone has been told.
+  steps:
+  - set-aside
+  hints:
+  - The worker can't report anything. What changed before it crashed?
+  - Count the tries when the message is claimed.
+  - After the last try, the next claim moves it to a table of dead letters.
+- id: one-group-done
+  case: Email has finished message 41, and the warehouse hasn't started. Which rows are left?
+  passes: The message itself, and the delivery rows of the warehouse and points groups.
+  steps:
+  - groups
+  hints:
+  - What does each group need to track for itself?
+  - The body can be shared. The claim can't.
+  - Keep the body once, and one small row for each message and group.
+- id: warehouse-away
+  case: The warehouse's workers are down for an hour at peak. Do receipts slow down? What happens when it returns?
+  passes: Receipts carry on. The warehouse's rows wait, and its spare slots work them off in {{catch_minutes}}.
+  steps:
+  - groups
+  - catch-up
+  hints:
+  - Do the two groups share any row that one must wait for?
+  - Compare what the warehouse's slots can finish with what still arrives.
+  - It finishes {{catch_rate}} and gets {{peak_messages}}. The rest works off the line.
+- id: a-day-goes
+  case: It's night, and a day of messages is over a week old. What does your design do, and what does it check first?
+  passes: It moves deliveries still waiting from that day aside, then drops the whole day at once.
+  steps:
+  - drop-days
+  hints:
+  - How many rows would a DELETE touch?
+  - Could a whole day be stored apart from the others?
+  - Keep a piece of the table for each day, and drop the oldest.
+- id: month-end-report
+  case: A report on the orders table runs for an hour on the primary. What happens to your claims?
+  passes: It isn't allowed there. Long reports run on a copy of their own, which may fall behind, so finished rows can be removed.
+  steps:
+  - old-versions
+  hints:
+  - Is a deleted row really gone at once?
+  - An open transaction may still need the old versions, and your claims step over them.
+  - Limit every transaction on the primary to about a minute, and run reports on a copy that waits for them to finish.
+- id: empty-queue
+  case: It's three in the morning and the queue is empty. How many questions a second does the database answer
+    for you?
+  passes: About {{fetch_polls}}, one from each process every second.
+  steps:
+  - one-asker
+  hints:
+  - Who is asking, and how often?
+  - Slots in one process don't each need to ask.
+  - Let one fetcher ask for the whole process, and wait a second when there's nothing.
+- id: far-behind
+  case: The queue is far behind, and every worker is busy. Can it slow checkouts?
+  passes: Not through its share. It holds {{connections_used}} at most, and its slots cap it at {{catchup_writes}}.
+  steps:
+  - one-asker
+  hints:
+  - What grows in your design when the queue grows?
+  - Connections and slots can both be fixed in number.
+  - Give each process two connections and a set number of slots, and check the writes with all of them busy.
+- id: ceiling
+  case: The shop's load doubles, then doubles again. When does the queue no longer fit, and what moves?
+  passes: At {{ceiling}}, and we leave before it. The groups move to a log, and the message stays saved with its order.
+  steps:
+  - move-out
+  hints:
+  - How many rows does one message write, over its whole life?
+  - Divide your share of the row writes by that.
+  - Keep the messages table, let one relay copy it to a dedicated log, and let the groups read there.
+self_check:
+  mid:
+  - I saved the message in the same transaction as the order.
+  - I gave each worker its own row, and nobody waited.
+  - I got a crashed worker's message back.
+  - I removed old messages without one huge delete.
+  senior:
+  - I held no transaction open while the work ran.
+  - I refused a write from a worker whose claim had ended.
+  - I made a second run harmless, and said who makes it so.
+  - I counted tries at the claim, and set a bad message aside.
+  - I gave each group its own small rows.
+  staff:
+  - I said how a long transaction elsewhere slows every claim, and who sets the rule.
+  - I counted the row writes for each message, and left room for catching up.
+  - I said which half moves out, and why the other stays.
+  - I said what a failover loses.
+variants:
+- id: strict-per-customer
+  title: Each customer's messages in order
+  change: Messages about one customer must be handled in the order they were published. What can still run side
+    by side, and what does one failing message block?
+- id: run-at-a-time
+  title: Messages for later
+  change: A service can publish a message now that should be handled tomorrow at nine. How little can you change?
+- id: many-small-groups
+  title: Forty groups, few messages
+  change: There are forty groups, and only ten messages a second. Each group wants most messages. What does each
+    message cost now, and would you still give every group its own row?

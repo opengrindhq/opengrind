@@ -1,0 +1,400 @@
+# Sam's lesson for the SQL-backed broker: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: save-together
+  frame: An online shop keeps its orders in one SQL database. Mia pays for boots, order 7001. Now email must
+    send her a receipt, whatever crashes in between. And the shop wants to do it with the database it has.
+  ask: The order is saved, and the email worker needs to hear about it. Where do we put the message, and when?
+  answers:
+    right:
+    - In a messages table in the same database, added in the same transaction as the order.
+    - Save the order and the message together, so there's never one without the other.
+    wrong:
+    - says: Save the order, then send the message to a queue
+      breaks: A crash between the two leaves a paid order that nobody hears about.
+      shows: crash-between@apart
+    - says: Let the order service send the email itself
+      breaks: Every checkout now waits for the mail provider, and fails when it's down.
+    - says: Send the message first, then save the order
+      breaks: If the order then fails to save, Mia gets a receipt for nothing.
+  hint: What if the order service crashes right after saving the order?
+  beats:
+  - say: Suppose we save the order, then send a message to some other system. If we crash between the two,
+      Mia has paid and nobody hears about it.
+    board: crash-between@apart
+  - say: 'So put the message in the same database, and save both in one transaction. A transaction is a set
+      of changes that are saved together or not at all.'
+    board: crash-between@together
+    note: 'transaction: all or nothing'
+  - say: This is the best reason to keep the queue here. A separate system can't join that transaction.
+  - say: A message is just a row. An id, a kind, and a small body. Mia's is message 41.
+    board: message-row
+  - say: One email worker runs a loop. Read the oldest row, send the receipt through a mail provider, delete
+      the row.
+    board: map@save-together
+  - say: Each receipt takes half a second, so one worker sends {{worker_rate}}. At peak we get {{peak_messages}}.
+      We'll need many workers on this one table.
+  term: transaction
+- step: claim
+  frame: So now there are two email workers. Both ask for the oldest message at the same moment. Both read
+    41, and Mia gets two receipts.
+  ask: How do we make sure they get different messages, without one waiting for the other?
+  answers:
+    right:
+    - Lock the row as you read it, and skip rows that are already locked.
+    - SELECT FOR UPDATE SKIP LOCKED, so each worker gets its own row.
+    wrong:
+    - says: Read the row, then set a "taken" column
+      breaks: Both read 41 before either sets it, and the second mark simply lands on the first.
+      shows: two-ask@plain
+    - says: Set "taken" only if it isn't set yet
+      breaks: It wastes most of the work. Only one wins row 41, but every worker goes for it, and the losers
+        ask again and collide again.
+    - says: Lock the row, and let the others wait
+      breaks: Worker 2 stands behind 41 until its receipt is sent, rather than taking 42.
+      shows: two-ask@wait
+    - says: Claim it for a minute by writing a time on the row
+      breaks: It still leaves two workers reading 41 at once. First settle who gets the row. The time is
+        a good idea, and it comes next.
+  hint: The problem is the gap between reading and taking. Can one statement do both?
+  beats:
+  - say: With a plain read, both hold 41. Reading and taking have to be one act.
+    board: two-ask@plain
+  - say: A database can lock a row. Until the lock goes, nobody else can lock or change it. But if Worker
+      2 waits for 41, only one worker makes progress.
+    board: two-ask@wait
+  - say: So skip it. Lock the oldest row that isn't locked. Worker 1 gets 41, and Worker 2 gets 42 at once.
+    board: two-ask@pass
+    note: lock it, or pass over it
+  - say: 'SQL''s words for that are FOR UPDATE, SKIP LOCKED. Each worker then sends, deletes its row and
+      commits, which lets the lock go.'
+    note: FOR UPDATE SKIP LOCKED
+  - say: Order is only roughly oldest first now, since 42 can finish before 41. We agreed that's fine.
+    board: map@claim
+  term: skip-locked
+- step: lease
+  frame: Look at where the receipt is sent. It's inside the transaction, so each worker holds a connection
+    open, a line to the database, just to wait for the mail provider.
+  ask: At peak {{open_work}} sends are in flight, and we may use {{spare_connections}}. How can a worker
+    keep its message without keeping a transaction open?
+  answers:
+    right:
+    - Write on the row that it's taken until a set time, commit, and then do the work.
+    - Give the claim an end, a minute from now. If the worker dies, the row becomes free by itself.
+    wrong:
+    - says: Ask for more connections
+      breaks: The other applications lose. Each connection takes memory from them, and a slow mail provider
+        would soon need even more.
+      shows: open-while-sending
+    - says: Mark it "in progress" and commit
+      breaks: If the worker dies, the message stays "in progress" for ever.
+    - says: Delete the row first, then send
+      breaks: A crash before the send loses the receipt for good.
+    - says: Have another program check that each worker is alive
+      breaks: It's one more part that can fail, and it can't tell a dead worker from a slow one. An end
+        time on the row needs nobody watching.
+  hint: The claim has to outlive the transaction. So where could we write it down?
+  beats:
+  - say: Here are the two to scale. What we'd hold open, for email alone, and what we may use.
+    board: open-while-sending
+  - say: 'So write the claim on the row. A column called free_at: the time from which the row may be taken.'
+    note: 'free_at: may be taken from'
+  - say: The claim finds a row whose time has come, moves free_at {{lease_seconds}} ahead, and commits. That
+      takes milliseconds. Then the worker sends with nothing open.
+    board: free-again@taken
+  - say: Now Worker 1 crashes, ten seconds in. Nobody has to notice.
+    board: free-again@dies
+  - say: At 10:01 the row is free again, and the next worker takes it. A claim that ends by itself is called
+      a lease.
+    board: free-again@again
+    note: 'lease: a claim with an end'
+  - say: 'Why {{lease_seconds}}? The slowest normal job takes {{slowest_work}}. Shorter, and we''d take messages
+      from workers that are only slow. And the database''s clock decides, so the workers'' clocks don''t
+      matter.'
+  term: lease
+- step: late-worker
+  frame: A lease that runs out doesn't prove the worker is dead. Worker 1 claims 41 and its machine freezes.
+    At 10:01 Worker 2 takes 41, and its send is a slow one. Five seconds later Worker 1 wakes up, and says
+    the row is free.
+  ask: Worker 1 wants to change a row it no longer holds. How does the database know to refuse?
+  answers:
+    right:
+    - Number the claims, and make every write say which claim it belongs to.
+    - Keep a counter on the row that each claim raises, and check it in the same statement as the change.
+    wrong:
+    - says: Make the lease longer
+      breaks: A longer freeze does the same, and every real crash now waits longer.
+    - says: Have Worker 1 look at the time first
+      breaks: It can freeze just after looking, and its clock may be off.
+    - says: Store the worker's name on the row
+      breaks: The name can't tell two claims by the same worker apart. Its old attempt would pass as the
+        new one.
+  hint: Both are claims on row 41. What's different about them that we could write down?
+  beats:
+  - say: Worker 1 says the row is free, while Worker 2 is still sending. So Worker 3 takes it too.
+    board: back-late@back
+  - say: So number the claims. The row gets a tries count. Each claim adds one and hands the number to the
+      worker. Worker 1 holds claim 1, Worker 2 holds claim 2.
+    board: claim-numbers@numbered
+    note: claim 1, claim 2
+  - say: 'Every later write names its number: free row 41, if the claim is still 1. The row says 2, so nothing
+      changes, and Worker 1 learns it lost the message.'
+    board: claim-numbers@refused
+  - say: The check and the change are one statement, so nothing slips between them. A number used this way
+      is a fencing token.
+    note: 'fencing token: old claims are refused'
+  - say: It guards our own rows. It can't call back a receipt that has already left.
+  term: fencing-token
+- step: run-twice
+  frame: Now a worse one. Worker 1 sends Mia's receipt, then crashes before it deletes row 41. A minute later
+    Worker 2 takes 41 and sends it again. Nobody broke a rule.
+  ask: How does Mia get only one receipt?
+  answers:
+    right:
+    - Send a fixed key with each receipt, so the mail provider can spot a repeat.
+    - Make the second send harmless. The provider remembers what it has sent.
+    wrong:
+    - says: The claim number stops it
+      breaks: Our database checks that number. The receipt went to the mail provider, which never sees it.
+    - says: Keep the transaction open around the send
+      breaks: The send isn't undone when the transaction is, so the crash still leads to a second one.
+    - says: Write "sent" in our own table, and look before sending
+      breaks: A crash between the send and the note still sends twice. It catches most repeats, but not
+        this one.
+    - says: Delete the row, then send
+      breaks: A crash between the two means no receipt at all.
+  hint: Who knows for certain that the receipt went out?
+  beats:
+  - say: We can't make sending and deleting one act, because the mail provider isn't in our database. So
+      a message is handled at least once, and sometimes twice.
+    board: sent-then-crashed@first
+  - say: 'So make the second time change nothing. Every send carries a fixed key, made from the message and
+      the job it''s for: 41-email.'
+    note: 'key: 41-email'
+  - say: The provider remembers the keys it has seen. The second time, it answers without sending.
+    board: sent-then-crashed@again
+  - say: That's called idempotency. Doing it twice has the same effect as doing it once.
+    note: 'idempotency: twice is like once'
+  - say: Some work only changes our own database, like adding loyalty points. Then add the points and delete
+      the row in one transaction. If the delete finds no row with our claim number, undo both.
+  - say: A provider that takes no key leaves a small gap. A rare receipt goes out twice, and for a receipt
+      we can live with that.
+    board: map@run-twice
+  term: idempotency
+- step: set-aside
+  frame: One message is still trouble. Message 57 has a broken body that crashes the worker. A minute later
+    it's free again, and it takes down the next one.
+  ask: How do we stop it coming back, when the worker never gets to report a failure?
+  answers:
+    right:
+    - Count the tries when a message is claimed, and after a few, set it aside for a person.
+    - The claim number already counts. Past a limit, move it out of the queue.
+    wrong:
+    - says: Count a failure when the worker reports one
+      breaks: A worker that crashes never reports.
+    - says: Delete it after the first failure
+      breaks: One short network fault would throw away a good receipt.
+    - says: Try again straight away, for ever
+      breaks: It comes straight back each time, and every bad message eats another worker.
+  hint: Something already goes up by one each time a worker takes the message, even if it then crashes.
+  beats:
+  - say: We already count. The claim number goes up before the work starts, so a try that crashes still counts.
+    board: tries-of-one@crash
+  - say: After {{max_tries}}, the next claim doesn't start the work. It moves the message to a table of its
+      own, with the last error. That's a dead letter.
+    board: tries-of-one@aside
+    note: 'dead letter: set aside'
+  - say: A small service, the monitor, counts new dead letters and tells the support team. They fix the cause and send it again, and it gets {{max_tries}} more.
+    board: map@set-aside
+  - say: 'Most failures are cleaner. The provider says "try later". Then the worker moves free_at ahead itself:
+      ten seconds, a minute, ten minutes, an hour.'
+    board: tries-of-one@clean
+  - say: If someone resends an old letter after a day, the provider may have forgotten its key. So first ask the provider whether that receipt was ever sent.
+  term: dead-letter-queue
+- step: groups
+  frame: Message 41 is now safe for email. But the warehouse must pack the order, and the points service
+    must add points. And email deletes the row as soon as the receipt is sent.
+  ask: The warehouse hasn't seen message 41 yet. What has to change?
+  answers:
+    right:
+    - Keep the message once, and give each group a small row of its own to claim and delete.
+    - Split the claim from the body, with one delivery row for each group.
+    wrong:
+    - says: Delete it only when all three are done
+      breaks: One claim and one tries count can't serve three groups at once.
+    - says: Publish three copies of the message
+      breaks: The body is stored three times, and every service that publishes must know who reads.
+    - says: Let each group remember the last id it has read
+      breaks: One slow message holds up everything behind it, and an id that is saved late gets skipped.
+  hint: What does each group need for itself, and what can they share?
+  beats:
+  - say: With one row there's one claim, and the first group to finish deletes it for everyone.
+    board: one-row-three-groups@one-row
+  - say: So split it. The messages table keeps the body, written once. A new table, deliveries, gets one small
+      row for each message and group.
+    board: one-row-three-groups@split
+  - say: Workers that share one job are a consumer group. Email is one, the warehouse another.
+    note: 'consumer group: one job, shared'
+  - say: The order's transaction adds the delivery rows, from a short table of who reads what.
+  - say: Everything else stays the same, on the delivery row. Email finishes and deletes its own. The other
+      two are still there.
+    board: one-row-three-groups@email-done
+  - say: So a warehouse that falls behind doesn't hold up receipts. The cost is that each new group adds writes
+      to every message.
+    board: map@groups
+  term: consumer-group
+- step: drop-days
+  frame: Delivery rows go when the work is done. But nobody deletes the message itself. We keep a week of
+    them, and that's {{stored_week}} in the shop's own database.
+  ask: Each night a whole day's messages must go. What's the cheapest way to remove them?
+  answers:
+    right:
+    - Store each day in its own piece of the table, and drop the oldest piece.
+    - Partition the table by day, so removing a day is one quick drop.
+    wrong:
+    - says: One DELETE for everything over a week old
+      breaks: One transaction runs over millions of rows for minutes, and a failure near the end undoes it
+        all.
+    - says: Delete old rows in small batches
+      breaks: It still writes about as many rows as a day publishes, and the freed space is slow to come back.
+        It works, but there's something cheaper.
+    - says: Delete the message when the last group is done
+      breaks: Two groups that finish together can each leave it to the other. And we were asked to keep it a
+        week.
+  hint: Deleting touches every row. Could a whole day go at once?
+  beats:
+  - say: Store the table in pieces, one for each day. The database still treats them as one table. That's partitioning.
+    board: week-of-days@pieces
+    note: 'partitioning: a piece a day'
+  - say: Each night a cleanup job drops the piece that's over a week old. That removes a file, not millions
+      of rows.
+    board: week-of-days@oldest
+  - say: The job also makes next week's pieces ahead of time. If tomorrow's were missing, every publish would
+      fail, and every order with it.
+    board: week-of-days@ahead
+  - say: Before it drops a day, it moves any delivery still waiting from that day to the dead letters. So each delivery row also carries its message's day.
+    board: map@drop-days
+  - say: A dead letter outlives its message. So sending one again writes the message back into today's piece, with
+      the same id and the same key.
+  term: partitioning
+- step: old-versions
+  frame: Now something odd. Someone in finance runs an hour-long report on orders. It never touches our tables.
+    But our claims get slower every minute.
+  ask: What has a report on another table to do with our claims?
+  answers:
+    right:
+    - Its open transaction stops the database from removing our deleted rows, so each claim steps over them.
+    - Dead rows pile up, because the cleanup can't remove what the old transaction might still read.
+    wrong:
+    - says: The claim query needs an index
+      breaks: It has one. The finished rows are still in it, at the front.
+    - says: The report is using up the disk
+      breaks: Then claims would be slow from its first minute. They start quick, and get slower for as long
+        as it stays open.
+    - says: The report locks our rows
+      breaks: A report only reads, and it reads another table. Nothing of ours is locked.
+  hint: When we delete a row, is it really gone? Who might still need to see it?
+  beats:
+  - say: PostgreSQL doesn't write over a row. A change or a delete leaves the old version there, while any open
+      transaction might still need it. A later cleanup, called vacuum, removes it.
+    note: 'vacuum: removes old versions'
+  - say: Each delivery leaves two old versions, one from its claim and one from its delete. They were the
+      oldest, so they sit right where every claim begins.
+  - say: While the report is open, vacuum can't remove them. An hour in, a claim steps over {{dead_report}}
+      first. That takes about {{walk_report}}, longer than sending a receipt.
+    board: front-of-line@report
+  - say: So on the primary, no transaction may stay open for more than a minute, and vacuum runs about once a minute.
+      Reports and backups get a second copy of their own.
+    board: map@old-versions
+  - say: Why their own? A copy repeats each vacuum, and soon cancels a report that's in the way. This one is set to
+      wait, so it can fall an hour behind. The read copy stays current, ready to take over.
+  - say: Then a claim steps over {{dead_capped}} at worst. That's about {{walk_capped}}.
+    board: front-of-line@limit
+  - say: It's a rule for every team, so the database team sets it in the database, not in our code.
+  term: vacuum
+- step: one-asker
+  frame: Each claim is quick again. But on a quiet night the queue is empty, and the workers still have to
+    ask. We run {{processes}}, each with {{slots_each}}. A slot is room for one message in hand.
+  ask: The queue is empty, and every slot wants to know the moment something arrives. What do they ask, and how
+    often?
+  answers:
+    right:
+    - One part of each process asks for all its slots, about once a second.
+    - Let each process claim a batch for its free slots, and wait a second when there's nothing.
+    wrong:
+    - says: Every slot asks {{naive_polls}}
+      breaks: That's {{idle_polls}} all night, for nothing.
+      shows: quiet-night@every
+    - says: Ask once a minute
+      breaks: Work must start within about five seconds.
+    - says: Claim a hundred at a time, to ask less often
+      breaks: If the jobs ahead are slow ones, {{slowest_work}} each, the last messages wait in memory past
+        their {{lease_seconds}}. Another process then takes them too.
+    - says: Let the database wake the workers
+      breaks: It's up to a second quicker, but a worker that was disconnected misses the signal. So a poll
+        must stay behind it anyway.
+  hint: Do all the slots in one process need to ask for themselves?
+  beats:
+  - say: Asking again and again whether there's work is called polling. If every slot does it, that's {{idle_polls}}.
+    board: quiet-night@every
+    note: 'polling: any work yet?'
+  - say: So give each process one fetcher. It claims as many messages as it has free slots, in one go. If
+      there are none, it waits about a second.
+    board: map@one-asker
+  - say: Now the whole fleet sends {{fetch_polls}}. A message still waits about a second at most.
+    board: quiet-night@fetcher
+  - say: Each process gets two connections, one to claim and one to finish work. That's {{connections_used}}
+      in all. So however far we fall behind, we can't take anyone else's.
+  - say: The processes split evenly, so each group has {{group_slots}}, and about {{open_work}} are busy at
+      peak. Lose a machine with two processes, and {{slots_after_loss}} are left. That's still enough.
+  - say: One cost is new. A crash now takes up to {{slots_each}} of work with it, and all of those messages used
+      a try. So from its third try, a message runs in a small process of its own.
+  term: polling
+- step: move-out
+  frame: The queue is as light as we can make it. Last question. Each message costs {{writes_per_message}}.
+    The message itself, then a delivery added, claimed and deleted for each of three groups.
+  ask: We may do {{queue_budget}}. How many messages a second is that, and what would you move out first?
+  answers:
+    right:
+    - About {{ceiling}}. Keep the message saved with the order here, and move the groups to a dedicated log.
+    - Divide our share by the writes for each message. Then let one relay copy messages out, and the groups read
+      there.
+    wrong:
+    - says: Add more workers
+      breaks: Workers aren't what runs out. Each message still writes {{writes_per_message}}.
+    - says: Start with a dedicated broker now, to be safe
+      breaks: That's a second system to run, for a load this database carries easily. And it needs the messages
+        table anyway, to save a message with its order.
+    - says: Move everything, publishing too
+      breaks: An order can be saved and its message lost. That's the problem we started with.
+      shows: crash-between@apart
+  hint: Which part of this can only this database do?
+  beats:
+  - say: Divide {{queue_budget}} by {{writes_per_message}} for each message. The queue fits up to {{ceiling}},
+      two and a half times today's peak.
+    board: room-to-grow@now
+  - say: At that ceiling nothing is left for catching up after trouble. So plan the move well before.
+  - say: When it comes, keep the half this database is best at, the message saved with its order. Then a relay,
+      a small service, copies new messages to a log, such as Kafka. The groups read there.
+    board: half-moves
+  - say: To our tables, the relay is one more consumer group, and now the only one. So each message costs {{relay_writes}},
+      however many groups read the log.
+    board: room-to-grow@moved
+  - say: A table that holds messages until a relay copies them out is an outbox. Ours has been one since the
+      first step.
+    note: 'outbox: saved here, sent on later'
+  - say: Until then, the monitor watches the oldest waiting message, our row writes, and the longest open transaction.
+    board: map@move-out
+  term: outbox
+recap:
+- say: Here's the whole thing. One database holds the orders and the queue, and the workers ask it for
+    work.
+  board: map
+- say: We started with two workers and one message. Each worker locks a row nobody else has, and claims it
+    until a set time.
+- say: Then we broke it. A late worker is refused by its claim number. A second run is harmless because of its
+    key. A message that always fails is set aside.
+- say: Each group has its own small rows. Old days are dropped whole, and no transaction stays open long enough
+    to keep finished rows around.
+- say: And we know the ceiling. Before we reach it, the groups move to a log, and the message stays with its
+    order.
