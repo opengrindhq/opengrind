@@ -39,7 +39,8 @@ function earliestArrival(n, channels, source, dest) {
         adj[a].push([b, t]);
         adj[b].push([a, t]);
     }
-    const arrive = new Array(n).fill(Infinity);
+    const inf = Infinity;
+    const arrive = new Array(n).fill(inf);
     arrive[source] = 0;
     const heap = new MinHeap();
     heap.push([0, source]);

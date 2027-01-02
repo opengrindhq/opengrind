@@ -7,7 +7,8 @@ def earliest_arrival(n: int, channels: list[list[int]], source: int, dest: int) 
     for a, b, t in channels:
         adj[a].append((b, t))
         adj[b].append((a, t))
-    arrive = [10 ** 18] * n
+    inf = float("inf")
+    arrive = [inf] * n
     arrive[source] = 0
     heap = [(0, source)]
     while heap:
