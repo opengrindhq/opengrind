@@ -1,8 +1,10 @@
-You are given a string `s` of decimal digits that forms an odd number.
+You are given a string `s` of digits that forms an odd number.
 
-You may make at most one swap: choose two positions in `s` and exchange the digits there. Return the largest even number you can make this way, written as a string with the same number of digits.
+<figure data-figure="question"></figure>
 
-If no single swap can make the number even, return `-1`.
+You may make at most one swap: choose two positions in `s` and exchange the digits there. Return the largest even number you can make this way, as a string with the same number of digits.
+
+If no single swap can make the number even, return `"-1"`.
 
 ## Constraints
 
