@@ -21,12 +21,13 @@ class Solution {
         long done = 0;
         while (done < k) {
             long[] top = heap.poll();
-            if (top[0] * multiplier > biggest) {
+            long grown = top[0] * multiplier;
+            if (grown > biggest) {
                 heap.add(top);
                 break;
             }
             int i = (int) top[1];
-            vals[i] = top[0] * multiplier;
+            vals[i] = grown;
             heap.add(new long[] {vals[i], i});
             done++;
         }

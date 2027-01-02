@@ -24,9 +24,10 @@ public:
         long long done = 0;
         while (done < k) {
             auto [v, i] = heap.top();
-            if (v * multiplier > biggest) break;
+            long long grown = v * multiplier;
+            if (grown > biggest) break;
             heap.pop();
-            vals[i] = v * multiplier;
+            vals[i] = grown;
             heap.push({vals[i], i});
             done++;
         }

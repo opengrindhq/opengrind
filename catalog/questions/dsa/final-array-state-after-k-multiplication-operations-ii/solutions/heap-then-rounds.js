@@ -34,10 +34,11 @@ function getFinalState(nums, k, multiplier) {
     let done = 0;
     while (done < k) {
         const [v, i] = heap[0];
-        if (v * multiplier > biggest) break;
-        heap[0] = [v * multiplier, i];
+        const grown = v * multiplier;
+        if (grown > biggest) break;
+        heap[0] = [grown, i];
         siftDown(0);
-        vals[i] = v * multiplier;
+        vals[i] = grown;
         done++;
     }
 
