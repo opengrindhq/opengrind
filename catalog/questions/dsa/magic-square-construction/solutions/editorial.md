@@ -32,7 +32,7 @@ The walk fills the grid in groups of `n` numbers. Each group visits every row on
 
 Every row and column takes one number from each group, and one from each place inside a group. So they all add to the same total. On a diagonal, numbers that face each other across the centre add to `n * n + 1`, and the centre is half of that.
 
-Starting in a corner keeps the rows and columns right but breaks the diagonals. `example-1` catches it: they add to 12 and 24, not 15.
+Starting in the top left corner keeps the rows and columns right but breaks the diagonals. `example-1` catches it: they add to 12 and 24, not 15.
 
 ### Sizes divisible by 4: flip half the cells
 
