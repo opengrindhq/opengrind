@@ -1,6 +1,10 @@
-Given a list of integers `nums`, return the greatest value, the smallest value, and every value that appears more than once.
+Given a list of integers `nums`, find its greatest value, its smallest value, and every value that appears more than once.
 
-Return a list of two lists: `[[greatest, smallest], duplicates]`. The first inner list holds the greatest value, then the smallest. The second lists each repeated value once, in ascending order. If no value repeats, the second list is empty.
+<figure data-figure="question"></figure>
+
+Return a list of two lists: `[[greatest, smallest], duplicates]`. List each repeated value once in `duplicates`, in ascending order. If no value repeats, `duplicates` is empty.
+
+If every value is the same, the greatest and the smallest are equal.
 
 ## Constraints
 

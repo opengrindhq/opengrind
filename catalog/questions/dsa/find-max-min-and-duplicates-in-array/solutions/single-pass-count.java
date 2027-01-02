@@ -3,7 +3,8 @@ class Solution {
         Map<Integer, Integer> counts = new TreeMap<>();
         int greatest = nums[0], smallest = nums[0];
         for (int value : nums) {
-            counts.merge(value, 1, Integer::sum);
+            int copies = counts.getOrDefault(value, 0) + 1;
+            counts.put(value, copies);
             greatest = Math.max(greatest, value);
             smallest = Math.min(smallest, value);
         }
