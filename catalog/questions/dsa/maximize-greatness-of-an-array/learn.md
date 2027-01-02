@@ -22,7 +22,7 @@ In sorted order, each value needs comparing with one original value only, the sm
 
 - **Counting a tie as a win.** Ask: "Is an equal value strictly greater?" Let them run `equal-pair`.
 - **Sending the largest value against the smallest.** Ask: "What else could have beaten the smallest value?" Let them run `spread-four`.
-- **Moving the waiting position on a tie.** Ask: "Has the waiting value been beaten yet?" Let them run `example-3`, where the 1 first meets another 1.
+- **Moving the waiting position on a tie.** Ask: "Has the waiting value been beaten yet?" Let them run `example-3`, where the very first comparison is the 1 against itself, a tie.
 - **Taking the first bigger value, not the smallest.** Ask what is left for the bigger positions. Let them run `example-3`, where the 2 would take the 9.
 
 ## Prerequisites
