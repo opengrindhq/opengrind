@@ -24,8 +24,8 @@ Say every amount below `reach` can be made. A coin of at most `reach` leaves no 
 
 - **Walking the coins in the order given.** Ask: "The 4 is too big now. Is it still too big after the four 1s?" Let them run `walk-blocked-by-big-first`.
 - **Answering with the total plus one.** Ask: "Can every amount up to the total be made?" Let them run `gap-after-run`.
-- **Refusing a coin equal to `reach`.** Ask: "Only 0 is made and the first coin is 1. Do you take it?" Let them run `one-coin-one`.
-- **Starting `reach` at 0.** Ask: "How many amounts can you make with no coins?" Let them run `one-coin-too-big`.
+- **Refusing a coin equal to the first amount missing.** Ask: "Only 0 is made and the first coin is 1. Do you take it?" Let them run `one-coin-one`.
+- **Starting the count at 0.** Ask: "How many amounts can you make with no coins?" Let them run `one-coin-too-big`.
 
 ## Prerequisites
 

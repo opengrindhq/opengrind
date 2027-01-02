@@ -4,7 +4,7 @@ It is easy to check that one amount can be made, once you see the coins. It is h
 
 So go the other way. Put the coins in one at a time, and mark every amount they make. A new coin `c` keeps every amount made before. It also adds `c` to each of them. When all the coins are in, count the marks up from 0. The first amount without a mark is `m`.
 
-The picture below does this for `coins = [1, 2, 2, 7]`. Watch each green amount in the upper row move right by the new coin.
+The picture below does this for `coins = [5, 1, 3]`, one row for each coin. Watch every amount in one row move right by the new coin in the next.
 
 <figure data-figure="mark"></figure>
 
