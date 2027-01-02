@@ -1,22 +1,24 @@
 function maximumLength(s) {
-    // For each letter, the three longest blocks seen so far, longest first.
-    const top = Array.from({ length: 26 }, () => [0, 0, 0]);
     const n = s.length;
-    for (let i = 0; i < n;) {
-        let j = i;
-        while (j < n && s[j] === s[i]) j++;
-        let len = j - i;
-        const t = top[s.charCodeAt(i) - 97];
+    // For each letter, the three longest blocks seen so far, longest first.
+    const tops = Array.from({ length: 26 }, () => [0, 0, 0]);
+    let start = 0;
+    while (start < n) {
+        const letter = s[start];
+        let end = start;
+        while (end < n && s[end] === letter) end++;
+        let length = end - start;
+        const top = tops[letter.charCodeAt(0) - 97];
+        // Put the block in its place; the shorter one moves down, and a fourth drops out.
         for (let p = 0; p < 3; p++) {
-            if (len > t[p]) {
-                [t[p], len] = [len, t[p]];
-            }
+            if (length > top[p]) [top[p], length] = [length, top[p]];
         }
-        i = j;
+        start = end;
     }
     let best = -1;
-    for (const t of top) {
-        for (const k of [t[0] - 2, Math.min(t[0] - 1, t[1]), t[2]]) {
+    for (const [longest, second, third] of tops) {
+        // Three copies in one block, two and one, or one in each of three blocks.
+        for (const k of [longest - 2, Math.min(longest - 1, second), third]) {
             if (k >= 1) best = Math.max(best, k);
         }
     }

@@ -5,26 +5,27 @@ using namespace std;
 class Solution {
 public:
     int maximumLength(string s) {
-        // For each letter, the three longest blocks seen so far, longest first.
-        int top[26][3] = {};
         int n = (int)s.size();
-        for (int i = 0; i < n;) {
-            int j = i;
-            while (j < n && s[j] == s[i]) j++;
-            int len = j - i;
-            int *t = top[s[i] - 'a'];
+        // For each letter, the three longest blocks seen so far, longest first.
+        int tops[26][3] = {};
+        int start = 0;
+        while (start < n) {
+            char letter = s[start];
+            int end = start;
+            while (end < n && s[end] == letter) end++;
+            int length = end - start;
+            int *top = tops[letter - 'a'];
+            // Put the block in its place; the shorter one moves down, and a fourth drops out.
             for (int p = 0; p < 3; p++) {
-                if (len > t[p]) {
-                    swap(len, t[p]);
-                }
+                if (length > top[p]) swap(length, top[p]);
             }
-            i = j;
+            start = end;
         }
         int best = -1;
-        for (int c = 0; c < 26; c++) {
-            int a = top[c][0], b = top[c][1], d = top[c][2];
-            int candidates[3] = {a - 2, min(a - 1, b), d};
-            for (int k : candidates) {
+        for (auto &top : tops) {
+            int longest = top[0], second = top[1], third = top[2];
+            // Three copies in one block, two and one, or one in each of three blocks.
+            for (int k : {longest - 2, min(longest - 1, second), third}) {
                 if (k >= 1) best = max(best, k);
             }
         }
