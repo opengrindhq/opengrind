@@ -10,9 +10,11 @@ public:
         int total = 0;
         for (int i = 0; i < half; i++) {
             for (int j = 0; j < half; j++) {
-                int a = matrix[i][j], b = matrix[i][size - 1 - j];
-                int c = matrix[size - 1 - i][j], d = matrix[size - 1 - i][size - 1 - j];
-                total += max(max(a, b), max(c, d));
+                int farRow = size - 1 - i;
+                int farCol = size - 1 - j;
+                int best = max(max(matrix[i][j], matrix[i][farCol]),
+                               max(matrix[farRow][j], matrix[farRow][farCol]));
+                total += best;
             }
         }
         return total;
