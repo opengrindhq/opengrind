@@ -11,7 +11,8 @@ function getMaxFunctionValue(receiver, k) {
     let pos = Array.from({length: n}, (_, v) => v);
     const score = new Array(n).fill(0);
     for (let bit = 0; Math.floor(holders / 2 ** bit) > 0; bit++) {
-        if (Math.floor(holders / 2 ** bit) % 2 === 1) {
+        const digit = Math.floor(holders / 2 ** bit) % 2;
+        if (digit === 1) {
             for (let s = 0; s < n; s++) {
                 score[s] += span[pos[s]];
                 pos[s] = jump[pos[s]];

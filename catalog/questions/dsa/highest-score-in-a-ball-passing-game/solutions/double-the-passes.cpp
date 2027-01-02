@@ -16,7 +16,8 @@ public:
             pos[v] = v;
         }
         for (int bit = 0; (holders >> bit) > 0; bit++) {
-            if ((holders >> bit) & 1) {
+            long long digit = (holders >> bit) & 1;
+            if (digit == 1) {
                 for (int s = 0; s < n; s++) {
                     score[s] += span[pos[s]];
                     pos[s] = jump[pos[s]];

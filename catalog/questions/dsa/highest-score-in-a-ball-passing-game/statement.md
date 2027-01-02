@@ -1,10 +1,12 @@
-There are `n` players, numbered 0 to `n - 1`. Player `i` always passes the ball to player `receiver[i]`. A player may pass the ball to themselves, and several players may pass to the same player.
+There are `n` players, numbered 0 to `n - 1`. Player `i` always passes the ball to player `receiver[i]`. That can be player `i` again, and several players may pass to the same player.
 
-You choose a starting player `x`. The ball is then passed `k` times: `x` passes to `receiver[x]`, that player passes to the player after them, and so on. The ball is held by `x` first and then by each player who receives it, so `k + 1` players hold the ball in total.
+You choose the player who starts with the ball. The ball is then passed exactly `k` times.
 
-The score of a starting player is the sum of the numbers of all the players who hold the ball. A player who holds it more than once adds their number each time.
+The score is the starting player's number plus the number of each player who receives the ball. A player who gets the ball more than once is added each time.
 
-Return the highest score that any starting player can reach.
+Return the highest score any starting player can give.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
