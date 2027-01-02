@@ -1,12 +1,16 @@
-You are given a list of groups. Each group is a list of integers. You are also given an integer array `nums`, indexed from 0.
+You are given `groups`, a list of integer lists, and an integer array `nums`. Indexes count from 0, and values may repeat.
 
-Decide whether you can cut one contiguous piece out of `nums` for every group so that:
+Decide whether you can choose one piece of `nums` for every group so that:
 
-- each piece holds exactly the values of its group, in the same order,
-- no position of `nums` is used by more than one piece, and
+- each piece is a run of neighbouring positions that holds exactly its group's values, in the same order,
+- no position of `nums` is in more than one piece, and
 - the pieces appear in `nums` in the same order as the groups.
 
+Pieces may touch, and positions of `nums` may be left unused.
+
 Return `true` if you can, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
