@@ -8,8 +8,7 @@ def min_operations(n: int, m: int) -> int:
     prime[0] = prime[1] = False
     for p in range(2, int(size ** 0.5) + 1):
         if prime[p]:
-            for multiple in range(p * p, size, p):
-                prime[multiple] = False
+            prime[p * p::p] = [False] * len(range(p * p, size, p))  # every multiple of p from p * p on
     if prime[n] or prime[m]:
         return -1
     # best[value]: the cheapest total cost found so far for reaching value, counting every value on the route.
