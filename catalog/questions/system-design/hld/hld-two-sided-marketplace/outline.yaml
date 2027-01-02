@@ -1,0 +1,723 @@
+# Two-Sided Marketplace: the story's spine, written before any other file, from the
+# question alone. Every other file names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# For numbers.yaml, all assumptions unless a sum is shown:
+#   providers 2 million; daily_jobs 1 million, half become deals; busiest time 5 times the average
+#   peak_jobs = 1M / 86,400 x 5, about 58 a second
+#   peak_writes = peak_jobs x 40 small writes a job (invitations, messages, quotes, the deal,
+#     its entries), about 2,300 a second; db_writes 10,000 a second for one database;
+#     at 200 bytes each they add about 3 TB a year (year_bytes), most of it chat and invitations
+#   cells_each: a 20 km radius on 5 km cells touches about pi x 20^2 / 5^2 + 4 x 20 / 5 + 1, about 67
+#   index_rows = providers x 2 trades x cells_each, about 270 million (some 13 GB at 50 bytes)
+#   matches 120 a job in a city; invites_all = daily_jobs x 120 / providers, 60 a day each
+#   win_days = providers / deals a day, 4; wave_size 8, wave_wait 15 minutes
+#   quotes_per_wave = 8 x 0.4, about 3, answered within wave_wait; second_wave_pct = the chance that
+#     fewer than 3 of 8 answer, about 32%; invites_per_job 12 (the waves average under 11, rounded up);
+#     invites_waves = daily_jobs x 12 / providers, 6 a day each
+#   fee = 15% of $200 = $30; repeat_fee = 5% of $200 = $10; card_hold_days 7; pay_minutes 15;
+#     confirm_days 3; ask_days 2; dispute_days 5; review_days 14
+#   payouts_monday = three days of deals, 1.5 million if each is paid alone; at 100 calls a second, about 4 hours
+#   peak_reads = peak_writes x 10, about 23,000 a second; repeat_left = $10 less the $6 card fee, $4
+# The refund happens on Sunday, before Monday's payout, so Omar is owed $136 when it runs.
+outline: 1
+question: hld-two-sided-marketplace
+
+hard: >-
+  Three things. The right provider isn't the nearest one, but one who will travel
+  to this job. Two strangers must trust each other with money, through a deal that
+  lasts days and can stop at any stage. And once they've met, the fee itself is a
+  reason to leave the platform.
+
+way_in:
+  main: follow-one-thing
+  also: [break-every-step, two-people-one-thing]
+  why: >-
+    The question is the life of a deal: request, payment, review. So we follow one
+    job, Nina's boiler, from the moment she posts it to the moment Omar's money is
+    in his bank, and add a part wherever it gets stuck. Each part then has a reason
+    a newcomer can see, because it happens to Nina or Omar. The sizes
+    are modest and one database takes the writes, so growing by pressure would
+    invent problems. What breaks here is people: too many
+    invitations, two customers after one plumber, someone who never presses a
+    button. Leakage shows up twice on the way, where it really
+    happens: in the first chat, and at the second booking.
+
+example:
+  story: >-
+    On Monday at 10:00 Nina posts a job: her boiler needs fixing on Saturday at
+    10:00. Omar, a plumber, quotes $200. Leo wants Omar on the same Saturday. We
+    follow Nina's job through quotes, booking, payment, the repair, a small refund,
+    Omar's payout and the reviews. Next spring, Nina needs Omar again.
+  small: >-
+    Three plumbers. Lena is 4 km from Nina and travels up to 3 km. Tariq is 9 km
+    away and travels up to 12 km. Omar is 18 km away and travels up to 25 km.
+    A search within 10 km of Nina finds Lena, who won't come, and Tariq. It misses
+    Omar, who would. Asking "whose area covers Nina?" finds Tariq and Omar.
+  values:
+    customer: Nina
+    provider: Omar
+    job: 'Fix the boiler, Saturday 10:00 to 12:00'
+    price: '$200'
+    fee: '15%, so $30'
+    other_customer: 'Leo, Saturday 11:00 to 13:00'
+    other_plumbers: ['Lena: 4 km away, travels 3 km', 'Tariq: 9 km away, travels 12 km']
+
+scope:
+  asks:
+    - you: Do customers search for a provider, or post a job?
+      them: They post a job. Providers send quotes, and the customer picks one.
+    - you: How big is it?
+      them: '{{providers}} across a country, and {{daily_jobs}}. About half become deals.'
+    - you: Do providers move around, like drivers?
+      them: No. Each has a home base and says how far they will travel.
+    - you: How quickly must the two sides find each other?
+      them: Providers should hear of a job within seconds. The customer should have a few quotes within the hour.
+    - you: When does money move?
+      them: The customer pays when they book. The provider is paid after the job is done.
+    - you: What is our fee?
+      them: 15% of the price, taken from what the provider gets, and only on completed deals. You may propose other rates if they help.
+    - you: Must we make it impossible to deal outside the platform?
+      them: No, nobody can. Make it rare, and tell us how much is happening.
+  must:
+    - Match a job to providers who do that work, will travel there and are free.
+    - Take each deal from request to payment to review, and never leave one stuck.
+    - Work out our fee, and pay providers what they're owed.
+    - Give both sides reasons to keep their deals on the platform.
+  well:
+    - '{{peak_jobs}} at the busiest time.'
+    - Invitations go out within seconds of a job being posted.
+    - Nobody is charged twice or paid twice, whatever crashes.
+    - Every dollar can be explained months later.
+  not_now:
+    - Live tracking of a provider on the way.
+    - Checking who a provider is, and their licences. We assume it happened when they joined.
+    - Taxes, and more than one currency.
+
+numbers_that_matter:
+  - n: peak_writes
+    decides: >-
+      Against {{db_writes}} for one database, it fits with room to spare. So jobs, deals and money
+      share one database, and can change together in one transaction.
+  - n: year_bytes
+    decides: >-
+      A year of rows still fits one machine's disks. Most of it is chat and invitations, so those
+      are the first to move out.
+
+steps:
+  - id: post-job
+    title: Post a job and get quotes
+    reason:
+      kind: requirement
+      says: 'Nina needs her boiler fixed on Saturday. Someone who fixes boilers needs to hear about it.'
+    idea: >-
+      One server and one database, with a table of jobs and a table of quotes. Nina
+      posts a job. Plumbers open the app, read the list of open jobs and send a
+      price. Nina compares the quotes and picks Omar's, $200.
+    moves: [simplest-design]
+    cost: Every provider has to keep looking, and reads through every open job to find theirs.
+    leaves_open: >-
+      Fine for one town. Across a country, Omar scrolls past jobs 500 km away, and
+      Nina waits for the right plumber to happen to look.
+    numbers: []
+    term: null
+    pictures: [job-rows, map:post-job]
+    ask: What's the least we need for Nina to get a price from a plumber?
+    wrong:
+      - says: 'Assign the nearest plumber automatically'
+        breaks: 'we were told the customer picks, and two boiler jobs rarely cost the same'
+    exit: What do we store when Nina posts a job and Omar answers it?
+
+  - id: who-covers
+    title: Find the providers who cover a job
+    reason:
+      kind: example
+      says: >-
+        A search within 10 km of Nina finds Lena, who only travels 3 km, and misses
+        Omar, who is 18 km away and travels 25 km. Nearest is the wrong question.
+    idea: >-
+      Ask who covers Nina, not who is near her. Cut the map into square cells, 5 km
+      wide. When Omar sets his travel distance, save one row for every cell his area
+      touches: cell, trade, provider. Nina's job is in one cell, so finding its
+      plumbers is one indexed read of that cell and trade. Then check the exact
+      distance, because an area can cover part of a cell and miss Nina. Providers rarely
+      move, so the rows rarely change.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Check all {{providers}} for every job'
+        verdict: breaks
+        why: 'millions of distance checks per job, nearly all for people in other cities'
+      - try: 'Search a wide circle around the job, then drop those who won''t travel'
+        verdict: 'works at a cost'
+        why: 'the circle must be as wide as the longest anyone travels, so in a city it reads thousands to keep about a hundred'
+      - try: 'Store each area as a shape, in a database with a spatial index'
+        verdict: 'works at a cost'
+        why: 'a good answer at our size; it needs a database that understands shapes, and tests each candidate shape against the point'
+      - try: 'Save a row for each cell a provider covers'
+        verdict: 'our pick'
+        why: 'finding a job''s plumbers is a plain indexed lookup, which any database does, with no shape to test'
+    worked: >-
+      Nina is in cell C7. The rows for C7 and plumber are Lena, Tariq and Omar. Lena's
+      3 km reach into the cell, but stop 1 km short of Nina, so the exact check drops her.
+      Omar is 18 km away and travels 25 km, so he passes, and so does Tariq. Any shape of
+      area works, such as "this side of the river", because any shape becomes a list of cells.
+    cost: >-
+      About {{cells_each}} for each provider and trade, {{index_rows}} in all. It fits in
+      the same database. When Omar changes his area, his rows are replaced together in one
+      transaction.
+    leaves_open: 'Our three plumbers are a cut-down example. In a city, a job like Nina''s matches about {{matches}}. Do we tell them all?'
+    numbers: [providers, cells_each, index_rows, matches]
+    term: geospatial-index
+    pictures: ['cover:near', 'cover:covers', 'cell-rows:rows', 'cell-rows:check', map:who-covers]
+    ask: How do we find the plumbers who would come to Nina's house?
+    wrong:
+      - says: 'Find the plumbers within 10 km of her'
+        breaks: 'it finds Lena, who won''t come, and misses Omar, who would'
+      - says: 'Keep everyone''s live position in memory, as a ride app does'
+        works_at_a_cost: 'plumbers don''t move between jobs in a way that matters, so it''s a stream of updates for nothing'
+    exit: Why save a row for each cell Omar covers, and not just the cell he lives in?
+
+  - id: few-at-a-time
+    title: Invite a few providers at a time
+    reason:
+      kind: number
+      n: invites_all
+      says: 'That is what each provider gets if we tell every match about every job, to win about one job every {{win_days}}. They soon turn notifications off.'
+    idea: >-
+      Invite in waves. An inviter, a background worker, ranks the matches, by rating,
+      distance and how often they answer, and invites the best {{wave_size}}. If Nina has fewer than
+      three quotes after {{wave_wait}}, it invites the next {{wave_size}}. The time of the next wave is
+      saved on the job's row, and the inviter keeps asking the database which jobs
+      are due. In one transaction it claims a due job, saves its invitations, one at most for
+      each job and provider, and sets the next time. Only then does it send the pushes. So a
+      crash, or a second inviter, can't invite anyone twice. A lost push still shows in the app.
+    moves: [breaking-number, options-with-verdicts, deciding-number]
+    options:
+      - try: 'Tell every match at once'
+        verdict: breaks
+        why: 'a flood of jobs each provider mostly loses, so they stop reading'
+      - try: 'Ask one provider, wait, then ask the next'
+        verdict: 'works at a cost'
+        why: 'few wasted invitations, but each silence costs Nina a full wait, and she has nothing to compare'
+      - try: 'Invite a few, then a few more if needed'
+        verdict: 'our pick'
+    why_enough: >-
+      We assume four in ten send a quote within {{wave_wait}}. Then a wave brings about
+      {{quotes_per_wave}}, enough for Nina to compare. Luck varies, so about {{second_wave_pct}} of jobs
+      need a second wave, and a third still fits in the hour. It's a starting guess:
+      measure the answer rate for each trade and area, and set the size from it.
+      A burst pipe gets a bigger wave and a shorter wait.
+    cost: >-
+      Nina may wait through a second or third wave. And a ranking that always picks the
+      same people starves new ones, so one place in each wave is kept for a newcomer.
+      If the matches run out, Nina is told, and can change the time.
+    leaves_open: Omar is interested. He and Nina have things to ask each other before he can set a price.
+    numbers: [matches, invites_all, win_days, wave_size, wave_wait, quotes_per_wave, second_wave_pct, invites_waves]
+    term: null
+    pictures: [invites, waves, map:few-at-a-time]
+    ask: 'About {{matches}} would come to Nina''s house. Who do we tell?'
+    wrong:
+      - says: 'All of them, so she gets the most quotes'
+        breaks: 'every provider gets {{invites_all}}, and soon ignores them all'
+      - says: 'Only the top-rated one'
+        works_at_a_cost: 'if he''s busy or asleep, Nina waits with nothing to compare'
+    exit: What happens when the first wave brings only one quote, and the inviter restarts while waiting?
+
+  - id: private-chat
+    title: Let them talk without swapping numbers
+    reason:
+      kind: example
+      says: >-
+        Omar types "Call me on my mobile, and we'll skip the fee." He keeps {{fee}}, and Nina
+        may get a discount. We found them each other, and get nothing.
+    idea: >-
+      Keep the talk inside the app until Nina pays. Every message goes through our chat service,
+      which hides phone numbers, emails and links before it saves the message and passes it on. The job shows Omar the
+      area, not the address. Once Nina has paid, he gets the address, and each can
+      call the other through a phone number of ours that forwards the call.
+    moves: [tiny-example]
+    cost: >-
+      It slows people down; it doesn't stop them. "Five five five" in words, or a
+      photo of a van, gets through. And it hides innocent digits at times, such as a
+      boiler's model number, so the sender sees what was hidden and why. Only the masked
+      text is kept, with a flag that says something was hidden, so those who keep trying
+      can still be found.
+    leaves_open: Nina likes Omar's answers and his price. So does Leo.
+    numbers: [fee]
+    term: disintermediation
+    pictures: [chat, map:private-chat]
+    ask: Nina and Omar need to talk before they agree. What's the danger in letting them?
+    wrong:
+      - says: 'Don''t let them talk until she books'
+        breaks: 'Omar can''t price a boiler he knows nothing about'
+      - says: 'Ban anyone who shares a number'
+        works_at_a_cost: 'many do it by habit, and a ban removes the good providers we need; hide it first, and act on those who keep trying'
+    exit: What can Omar see about Nina before she pays, and what after?
+
+  - id: book-once
+    title: Book one provider for one slot
+    reason:
+      kind: example
+      says: >-
+        Nina accepts Omar for Saturday 10:00 to 12:00. In the same second, Leo accepts
+        him for 11:00 to 13:00. Both requests check Omar's calendar, and both see it free.
+    idea: >-
+      Accepting a quote is one transaction. It locks Nina's job and Omar's row, checks that the job is
+      still open and that Omar has no other live deal at that time, and then creates the
+      deal. Leo's transaction waits for the lock, then sees Nina's deal and
+      fails. The deal copies what was agreed: who, when, the $200 and our 15%. A later
+      change to our fees can't change a deal already made. From now on, the inviter also
+      skips anyone booked at the job's time.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Check that he''s free, then save the deal'
+        verdict: breaks
+        why: 'both checks run before either save, so both deals can be saved'
+      - try: 'Let Omar confirm each booking himself'
+        verdict: 'works at a cost'
+        why: 'one more person to wait for, and he may already have quoted both'
+      - try: 'Check and save in one transaction, holding a lock on Omar''s row'
+        verdict: 'our pick'
+    cost: >-
+      Leo is turned away at the last moment. He sees that Omar was just booked, with
+      his other quotes still open. The lock is held for milliseconds, and only
+      people booking Omar ever wait for it.
+    leaves_open: Omar is booked. But nobody has paid, and neither knows if the other can be trusted.
+    numbers: []
+    term: row-lock
+    pictures: [two-accepts, one-lock, map:book-once]
+    ask: Nina and Leo accept Omar for overlapping times in the same second. How do we make sure only one gets him?
+    wrong:
+      - says: 'Look at his calendar first, and save the deal if it''s free'
+        breaks: 'both look before either saves, and Omar can be booked twice'
+      - says: 'Let both book, and have Omar cancel one'
+        breaks: 'a customer who was told "booked" loses their plumber'
+    exit: Why must the check and the save happen under one lock?
+
+  - id: hold-money
+    title: Hold the money until the job is done
+    reason:
+      kind: example
+      says: >-
+        If Nina pays Omar first, he may never turn up. If Omar works first, she may never pay. Each
+        wants the other to go first.
+    idea: >-
+      We go in the middle. Nina pays $200 when she books. Omar sees
+      that the money is there, and does the job. Only when it's done is it released to him.
+      The money sits with a payment provider, a company that
+      takes cards and holds money for marketplaces, and Nina's card goes straight to it,
+      never to us. It tells our server when the payment is through, and the deal becomes "booked". The same
+      news may come twice, and the second changes nothing: the deal has already left "to pay".
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Let her pay Omar at the door'
+        verdict: breaks
+        why: 'Omar has no promise of payment, and we never see our fee'
+      - try: 'Reserve the amount on her card, and charge it on the day'
+        verdict: 'works at a cost'
+        why: 'a reservation often lapses after about {{card_hold_days}}, so it only suits jobs in the next few days'
+      - try: 'Charge her at booking, and hold it until the job is done'
+        verdict: 'our pick'
+    cost: >-
+      We now answer for other people's money. Refunds are ours to give, and the card
+      fee is lost when we do. Holding it ourselves needs a licence in many
+      countries, which is why the payment provider holds it.
+    leaves_open: The money moves when the job is done. Who says it's done, and what if they say nothing?
+    numbers: [card_hold_days]
+    term: escrow
+    pictures: [hold, map:hold-money]
+    ask: Nina and Omar have never met. Who should pay, and when?
+    wrong:
+      - says: 'Nina pays Omar after the job'
+        breaks: 'Omar drives 18 km with no promise of being paid, and nothing makes either of them pay us'
+      - says: 'Nina pays Omar when she books'
+        breaks: 'if he doesn''t turn up, her money is gone'
+    exit: Who holds the $200 between Monday and Saturday, and why does that suit both?
+
+  - id: deadlines
+    title: Never leave a deal stuck
+    reason:
+      kind: example
+      says: >-
+        Omar fixes the boiler and presses Done. Suppose Nina never opens the app again. His money
+        would wait for ever.
+    idea: >-
+      Give every deal one state, and a short list of moves out of it. And give every state that
+      waits for someone a deadline, with what happens when it passes. Nina has {{pay_minutes}} to pay,
+      or the deal is cancelled and Omar's slot is free again. After Omar presses Done, she has {{confirm_days}} to
+      confirm or report a problem, or the deal completes by itself. If the day of the job
+      passes and nobody presses Done, we ask both, and complete or cancel the deal if they agree. If they don't, or nobody answers in
+      {{ask_days}}, it becomes disputed and a person decides. A dispute still open after {{dispute_days}}
+      goes to a senior person, first in line. The deadline is
+      saved on the deal's row, and a deadline worker looks for deals that are due,
+      as the inviter does for waves.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      The states are to pay, booked, to confirm and complete, with cancelled and
+      disputed on the side. Every move names the state it leaves: "set complete where the
+      state is to confirm". Nina reports a problem in the same second her deadline
+      passes. Whichever reaches the database first moves the deal; the other finds
+      it in a different state and changes nothing. If the deadline won, her report opens as a claim
+      on a completed deal. The news of a payment can also get lost. So before it cancels an unpaid
+      deal, the worker asks the payment provider about that payment. If Nina did pay, the
+      deal is booked. If not, the payment is called off with the provider, and then the deal
+      is cancelled. Should a payment land later anyway, it's refunded at once, and she's told why.
+    cost: >-
+      A silent customer has agreed without saying so. So Nina is reminded before the
+      deadline, and a disputed deal has no automatic payout: a person decides.
+    leaves_open: The deal is complete, so $200 has to become Omar's share and ours.
+    numbers: [pay_minutes, confirm_days, ask_days, dispute_days]
+    term: state-machine
+    pictures: ['states:path', 'states:deadlines', lost-news, map:deadlines]
+    ask: Omar presses Done, and Nina never answers. What should happen to the $200?
+    wrong:
+      - says: 'Pay Omar as soon as he presses Done'
+        breaks: 'he could press it without turning up'
+      - says: 'Wait until Nina confirms'
+        breaks: 'many happy customers never open the app again, and their providers are never paid'
+    exit: Nina's problem report and the deadline arrive in the same second. What happens, and why is it safe?
+
+  - id: ledger
+    title: Write down where every dollar went
+    reason:
+      kind: example
+      says: >-
+        Nina confirms on Saturday. On Sunday a valve drips, and Omar agrees to give Nina $40 back. If we only keep a balance,
+        it now says $136. Months later he asks why it isn't $170, and nobody can say.
+    idea: >-
+      Keep a ledger: a list of entries we only ever add to. Each entry moves
+      money between accounts, and its lines add up to zero, so one side of a move can't be
+      written without the other. An account's balance is the sum of its lines. A mistake is fixed by a new entry,
+      never by changing an old one. The entry is saved in the same transaction
+      as the deal's change of state, so a deal can't be complete without its money
+      being split.
+    moves: [tiny-example, one-hard-idea]
+    worked: >-
+      Nina pays: Nina's card -200, held for deals +200. The deal completes: held
+      -200, owed to Omar +170, our fees +30. The refund: owed to Omar -34, our fees
+      -6, Nina's card +40, because we give back our 15% of it too. Now Omar is
+      owed 136, we have 24, nothing is held, and Nina has paid 160. Each entry adds to
+      zero, and so does the whole list. Our fee is rounded to the cent, and Omar
+      gets the rest, so no cent is lost. The payment provider keeps a card fee from each payment. It
+      comes out of our share, and gets an entry too: from our fees to card costs.
+    cost: >-
+      More rows, and a rule that nobody edits them. Adding up years of lines is
+      slow, so each account also keeps a running balance, changed in the same
+      transaction as the entry. It can be rebuilt from the lines at any time.
+    leaves_open: The ledger says we owe Omar $136. It isn't in his bank yet.
+    numbers: [fee]
+    term: double-entry-ledger
+    pictures: [entries, map:ledger]
+    ask: A $200 deal, a 15% fee, then a $40 refund. What do we write down, so we can explain Omar's balance a year later?
+    wrong:
+      - says: 'A balance for each provider, added to and taken from'
+        breaks: 'it says $136, and can''t say how it got there, or whether it''s right'
+      - says: 'Work it out from the deals each time'
+        breaks: 'the deal says $200 at 15%; refunds and corrections came later, and aren''t in it'
+    exit: What are the lines when a $200 deal completes, and what do they add up to?
+
+  - id: pay-out
+    title: Pay providers out, once
+    reason:
+      kind: example
+      says: >-
+        On Monday morning we ask the payment provider to send Omar $136. The call times out.
+        Did it go? If we send it again, he may get $272. If we don't, he may get nothing.
+    idea: >-
+      Save the payout before sending it, and send its id with every try. First, one
+      transaction creates payout 7741 and moves $136 in the ledger from "owed to Omar" to "on its
+      way". Then a payout worker calls the payment provider with that id. If
+      the call times out, it tries again with the same id, and the provider answers with
+      the first try's result instead of paying again. Nina's card payment and her $40 refund work
+      the same way, each with its own saved id. Creating the payout locks Omar's account, so
+      two runs can't both take the same $136.
+    moves: [wrong-answer-failing, options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Send it again'
+        verdict: breaks
+        why: 'the first one may have gone, and then Omar is paid twice'
+      - try: 'Mark it failed, and have a person look'
+        verdict: 'works at a cost'
+        why: 'safe, but someone checks by hand each time a network blinks'
+      - try: 'Send it again with the same id'
+        verdict: 'our pick'
+    cost: >-
+      It leans on the payment provider to remember our ids, and many forget them after a
+      day or so. So for an older payout, the worker first looks the transfer up by our payout id, which
+      is stored on it. Monday's run covers three days of deals, {{payouts_monday}} if each were paid alone, and the
+      provider limits how fast we may call, so the worker paces them over about {{payout_hours}}. And Omar waits for the next weekday morning's run: that puts all his deals
+      in one transfer.
+    leaves_open: The money is settled. The deal has one stage left, the reviews.
+    numbers: [payouts_monday, payout_hours]
+    term: idempotency-key
+    pictures: [payout-retry, map:pay-out]
+    ask: The call to send Omar $136 times out. What should the payout worker do?
+    wrong:
+      - says: 'Try again'
+        breaks: 'the first try may have worked, and then he gets $272'
+      - says: 'Take it off his balance once the call succeeds'
+        breaks: 'if the worker dies after the transfer and before the change, the next run sends it again'
+    exit: Why is the payout saved, with its id, before the first call?
+
+  - id: reviews
+    title: Collect reviews both sides can trust
+    reason:
+      kind: example
+      says: >-
+        Nina gives Omar 3 stars. He sees it, and gives her 1 star back. Next time
+        she'll say 5, whatever happened.
+    idea: >-
+      Keep both reviews sealed. When a deal completes, each side can write one, and
+      neither sees the other's. They're published together, once both are in or
+      after {{review_days}}, whichever comes first. Writing closes at that moment, so a side that
+      hasn't written by then can't answer what it reads. Only a completed deal can be reviewed,
+      so a fake review costs a real payment and our fee. Omar's new rating then feeds the
+      inviter's ranking.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Publish each review as it arrives'
+        verdict: breaks
+        why: 'the second writer answers the first, so people learn to be polite instead of honest'
+      - try: 'Let only customers write reviews'
+        verdict: 'works at a cost'
+        why: 'no revenge, but Omar can''t tell if a customer is trouble'
+      - try: 'Publish both together'
+        verdict: 'our pick'
+    cost: >-
+      A bad review can stay hidden for up to {{review_days}}. Anything serious goes
+      through a problem report instead, which support sees at once.
+    leaves_open: Nina is happy and Omar is paid. Next spring she needs the boiler serviced, and she knows where to find him.
+    numbers: [review_days]
+    term: double-blind-review
+    pictures: [sealed, map:reviews]
+    ask: Both sides review each other. When should each see what the other wrote?
+    wrong:
+      - says: 'As soon as it''s written'
+        breaks: 'Omar reads 3 stars and gives 1 back, so the next customer says 5'
+      - says: 'Let anyone review a provider'
+        breaks: 'a rival can write ten bad ones tonight, for nothing'
+    exit: When are the two reviews published, and who is allowed to write one?
+
+  - id: stay
+    title: Give both sides a reason to stay
+    reason:
+      kind: number
+      n: fee
+      says: >-
+        That's our fee on another $200 job. Nina and Omar have met, so they can
+        split it between them by leaving us out. No filter can see a handshake in her kitchen.
+    idea: >-
+      For a pair who have met, the fee has to buy something. We no longer find them each
+      other, so charge less: 5% when the same two book again, which is {{repeat_fee}}. What they
+      get for it is what the last steps built: her money held until the work is right, his
+      payment certain, someone to settle a problem, and a review that brings him new
+      customers. And booking again is one tap. A table of fee rules gives each new deal its
+      rate.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Ban providers who take deals outside'
+        verdict: 'works at a cost'
+        why: 'it works on those we catch, and we catch few; keep it for the ones who do it again and again'
+      - try: 'Charge providers for each introduction, not each deal'
+        verdict: 'works at a cost'
+        why: 'there''s nothing left to dodge, but providers pay for customers who never book, and we were asked for a fee on completed deals'
+      - try: 'Charge less for a repeat booking, and make staying worth it'
+        verdict: 'our pick'
+    cost: >-
+      We earn less on repeat deals that would have stayed anyway. Whether 5% is right is
+      a question for a test: try it on some pairs, and compare what we earn from
+      both groups over a few months. After the card fee, {{repeat_left}} is left to us on this job.
+    leaves_open: Some will still leave. We can measure it and make it rarer, never end it. This is the final design.
+    numbers: [fee, repeat_fee, card_cost, repeat_left]
+    term: take-rate
+    pictures: [stay-or-leave, map:stay]
+    ask: Nina wants Omar again, and they have each other's trust. Why would they still book through us?
+    wrong:
+      - says: 'Because our rules say so'
+        breaks: 'they can shake hands in her kitchen, and we never know'
+      - says: 'Hide phone numbers more strictly'
+        breaks: 'they have already met; there is nothing left to hide'
+    exit: What does the smaller repeat fee buy Nina, and what does it buy Omar?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-match
+      title: From a posted job to a booked plumber
+      lines:
+        - Nina posts a job. The server saves it, due for its first wave now.
+        - The inviter finds the job is due, and reads the plumbers who cover its cell.
+        - It drops those too far away or booked, ranks the rest, and invites the best {{wave_size}}.
+        - Omar asks a question in the chat, then sends his quote.
+        - Nina accepts. One transaction checks that Omar is free and creates the deal, "to pay".
+        - Nina pays the payment provider, which tells our server. The deal is "booked", and Omar gets the address.
+    - id: flow-settle
+      title: From a finished job to money in the bank
+      lines:
+        - Omar presses Done. The deal is "to confirm", with a deadline.
+        - Nina confirms, or the deadline worker completes the deal for her.
+        - In the same transaction, the ledger splits the price between Omar and our fee.
+        - On the next weekday morning, the payout worker saves a payout of what Omar is owed.
+        - It asks the payment provider to send it, with the payout's id.
+        - Both write a review. They're published together, and Omar's rating changes.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: ranking
+    title: Ranking without starving newcomers
+    covers: 'what goes into the order; why one 5-star review shouldn''t beat a 4.8 from 140; the place kept for a newcomer; a cap on open invitations, so the best plumber isn''t sent every job'
+  - id: cells
+    title: 'Cell size, and very large areas'
+    covers: 'small cells mean more rows, large cells mean more people to check and drop; a mover who covers half the country uses larger cells, and a job looks in its cell of each size'
+    pictures: [cell-sizes]
+  - id: fee-rules
+    title: Working out the fee
+    covers: 'rules by trade with start dates, a smallest fee, the rate copied onto the deal, rounding, giving the fee back with a refund, what the card costs us, and a tiny first job booked only to get the repeat rate'
+  - id: changed-minds
+    title: 'Cancellations, no-shows and disputes'
+    covers: 'refund rules by how late it is, with no fee from a cancelled deal; who is believed when Omar says done and Nina says he never came; booking, getting the address, then cancelling to pay cash; why a disputed deal has no automatic payout; extra work found on site, as a new amount Nina accepts and pays in the app'
+  - id: money-back
+    title: When the money doesn't match
+    covers: 'the card fee the payment provider keeps, a transfer the bank returns days later, a card payment Nina''s bank takes back after Omar is paid, a balance below zero, and comparing our ledger with the payment provider''s report each morning'
+    pictures: [taken-back]
+  - id: leak-signals
+    title: Measuring what leaks away
+    covers: 'long chats that end without a booking, cancellations just after the address is shown, asking customers, comparing a provider with others in the same trade and area; why a signal leads to a look, not a ban'
+  - id: one-database
+    title: Keeping and growing the one database
+    covers: 'how big a year of chats and invitations gets; a standby that has every committed write before we answer, and what people see during a failover; moving chat out first; then splitting by region, since most jobs are local, and a provider near a border, whose deal is made in his home region before the job is marked booked in its own'
+  - id: other-ways
+    title: Other ways to run a marketplace
+    covers: 'customers browse and book at a fixed price, the platform assigns a provider as a ride app does, a fee for each introduction'
+
+pictures:
+  - id: question
+    shows: 'Nina and Omar, with the platform between them'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [post-job, who-covers, few-at-a-time, private-chat, book-once, hold-money, deadlines, ledger, pay-out, reviews, stay]
+    note: >-
+      New part per stage: two apps, server and jobs table; providers table with their cells; inviter and
+      push service; chat service; deals table; payment provider; deadline worker;
+      ledger; payout worker; reviews table; fee rules. The tables are one database, and the
+      map says so. The final design is the last stage.
+  - id: job-rows
+    shows: 'Nina''s job and the quotes for it, as rows'
+    kind: 'two tables with rows'
+    look: clean
+    where: post-job
+  - id: cover
+    shows: 'Nina''s home and three plumbers: a circle around her, then each one''s own area'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: who-covers
+    stages: [near, covers]
+  - id: cell-rows
+    shows: 'Nina''s cell, the rows saved for it, and the exact check on each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: who-covers
+    stages: [rows, check]
+  - id: invites
+    shows: 'Invitations a provider gets each day: every match, or in waves'
+    kind: 'bar chart to scale'
+    look: clean
+    where: few-at-a-time
+  - id: waves
+    shows: 'Nina''s first hour: a wave, one quote, a second wave, three quotes'
+    kind: timeline
+    look: clean
+    where: few-at-a-time
+  - id: chat
+    shows: 'Omar''s message as he typed it, and as Nina sees it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: private-chat
+  - id: two-accepts
+    shows: 'Nina and Leo accept Omar in the same second'
+    kind: 'sequence'
+    look: sketch
+    where: book-once
+  - id: one-lock
+    shows: 'The same two requests, one at a time'
+    kind: 'sequence'
+    look: sketch
+    where: book-once
+  - id: hold
+    shows: 'Where the $200 is: on Monday, until Saturday, and after'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: hold-money
+  - id: states
+    shows: 'A deal''s states and moves, then the deadline on each wait'
+    kind: 'state diagram, two stages'
+    look: sketch
+    where: deadlines
+    stages: [path, deadlines]
+  - id: lost-news
+    shows: 'Nina pays, the news is lost, and her deadline comes'
+    kind: 'sequence'
+    look: sketch
+    where: deadlines
+  - id: entries
+    shows: 'Three ledger entries: the payment, the split, the refund'
+    kind: 'ledger table, a row for each entry'
+    look: clean
+    where: ledger
+    stages: [accounts, lines]
+  - id: payout-retry
+    shows: 'Payout 7741 sent twice with one id'
+    kind: 'sequence'
+    look: sketch
+    where: pay-out
+  - id: sealed
+    shows: 'Two sealed reviews, opened together'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: reviews
+  - id: stay-or-leave
+    shows: 'A second $200 job, inside the platform and outside it'
+    kind: 'side-by-side comparison'
+    look: sketch
+    where: stay
+  - id: flow-match
+    shows: 'From a posted job to a booked plumber'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-settle
+    shows: 'From a finished job to money in the bank'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where'
+    kind: tables
+    look: clean
+    where: final
+  - id: refund-rules
+    shows: 'Who gets what when a deal is cancelled'
+    kind: 'table'
+    look: clean
+    where: changed-minds
+  - id: cell-sizes
+    shows: 'The same area in small cells and in large ones'
+    kind: 'grid, two sizes'
+    look: sketch
+    where: cells
+  - id: taken-back
+    shows: 'A card payment taken back after Omar was paid, line by line'
+    kind: 'ledger table'
+    look: clean
+    where: money-back
