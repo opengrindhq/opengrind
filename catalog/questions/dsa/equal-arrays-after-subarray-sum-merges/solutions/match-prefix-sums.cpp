@@ -10,16 +10,15 @@ public:
         for (int y : b) sum_b += y;
         if (sum_a != sum_b) return -1;
         unordered_set<long long> seen;
-        long long total = 0;
-        for (int x : a) {
-            total += x;
-            seen.insert(total);
-        }
+        long long total_a = 0, total_b = 0;
         int count = 0;
-        total = 0;
+        for (int x : a) {
+            total_a += x;
+            seen.insert(total_a);
+        }
         for (int y : b) {
-            total += y;
-            if (seen.count(total)) count++;
+            total_b += y;
+            if (seen.count(total_b)) count++;
         }
         return count;
     }
