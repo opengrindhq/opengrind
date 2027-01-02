@@ -16,10 +16,12 @@ def get_min_swaps(num: str, k: int) -> int:
 
     cur = list(num)
     swaps = 0
-    for i, d in enumerate(target):
-        j = max(idx for idx in range(i, len(cur)) if cur[idx] == d)
-        while j > i:
-            cur[j], cur[j - 1] = cur[j - 1], cur[j]
-            j -= 1
-            swaps += 1
+    for i in range(len(cur)):
+        farthest = len(cur) - 1
+        while cur[farthest] != target[i]:
+            farthest -= 1
+        moves = farthest - i
+        for p in range(farthest, i, -1):
+            cur[p], cur[p - 1] = cur[p - 1], cur[p]
+        swaps += moves
     return swaps
