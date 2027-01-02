@@ -12,14 +12,20 @@ function minMismatches(codes, roads, target) {
         for (let i = 0; i < 3; i++) if (codes[city][i] !== target[start + i]) c++;
         return c;
     };
-    let best = [];
-    for (let c = 0; c < n; c++) best.push(cost(c, 0));
+    // first[c]: letters city c gets wrong in the first block.
+    const first = [];
+    for (let c = 0; c < n; c++) first.push(cost(c, 0));
+    let best = first;
     for (let t = 1; t < k; t++) {
         const nxt = new Array(n).fill(INF);
         for (let c = 0; c < n; c++) {
+            // The smallest count among the cities the walk can come from.
             let reach = INF;
             for (const p of adj[c]) reach = Math.min(reach, best[p]);
-            if (reach < INF) nxt[c] = reach + cost(c, 3 * t);
+            if (reach < INF) {
+                const wrong = cost(c, 3 * t);
+                nxt[c] = reach + wrong;
+            }
         }
         best = nxt;
     }
