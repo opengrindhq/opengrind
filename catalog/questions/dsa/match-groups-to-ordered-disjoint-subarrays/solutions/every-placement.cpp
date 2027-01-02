@@ -2,9 +2,9 @@
 using namespace std;
 
 class Solution {
-    bool fits(const vector<int>& nums, const vector<int>& group, int start) {
-        for (int t = 0; t < (int)group.size(); t++) {
-            if (nums[start + t] != group[t]) return false;
+    bool fits(const vector<int>& nums, const vector<int>& wanted, int start) {
+        for (int t = 0; t < (int)wanted.size(); t++) {
+            if (nums[start + t] != wanted[t]) return false;
         }
         return true;
     }
@@ -17,8 +17,7 @@ class Solution {
         for (int start = pos; start + size <= (int)nums.size(); start++) {
             if (fits(nums, group, start)) {
                 int after = start + size;  // where the next group may begin
-                bool rest = place(groups, nums, g + 1, after);
-                if (rest) return true;
+                if (place(groups, nums, g + 1, after)) return true;
             }
         }
         return false;

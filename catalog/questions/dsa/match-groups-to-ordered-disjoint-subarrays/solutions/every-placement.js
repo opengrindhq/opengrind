@@ -1,7 +1,7 @@
 function canChoose(groups, nums) {
-    function fits(group, start) {
-        for (let t = 0; t < group.length; t++) {
-            if (nums[start + t] !== group[t]) return false;
+    function fits(wanted, start) {
+        for (let t = 0; t < wanted.length; t++) {
+            if (nums[start + t] !== wanted[t]) return false;
         }
         return true;
     }
@@ -13,8 +13,7 @@ function canChoose(groups, nums) {
         for (let start = pos; start + group.length <= nums.length; start++) {
             if (fits(group, start)) {
                 const after = start + group.length;  // where the next group may begin
-                const rest = place(g + 1, after);
-                if (rest) return true;
+                if (place(g + 1, after)) return true;
             }
         }
         return false;

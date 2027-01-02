@@ -1,7 +1,7 @@
 class Solution {
-    private boolean fits(int[] nums, List<Integer> group, int start) {
-        for (int t = 0; t < group.size(); t++) {
-            if (nums[start + t] != group.get(t)) return false;
+    private boolean fits(int[] nums, List<Integer> wanted, int start) {
+        for (int t = 0; t < wanted.size(); t++) {
+            if (nums[start + t] != wanted.get(t)) return false;
         }
         return true;
     }
@@ -13,8 +13,7 @@ class Solution {
         for (int start = pos; start + group.size() <= nums.length; start++) {
             if (fits(nums, group, start)) {
                 int after = start + group.size();  // where the next group may begin
-                boolean rest = place(groups, nums, g + 1, after);
-                if (rest) return true;
+                if (place(groups, nums, g + 1, after)) return true;
             }
         }
         return false;
