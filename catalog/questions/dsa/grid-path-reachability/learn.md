@@ -26,7 +26,7 @@ The last move into a cell comes from above or from the left. So a flat cell is r
 - **Treating the whole first column as reachable.** An obstacle cuts off every cell below it. Let them run `example-2`.
 - **Always moving right when it can.** Ask what happens when that road ends. Let them run `example-1`.
 - **Trying only the two routes that turn once.** Let them run `zigzag-trap`.
-- **Swapping x and y.** Here `x` is the row. Let them run `down-only`.
+- **Swapping the row and the column.** The first number is the row. Let them run `down-only`.
 
 ## Prerequisites
 
