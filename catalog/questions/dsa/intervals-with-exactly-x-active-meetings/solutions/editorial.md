@@ -44,4 +44,4 @@ A change of 0 is still a moment in our list, so it still cuts a gap in two. The 
 
 ### Cost
 
-There are at most `2n` moments. Writing the changes is O(n) work, and so is the walk. Putting the moments in order takes O(n log n) time, which is the total. The changes, the moments and the windows take O(n) space.
+There are at most `2n` moments. We make one pass to write the changes and one to walk them. Putting the moments in order takes O(n log n) time, which is the total. The changes, the moments and the windows take O(n) space.
