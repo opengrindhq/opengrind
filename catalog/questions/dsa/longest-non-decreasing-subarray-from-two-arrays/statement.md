@@ -1,8 +1,10 @@
-Two arrays, `nums1` and `nums2`, have the same length `n`. For each index `i`, you write either `nums1[i]` or `nums2[i]` into a new array `nums3` at position `i`. The choices at different positions do not affect each other.
+You are given two integer arrays, `nums1` and `nums2`, of the same length `n`. Build a new array `nums3` of length `n`: at each index `i`, take either `nums1[i]` or `nums2[i]`. Each index is a free choice.
 
-Choose the values so that `nums3` contains a contiguous block of positions whose values never decrease, and make that block as long as possible.
+A run is a block of neighbouring positions in `nums3` whose values never go down from left to right. Equal neighbours are allowed.
 
-Return the length of the longest such block.
+Choose the values so that the longest run is as long as possible, and return its length.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
