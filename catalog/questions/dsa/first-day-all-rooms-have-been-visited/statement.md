@@ -1,11 +1,13 @@
-There are `n` rooms, numbered from 0 to `n - 1`. Each day you visit exactly one room. Days are numbered from 0.
+There are `n` rooms, numbered from 0 to `n - 1`. You visit exactly one room each day. Days are numbered from 0, and on day 0 you visit room 0.
 
-On day 0 you visit room 0. After that, where you go depends on the room `i` you are in and how many times you have been in that room so far, counting today's visit:
+<figure data-figure="question"></figure>
 
-- If that count is odd, the next day you visit room `next_visit[i]`. That room is `i` or a room with a lower number.
-- If that count is even, the next day you visit room `(i + 1) mod n`.
+Say you are in room `i` today. Count all your visits to room `i` so far, today's included:
 
-Return the first day on which you have been in every room. The count can grow huge, so give the result modulo `10^9 + 7`.
+- If the count is odd, tomorrow you visit room `next_visit[i]`. That is room `i` itself or a room with a lower number.
+- If the count is even, tomorrow you visit room `(i + 1) mod n`.
+
+Return the first day by which you have visited every room. That day can be huge, so return it modulo `10^9 + 7`.
 
 ## Constraints
 
