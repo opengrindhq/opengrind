@@ -9,8 +9,11 @@ public:
         sort(values.begin(), values.end());
         int best = 0, left = 0;
         for (int right = 0; right < (int)values.size(); right++) {
-            while (values[right] - values[left] > 5) left++;
-            best = max(best, right - left + 1);
+            // Drop the values more than 5 below the newest one.
+            int lowest = values[right] - 5;
+            while (values[left] < lowest) left++;
+            int kept = right - left + 1;
+            best = max(best, kept);
         }
         return best;
     }
