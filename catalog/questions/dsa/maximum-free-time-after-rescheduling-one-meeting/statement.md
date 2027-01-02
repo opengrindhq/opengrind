@@ -1,13 +1,14 @@
-An event runs from time 0 to time `eventTime`. You get two arrays, `startTime` and `endTime`, each of length `n`. Meeting `i` runs from `startTime[i]` to `endTime[i]`. The meetings do not overlap, and they are listed in time order.
+An event runs from time `0` to time `event_time`. Inside it are `n` meetings, in order of start. Meeting `i` runs from `start_time[i]` to `end_time[i]`. No two meetings overlap, but one may start at the moment another ends.
 
-You may move at most one meeting to a new start time. Its length stays the same. After the move, every meeting must stay inside the event, and no two meetings may overlap. The meetings may end up in a different order.
+You may move at most one meeting to a new start time. It keeps its length, must stay inside the event, and may not overlap another meeting. It may end up in a different place in the order.
 
-Return the longest continuous period of free time in the event that you can get after the best move. Leaving every meeting where it is also counts.
+Free time is a stretch of the event with no meeting in it. It can lie before the first meeting, between two meetings or after the last one. Return the length of the longest stretch of free time you can make, or `0` if the meetings fill the whole event.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= eventTime <= 10^9`
-- `2 <= n <= 10^5`
-- `n == startTime.length == endTime.length`
-- `0 <= startTime[i] < endTime[i] <= eventTime`
-- `endTime[i] <= startTime[i + 1]`
+- `1 <= event_time <= 10^9`
+- `2 <= n <= 10^5`, where `n` is the length of `start_time` and `end_time`
+- `0 <= start_time[i] < end_time[i] <= event_time`
+- `end_time[i] <= start_time[i + 1]` for `0 <= i <= n - 2`

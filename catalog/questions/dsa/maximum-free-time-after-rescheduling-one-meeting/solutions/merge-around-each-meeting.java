@@ -13,9 +13,10 @@ class Solution {
         for (int j = 0; j <= n; j++) bySize[j] = j;
         Arrays.sort(bySize, (a, b) -> Long.compare(freeTime[b], freeTime[a]));
         for (int i = 0; i < n; i++) {
-            best = Math.max(best, freeTime[i] + freeTime[i + 1]);
-            long merged = freeTime[i] + freeTime[i + 1] + length[i];
-            // The two largest stretches that are not beside meeting i.
+            long sides = freeTime[i] + freeTime[i + 1];
+            best = Math.max(best, sides);
+            long merged = sides + length[i];
+            // The two largest gaps that are not beside meeting i.
             int first = -1, next = -1;
             for (int j : bySize) {
                 if (j == i || j == i + 1) continue;
@@ -26,8 +27,8 @@ class Solution {
                     break;
                 }
             }
-            if (first < 0 || freeTime[first] < length[i]) continue;
-            long top = freeTime[first];
+            long top = first < 0 ? 0 : freeTime[first];
+            if (top < length[i]) continue;
             long second = next < 0 ? 0 : freeTime[next];
             if (second >= length[i]) {
                 best = Math.max(best, Math.max(merged, top));

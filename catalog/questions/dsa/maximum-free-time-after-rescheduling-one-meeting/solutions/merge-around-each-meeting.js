@@ -15,9 +15,10 @@ function maxFreeTime(eventTime, startTime, endTime) {
     let best = Math.max(...free);
     const bySize = Array.from({ length: n + 1 }, (_, j) => j).sort((a, b) => free[b] - free[a]);
     for (let i = 0; i < n; i++) {
-        best = Math.max(best, free[i] + free[i + 1]);
-        const merged = free[i] + free[i + 1] + length[i];
-        // The two largest stretches that are not beside meeting i.
+        const sides = free[i] + free[i + 1];
+        best = Math.max(best, sides);
+        const merged = sides + length[i];
+        // The two largest gaps that are not beside meeting i.
         const others = [];
         for (const j of bySize) {
             if (j !== i && j !== i + 1) {
@@ -25,8 +26,8 @@ function maxFreeTime(eventTime, startTime, endTime) {
                 if (others.length === 2) break;
             }
         }
-        if (others.length === 0 || free[others[0]] < length[i]) continue;
-        const top = free[others[0]];
+        const top = others.length > 0 ? free[others[0]] : 0;
+        if (top < length[i]) continue;
         const second = others.length === 2 ? free[others[1]] : 0;
         if (second >= length[i]) {
             best = Math.max(best, merged, top);
