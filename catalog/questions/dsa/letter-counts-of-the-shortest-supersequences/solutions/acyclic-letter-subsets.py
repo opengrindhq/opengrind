@@ -16,16 +16,20 @@ def shortest_supersequence_counts(words: list[str]) -> list[list[int]]:
     for mask in range(1, 1 << m):
         if mask & forced:
             continue
+        first, rest = -1, mask
         for v in range(m):
-            if (mask >> v) & 1 and (into[v] & mask) == 0 and good[mask ^ (1 << v)]:
-                good[mask] = True
+            if (mask >> v) & 1 and (into[v] & mask) == 0:
+                # No arrow into v from the others, so v can go first.
+                first, rest = v, mask ^ (1 << v)
                 break
+        fits = first != -1 and good[rest]
+        good[mask] = fits
     most = max(bin(mask).count("1") for mask in range(1 << m) if good[mask])
+    best = [s for s in range(1 << m) if good[s] and bin(s).count("1") == most]
     out = []
-    for mask in range(1 << m):
-        if good[mask] and bin(mask).count("1") == most:
-            vec = [0] * 26
-            for c, i in index.items():
-                vec[ord(c) - ord("a")] = 1 if (mask >> i) & 1 else 2
-            out.append(vec)
+    for once in best:
+        vec = [0] * 26
+        for c, i in index.items():
+            vec[ord(c) - ord("a")] = 1 if (once >> i) & 1 else 2
+        out.append(vec)
     return out
