@@ -2,15 +2,18 @@ class Solution {
     public int[] distinctReport(int[] nums) {
         Set<Integer> seen = new HashSet<>();
         for (int x : nums) {
-            seen.add(x);
+            seen.add(x); // a repeat changes nothing
         }
-        int[] result = new int[seen.size() + 1];
-        result[0] = seen.size();
-        int i = 1;
+        int count = seen.size();
+        int[] distinct = new int[count];
+        int i = 0;
         for (int x : seen) {
-            result[i++] = x;
+            distinct[i++] = x;
         }
-        Arrays.sort(result, 1, result.length);
-        return result;
+        Arrays.sort(distinct);
+        int[] report = new int[count + 1];
+        report[0] = count;
+        System.arraycopy(distinct, 0, report, 1, count);
+        return report;
     }
 }
