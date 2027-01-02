@@ -1,12 +1,14 @@
-A grid has `rows` rows and `cols` columns. Each cell holds `0` for an empty cell, `1` for a block, or `2` for a guard.
+You are given a `grid` of cells. Each cell holds `0` for an empty cell, `1` for a block, or `2` for a guard.
 
-A guard sees in four directions: up, down, left and right. Its sight runs through empty cells and stops just before the first cell that is not empty. That cell may be a block or another guard. Sight also stops at the edge of the grid. Every empty cell a guard sees is unsafe.
+A guard looks up, down, left and right. In each direction it sees every empty cell up to the first block, the first guard or the edge of the grid. It sees nothing past that point.
 
-A cell is safe when it is empty and no guard sees it. Guard cells and blocks are never safe.
+A cell is **safe** when it is empty and no guard sees it. Blocks and guards are never safe.
 
-A walker may enter the grid at any of the four corners, but only through a corner that is safe. From any cell, the walker can step to a side-adjacent safe cell.
+A walker enters the grid at any corner that is safe. From there it steps up, down, left or right, and only onto safe cells.
 
-Given a target cell, return `true` if the walker can stand on it, and `false` otherwise. A target that is not safe gives `false`. If no corner is safe, the answer is `false`.
+<figure data-figure="question"></figure>
+
+Return `true` if the walker can stand on the cell at row `target_row`, column `target_col`, and `false` otherwise. Rows and columns are numbered from 0. If the target isn't safe, or no corner is, the answer is `false`.
 
 ## Constraints
 
