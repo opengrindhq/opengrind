@@ -1,6 +1,8 @@
-Given a positive integer `n`, count how many times the digit `0` appears when you write out every integer from 1 to `n`, inclusive.
+Write out every integer from 1 to `n`, including `n`. Return how many times you write the digit `0`.
 
-Each zero counts separately, so a number with two zeros adds two to the total. Return the total.
+Every zero counts, so `100` adds two to the total. Numbers are written the usual way, with no zeros in front.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

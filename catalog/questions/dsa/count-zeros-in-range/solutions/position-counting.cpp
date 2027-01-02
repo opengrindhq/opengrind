@@ -7,8 +7,9 @@ public:
             long long cur = (n / p) % 10;
             long long low = n % p;
             if (high > 0) {
-                total += (high - 1) * p;
-                total += (cur == 0) ? low + 1 : p;
+                long long full = (high - 1) * p;
+                long long last = (cur == 0) ? low + 1 : p;
+                total += full + last;
             }
         }
         return total;
