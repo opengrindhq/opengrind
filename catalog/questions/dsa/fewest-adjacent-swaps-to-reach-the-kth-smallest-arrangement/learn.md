@@ -21,7 +21,7 @@ Each needed digit comes from its nearest copy, and it costs one swap for every d
 ## Traps
 
 - **Bringing a far copy.** Ask what a swap of two equal digits changes. Let them run `repeated-digits`, which gives 2 where the answer is 1.
-- **One step too few.** Stepping `k` minus 1 times lands one arrangement early. Let them run `two-digit-swap`, which then gives 0 where the answer is 1.
+- **One step too few.** Stepping one time fewer than asked lands one arrangement early. Let them run `two-digit-swap`, which then gives 0 where the answer is 1.
 - **Leaving the tail as it is.** After the swap the tail is still in its largest order. Let them run `one-odd-digit`, which gives 9 where the answer is 1.
 - **Treating equal as larger.** When the search from the right stops at two equal digits, no digit after it is larger. Let them run `example-3`, where the code fails.
 - **Exchanging two far digits directly.** That moves the digits between them nowhere, so later places are counted wrongly. Let them run `example-1`, which gives 2 where the answer is 3.
