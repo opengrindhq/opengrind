@@ -1,4 +1,13 @@
 class Solution {
+    private long mirror(long half, int intLength) {
+        String front = Long.toString(half);
+        String back = new StringBuilder(front).reverse().toString();
+        // An odd length has one middle digit, and front already holds it.
+        if (intLength % 2 == 1) back = back.substring(1);
+        String whole = front + back;
+        return Long.parseLong(whole);
+    }
+
     public long[] kthPalindrome(int[] queries, int intLength) {
         int halfLen = (intLength + 1) / 2;
         long smallestHalf = 1;
@@ -6,16 +15,14 @@ class Solution {
         long count = 9 * smallestHalf;  // one palindrome for each half from smallestHalf up
         long[] answer = new long[queries.length];
         for (int i = 0; i < queries.length; i++) {
-            long k = queries[i];
+            int k = queries[i];
             if (k > count) {
                 answer[i] = -1;
-                continue;
+            } else {
+                long half = smallestHalf + k - 1;
+                long palindrome = mirror(half, intLength);
+                answer[i] = palindrome;
             }
-            String s = Long.toString(smallestHalf + k - 1);
-            String reversed = new StringBuilder(s).reverse().toString();
-            // For an odd length, skip the middle digit (the last digit of s) when copying the half back.
-            String mirrored = s + (intLength % 2 == 1 ? reversed.substring(1) : reversed);
-            answer[i] = Long.parseLong(mirrored);
         }
         return answer;
     }
