@@ -2,7 +2,7 @@ Given two hourly rates `r1` and `r2`, a number of hours `n`, and a trip time of 
 
 The first `n` hours are charged at `r1` each. Every hour after those is charged at `r2` each. Any part of an hour counts as a whole hour.
 
-Return the total cost.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
