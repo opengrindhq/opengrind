@@ -3,16 +3,16 @@ class Solution {
         int total = 0;
         for (int x : nums) {
             int largest = 0;
-            int count = 0;
-            for (int y = x; y > 0; y /= 10) {
-                largest = Math.max(largest, y % 10);
-                count++;
-            }
             int ones = 0;
-            for (int i = 0; i < count; i++) {
+            int rest = x;
+            while (rest > 0) {
+                int digit = rest % 10;
+                rest /= 10;
+                largest = Math.max(largest, digit);
                 ones = ones * 10 + 1;
             }
-            total += largest * ones;
+            int encrypted = largest * ones;
+            total += encrypted;
         }
         return total;
     }
