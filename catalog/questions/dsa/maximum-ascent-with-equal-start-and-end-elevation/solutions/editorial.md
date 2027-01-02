@@ -12,7 +12,7 @@ The picture below does this for 11 days, with `up = 9` and `down = 6`. Watch whi
 
 <figure data-figure="every-count"></figure>
 
-Only 0, 2 and 4 ascents work, and the best total is 36 metres. Each count takes constant work, so this is O(n) time for `n` days, and O(1) space. That is fast enough here, but most of the tries were bound to fail. Notice that an odd number of ascents never balances. That pattern gives a direct answer.
+Only 0, 2 and 4 ascents work, and the best total is 36 metres. Each count takes constant work, so this is O(n) time for `n` days, and O(1) space. That is fast enough here, but most of the tries were bound to fail. Notice that here an odd number of ascents never balances. That pattern gives a direct answer.
 
 ## Repeat the shortest balanced cycle
 
