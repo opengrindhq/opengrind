@@ -5,7 +5,8 @@ class Solution {
         }
         long product = 1;
         for (int k = 2; k <= n; k++) {
-            product = product * k % 1000000007L;
+            long full = product * k;
+            product = full % 1000000007L;
         }
         return (int) product;
     }

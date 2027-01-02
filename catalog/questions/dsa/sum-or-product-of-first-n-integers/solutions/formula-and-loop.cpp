@@ -6,7 +6,8 @@ public:
         }
         long long product = 1;
         for (int k = 2; k <= n; k++) {
-            product = product * k % 1000000007LL;
+            long long full = product * k;
+            product = full % 1000000007LL;
         }
         return (int)product;
     }

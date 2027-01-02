@@ -1,7 +1,9 @@
-Given an integer `n` and a query `q`, return one number.
+You are given two integers, `n` and `q`. Return one number, built from the integers 1 to `n`.
 
-If `q` is 1, return the sum of the integers from 1 to `n`.
-If `q` is 2, return the product of the integers from 1 to `n`, taken modulo 1000000007.
+- If `q` is 1, return their sum.
+- If `q` is 2, return their product modulo 1000000007. That is the remainder when the product is divided by 1000000007.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
