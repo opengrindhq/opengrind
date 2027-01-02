@@ -34,7 +34,7 @@ There are up to `n(n - 1) / 2` swaps, one for each pair in the wrong order. That
 
 The swaps always end in the same place: largest first. So don't make them one by one. Sort the values from largest to smallest, then add up the squared gaps once.
 
-The picture below places the same four values. Each step gives the next position the largest value left. The grid on the right shows the places this rules out.
+The picture below places the same four values. Each step gives the next position the largest value left. The second grid shows the places this rules out.
 
 <figure data-figure="largest-first"></figure>
 
