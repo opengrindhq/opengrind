@@ -23,17 +23,20 @@ def min_reverse_operations(n, p, banned, k):
     take(p)
     order = [p]
     for q in order:
-        lo = max(0, q - k + 1)
+        moves = dist[q] + 1
+        lo = max(0, q - k + 1)  # the first and last block that hold q
         hi = min(q, n - k)
         par = (k - 1 - q) % 2  # every landing cell of this cell has this parity
         first = 2 * lo + k - 1 - q
         last = 2 * hi + k - 1 - q
-        j = find(par, (first - par) // 2)
+        first_idx = (first - par) // 2
         last_idx = (last - par) // 2
+        j = find(par, first_idx)
         while j <= last_idx:
             cell = 2 * j + par
-            dist[cell] = dist[q] + 1
+            dist[cell] = moves
             order.append(cell)
             take(cell)
-            j = find(par, j + 1)
+            after = j + 1
+            j = find(par, after)
     return dist
