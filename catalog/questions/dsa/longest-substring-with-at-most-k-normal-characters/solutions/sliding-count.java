@@ -7,7 +7,8 @@ class Solution {
                 if (isNormal[left]) normals--;
                 left++;
             }
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         return best;
     }
