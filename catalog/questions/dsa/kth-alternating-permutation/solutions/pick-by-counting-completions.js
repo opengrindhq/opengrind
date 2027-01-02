@@ -31,7 +31,9 @@ function kthAlternatingPermutation(n, k) {
             const x = remaining[idx];
             const parity = x % 2;
             if (parity === previous) continue;
-            const count = arrangements(oddsLeft - parity, evensLeft - (1 - parity), parity === 0);
+            // Put x here: these numbers are left, and the next one must have the other parity.
+            const oddsAfter = oddsLeft - parity, evensAfter = evensLeft - (1 - parity);
+            const count = arrangements(oddsAfter, evensAfter, parity === 0); // ways to finish after x
             if (k <= count) {
                 result.push(x);
                 remaining.splice(idx, 1);
@@ -43,7 +45,7 @@ function kthAlternatingPermutation(n, k) {
                 }
                 break;
             }
-            k -= count;
+            k -= count; // pass every permutation that has x here
         }
     }
     return result;
