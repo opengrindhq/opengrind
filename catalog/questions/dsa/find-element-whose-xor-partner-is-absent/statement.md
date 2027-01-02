@@ -1,6 +1,10 @@
-Given an array of distinct integers `nums` and an integer `k`, find the one element `nums[i]` whose partner is missing from the array.
+You are given an array `nums` of distinct integers and an integer `k`. The partner of an element is that element XOR `k`.
 
-The partner of an element is `nums[i] XOR k`, the bitwise exclusive-or of that element and `k`. The partner is missing when no element of the array equals it. The input always contains exactly one element whose partner is missing. Return that element.
+XOR works on binary digits. The result has a 1 in each place where the two numbers differ, and a 0 where they are the same. For example, `4 XOR 3` is 7, since `100` and `011` differ in all three places.
+
+<figure data-figure="question"></figure>
+
+Exactly one element has a partner that is not in `nums`. Return that element, not its partner.
 
 ## Constraints
 
