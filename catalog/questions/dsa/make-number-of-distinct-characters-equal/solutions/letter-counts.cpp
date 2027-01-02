@@ -17,12 +17,15 @@ public:
             if (count1[out1] == 0) continue;
             for (int out2 = 0; out2 < 26; out2++) {
                 if (count2[out2] == 0) continue;
-                if (out1 == out2) {
-                    if (distinct1 == distinct2) return true;
-                    continue;
+                int lost1 = 0, gained1 = 0, lost2 = 0, gained2 = 0;
+                if (out1 != out2) {
+                    if (count1[out1] == 1) lost1 = 1;
+                    if (count1[out2] == 0) gained1 = 1;
+                    if (count2[out2] == 1) lost2 = 1;
+                    if (count2[out1] == 0) gained2 = 1;
                 }
-                int new1 = distinct1 - (count1[out1] == 1) + (count1[out2] == 0);
-                int new2 = distinct2 - (count2[out2] == 1) + (count2[out1] == 0);
+                int new1 = distinct1 - lost1 + gained1;
+                int new2 = distinct2 - lost2 + gained2;
                 if (new1 == new2) return true;
             }
         }

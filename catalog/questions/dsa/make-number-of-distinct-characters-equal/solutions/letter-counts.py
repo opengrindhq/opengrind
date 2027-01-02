@@ -14,11 +14,14 @@ def is_it_possible(word1: str, word2: str) -> bool:
             if count2[out2] == 0:
                 continue
             if out1 == out2:
-                if distinct1 == distinct2:
-                    return True
-                continue
-            new1 = distinct1 - (count1[out1] == 1) + (count1[out2] == 0)
-            new2 = distinct2 - (count2[out2] == 1) + (count2[out1] == 0)
+                lost1 = gained1 = lost2 = gained2 = 0
+            else:
+                lost1 = 1 if count1[out1] == 1 else 0
+                gained1 = 1 if count1[out2] == 0 else 0
+                lost2 = 1 if count2[out2] == 1 else 0
+                gained2 = 1 if count2[out1] == 0 else 0
+            new1 = distinct1 - lost1 + gained1
+            new2 = distinct2 - lost2 + gained2
             if new1 == new2:
                 return True
     return False
