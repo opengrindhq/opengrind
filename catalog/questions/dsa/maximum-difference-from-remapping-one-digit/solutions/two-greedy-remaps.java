@@ -1,18 +1,14 @@
 class Solution {
     public int minMaxDifference(int num) {
         String digits = Integer.toString(num);
-        char growing = 0;
-        for (int i = 0; i < digits.length(); i++) {
-            if (digits.charAt(i) != '9') {
-                growing = digits.charAt(i);
-                break;
-            }
+        char leading = digits.charAt(0);
+        char growing = 0;  // the first digit below nine, once the loop meets it
+        StringBuilder largest = new StringBuilder(), smallest = new StringBuilder();
+        for (char digit : digits.toCharArray()) {
+            if (growing == 0 && digit != '9') growing = digit;
+            largest.append(digit == growing ? '9' : digit);
+            smallest.append(digit == leading ? '0' : digit);
         }
-        int largest = num;
-        if (growing != 0) {
-            largest = Integer.parseInt(digits.replace(growing, '9'));
-        }
-        int smallest = Integer.parseInt(digits.replace(digits.charAt(0), '0'));
-        return largest - smallest;
+        return Integer.parseInt(largest.toString()) - Integer.parseInt(smallest.toString());
     }
 }

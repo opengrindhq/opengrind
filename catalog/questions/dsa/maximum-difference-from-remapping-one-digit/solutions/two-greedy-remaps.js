@@ -1,7 +1,12 @@
 function minMaxDifference(num) {
     const digits = String(num);
-    const growing = [...digits].find(ch => ch !== "9");
-    const largest = growing === undefined ? num : Number(digits.split(growing).join("9"));
-    const smallest = Number(digits.split(digits[0]).join("0"));
-    return largest - smallest;
+    const leading = digits[0];
+    let growing = "";  // the first digit below nine, once the loop meets it
+    let largest = "", smallest = "";
+    for (const digit of digits) {
+        if (growing === "" && digit !== "9") growing = digit;
+        largest += digit === growing ? "9" : digit;
+        smallest += digit === leading ? "0" : digit;
+    }
+    return Number(largest) - Number(smallest);
 }

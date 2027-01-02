@@ -1,6 +1,11 @@
 def min_max_difference(num: int) -> int:
     digits = str(num)
-    growing = next((ch for ch in digits if ch != "9"), None)
-    largest = int(digits.replace(growing, "9")) if growing is not None else num
-    smallest = int(digits.replace(digits[0], "0"))
-    return largest - smallest
+    leading = digits[0]
+    growing = ""  # the first digit below nine, once the loop meets it
+    largest = smallest = ""
+    for digit in digits:
+        if growing == "" and digit != "9":
+            growing = digit
+        largest += "9" if digit == growing else digit
+        smallest += "0" if digit == leading else digit
+    return int(largest) - int(smallest)
