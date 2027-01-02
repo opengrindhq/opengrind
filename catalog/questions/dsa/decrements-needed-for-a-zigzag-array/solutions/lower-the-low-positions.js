@@ -8,7 +8,10 @@ function movesToMakeZigzag(nums) {
             if (i > 0) neighbours.push(nums[i - 1]);
             if (i + 1 < n) neighbours.push(nums[i + 1]);
             if (neighbours.length > 0) {
-                total += Math.max(0, nums[i] - (Math.min(...neighbours) - 1));
+                const smaller = Math.min(...neighbours);
+                const target = smaller - 1;
+                const drop = Math.max(0, nums[i] - target);
+                total += drop;
             }
         }
         best = Math.min(best, total);

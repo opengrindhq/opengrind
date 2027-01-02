@@ -1,8 +1,17 @@
-A move picks one element and lowers it by 1. Elements may become negative.
+You are given an array of integers `nums`. One move picks an element and lowers it by 1. Elements may go below zero.
 
-An array is zigzag when its elements alternate up and down. More exactly, it is zigzag when either every element at an even index is strictly greater than its neighbours, or every element at an odd index is strictly greater than its neighbours. A neighbour is the element directly before or after it in the array. An element with no neighbours, such as the only element of a one-element array, counts as greater than all of them, so such an array is already zigzag.
+An array is zigzag when at least one of these holds:
 
-Return the fewest moves needed to turn `nums` into a zigzag array.
+- every element at an even index is strictly greater than the elements right next to it
+- every element at an odd index is strictly greater than the elements right next to it
+
+The first and last elements have only one element next to them. An array with a single element is already zigzag.
+
+Return the fewest moves that make `nums` zigzag.
+
+The picture below draws the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
