@@ -1,6 +1,10 @@
-You get a binary grid with `m` rows and `n` columns. Each cell holds 0 or 1. A row or a column is palindromic when it reads the same forwards and backwards.
+You get a binary grid with `m` rows and `n` columns. Each cell holds 0 or 1. A row or a column is palindromic when it reads the same forwards and backwards. A line of one cell always does.
 
-You may flip any cells, changing a 0 to a 1 or a 1 to a 0. Return the fewest flips needed to make every row palindromic, or to make every column palindromic. Choose whichever of the two needs fewer flips.
+One flip changes one cell, from 0 to 1 or from 1 to 0.
+
+<figure data-figure="question"></figure>
+
+Return the fewest flips that make every row palindromic or every column palindromic. Only one of the two has to hold, so choose the one that needs fewer flips.
 
 ## Constraints
 
