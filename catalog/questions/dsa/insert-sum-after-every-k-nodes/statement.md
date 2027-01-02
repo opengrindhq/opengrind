@@ -1,8 +1,12 @@
-Take a singly linked list of integers and a positive integer `k`. Scan from the head. Each time you have passed `k` nodes, place a fresh node directly after the `k`-th one, holding the total of those `k` values. New nodes never join a later group.
+You are given the head of a singly linked list of integers and a positive integer `k`.
 
-When the scan ends with between one and `k - 1` nodes unpaired, place one last node at the tail that holds their total. A list that ends exactly at a group boundary gets nothing extra.
+Split the list into groups of `k` nodes, starting from the head. After each group, insert one new node that holds the sum of the group's values. New nodes never count as part of a group.
 
-Hand back the head. An empty input yields an empty result.
+If fewer than `k` nodes are left at the end, they form a last, shorter group. It gets a sum node too. If no nodes are left over, nothing extra is added.
+
+<figure data-figure="question"></figure>
+
+Return the head of the list. If the list is empty, return an empty list.
 
 ## Constraints
 
