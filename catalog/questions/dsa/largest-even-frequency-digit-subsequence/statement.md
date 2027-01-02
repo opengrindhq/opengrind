@@ -1,6 +1,14 @@
-You are given a string `digits` made only of the characters `0` to `9`. Delete any of its characters, keeping the rest in their original order. What remains is a candidate when it has at least one digit, its first digit is not `0`, and every digit from `0` to `9` appears an even number of times in it. Zero appearances count as even.
+You are given a string `digits` made only of the characters `0` to `9`. Delete any of its characters, or none, and keep the rest in their original order.
 
-Return the largest candidate as a string of digits, comparing candidates by their value as numbers. If there is no candidate, return `0`.
+What is left is a valid number when:
+
+- it has at least one digit,
+- its first digit is not `0`,
+- every digit from `0` to `9` appears in it an even number of times. Zero times counts as even.
+
+Return the largest valid number, as a string. If there is none, return `"0"`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
