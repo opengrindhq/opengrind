@@ -4,7 +4,7 @@ An operator needs a digit on each side. In the middle of the string, the left si
 
 At the front there is no such problem. The first operator always sits between two plain digits. So work out those three characters, write the one digit they give in their place, and repeat. The string gets two characters shorter each time, until one digit is left.
 
-The picture below does this on the first example. Watch the grey cells: they are only copied, never used.
+The picture below does this on the first example. Watch the grey cells: in that step they are only copied, not used.
 
 <figure data-figure="shrink"></figure>
 
