@@ -5,9 +5,11 @@ def maximum_length(nums: list[int], k: int) -> int:
         ends = [0] * k
         for v in nums:
             m = v % k
-            # A value with remainder (target - m) before it completes the pair; with no such run, it starts a new one.
-            length = ends[(target - m) % k] + 1
-            if length > ends[m]:
+            partner = (target - m) % k  # the remainder the value before v must leave
+            before = ends[partner]  # 0 when no such value has come yet, so v starts alone
+            length = before + 1
+            kept = ends[m]
+            if length > kept:
                 ends[m] = length
         best = max(best, max(ends))
     return best

@@ -11,8 +11,11 @@ public:
             vector<int> ends(k, 0);
             for (int v : nums) {
                 int m = v % k;
-                int length = ends[((target - m) % k + k) % k] + 1;
-                ends[m] = max(ends[m], length);
+                int partner = (((target - m) % k) + k) % k; // the remainder the value before v must leave
+                int before = ends[partner]; // 0 when no such value has come yet, so v starts alone
+                int length = before + 1;
+                int kept = ends[m];
+                if (length > kept) ends[m] = length;
             }
             best = max(best, *max_element(ends.begin(), ends.end()));
         }
