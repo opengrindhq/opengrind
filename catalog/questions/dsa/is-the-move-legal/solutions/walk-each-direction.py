@@ -5,11 +5,11 @@ def check_move(board, r_move, c_move, color):
             if dr == 0 and dc == 0:
                 continue
             r, c = r_move + dr, c_move + dc
-            steps = 0
+            passed = 0
             while 0 <= r < 8 and 0 <= c < 8 and board[r][c] == other:
                 r += dr
                 c += dc
-                steps += 1
-            if steps > 0 and 0 <= r < 8 and 0 <= c < 8 and board[r][c] == color:
+                passed += 1
+            if passed > 0 and 0 <= r < 8 and 0 <= c < 8 and board[r][c] == color:
                 return True
     return False
