@@ -1,5 +1,5 @@
 def maximum_number(num: str, change: list[int]) -> str:
-    # Wrong on purpose: the run stops at the first digit that does not grow, even when the digit stays the same.
+    # Wrong on purpose: the run ends at a digit that stays the same, so it never reaches a later digit that grows.
     digits = list(num)
     start = next((i for i, ch in enumerate(digits) if change[int(ch)] > int(ch)), None)
     if start is None:

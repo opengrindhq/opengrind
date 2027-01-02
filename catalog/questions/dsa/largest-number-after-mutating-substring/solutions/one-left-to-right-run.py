@@ -3,9 +3,11 @@ def maximum_number(num: str, change: list[int]) -> str:
     start = 0
     while start < len(digits) and change[int(digits[start])] <= int(digits[start]):
         start += 1
-    # Map from the first improvement while the table keeps each digit the same or larger.
-    i = start
-    while i < len(digits) and change[int(digits[i])] >= int(digits[i]):
-        digits[i] = str(change[int(digits[i])])
-        i += 1
+    # Map from start on, and stop before the first digit that would drop.
+    for i in range(start, len(digits)):
+        d = int(digits[i])
+        mapped = change[d]
+        if mapped < d:
+            break
+        digits[i] = str(mapped)
     return "".join(digits)
