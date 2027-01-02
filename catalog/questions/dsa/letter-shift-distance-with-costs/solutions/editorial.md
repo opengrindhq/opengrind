@@ -18,7 +18,7 @@ Where is the repeated work? The picture below takes only the forward walks, one 
 
 <figure data-figure="one-walk"></figure>
 
-The walk to `f` passes `a`, `b`, `c`, `d` and `e`. Its running total at `b` is exactly the price from `z` to `b`. So the second walk found nothing new.
+The walk to `f` passes `a`, `b`, `c`, `d` and `e`. Its running total at `b` is exactly the forward price from `z` to `b`. So the second walk found nothing new.
 
 Let the walk go on through 25 shifts, and it has the forward price from `z` to every letter. A second walk does the same backward. The smaller of the two totals at each letter is the final price.
 
