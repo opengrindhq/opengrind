@@ -1,8 +1,12 @@
 You are given a string `s` made only of the characters `0` and `1`.
 
-A substring is a run of characters that sit next to each other in `s`. For every non-empty substring, count its zeros and its ones, and take zeros minus ones.
+A substring is one or more characters that sit next to each other in `s`. Its score is its number of zeros minus its number of ones.
 
-Return the largest value you can get.
+<figure data-figure="question"></figure>
+
+Return the largest score any substring has.
+
+When `s` has no zeros, the answer is negative.
 
 ## Constraints
 
