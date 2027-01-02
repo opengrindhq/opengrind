@@ -36,7 +36,7 @@ It works best when a good answer turns up early. That's why we try the biggest s
 
 There is a smaller saving too. We always fill from the lowest gap, so no square ever hangs over an empty cell. The number of filled rows in each column, `height`, then says all we need. One list is enough: raise it for a square, and lower it again when we come back. The gap starts at the first column with the smallest height. Level columns to its right give the room.
 
-Watch the red boxes below. Each is a branch that stopped.
+Watch the red circles below. Each is a branch that stopped.
 
 <figure data-figure="stop-early"></figure>
 
