@@ -24,7 +24,7 @@ A height changes by at most K per move. So a gap to H needs at least gap / K mov
 - **Rounding down and adding one.** It goes one too far when K divides the gap exactly. Let them run `exact-gap-trap`.
 - **Jumping by the gap itself.** That is only right when K is 1. Let them run `exact-gap-later`.
 - **Leaving the gap signed.** A height above H then gives a jump of 0 or a jump backwards. Let them run `example-4`.
-- **Cutting the row in half.** The heights aren't in order, so neither half can be dropped. Let them run `first-of-two`.
+- **Cutting the row in half.** The heights aren't in order, so neither half can be dropped. Let them run `example-4`.
 
 ## Prerequisites
 
