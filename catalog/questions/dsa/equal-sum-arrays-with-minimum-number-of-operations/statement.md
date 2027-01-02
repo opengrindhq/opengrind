@@ -1,6 +1,8 @@
-You have two arrays of integers, `nums1` and `nums2`. Their lengths may differ, and every value in them is a whole number from 1 to 6.
+You have two arrays of integers, `nums1` and `nums2`. Their lengths may differ, and every value in them is from 1 to 6.
 
-A single operation picks one value in either array and replaces it with another whole number from 1 to 6.
+A single operation picks one value in either array and replaces it with any integer from 1 to 6.
+
+<figure data-figure="question"></figure>
 
 Return the fewest operations needed to make the sum of `nums1` equal to the sum of `nums2`. If that can't be done, return -1.
 
