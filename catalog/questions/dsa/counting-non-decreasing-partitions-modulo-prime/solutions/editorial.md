@@ -1,6 +1,6 @@
 ## Build every size list
 
-Listing the splits of 6 items by hand is easy. The hard part is that for 1,000 items the count has more digits than a 64-bit number can hold. That is why we return it modulo 1,000,000,007.
+Listing the splits of 6 items by hand is easy. The hard part is that for 1,000 items the count can have more digits than a 64-bit number holds. That is why we return it modulo 1,000,000,007.
 
 Start with the simplest way: build every list and count them. Pick the first group's size, then the next, never going down. The last group gets no choice, because it takes all that is left.
 
