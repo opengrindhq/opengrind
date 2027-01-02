@@ -20,9 +20,13 @@ Move the start from a node to its neighbour. Only the road between them was in f
 
 **So one step to a neighbour changes the count by exactly 1.** Step along the arrow, and the road now points back at you: one more to turn. Step against the arrow, and it now points away: one fewer.
 
-The picture below uses the third example. It starts at node 0, then tries one step of each kind. Find the one road that changes colour.
+The picture below uses the third example. It steps along an arrow, from node 0 to node 1.
 
-<figure data-figure="one-road"></figure>
+<figure data-figure="cross-along"></figure>
+
+The next one steps against an arrow, from node 0 to node 3.
+
+<figure data-figure="cross-against"></figure>
 
 Now we need just one full count, and one small sum for every other node. Moving an answer from one root of a tree to the next like this is called **rerooting**.
 
@@ -34,9 +38,9 @@ Walk out from node 0 over every road, nearest nodes first (breadth-first search)
 
 ### Second pass: from parent to child
 
-Node 0's answer is `base`. Go through the other nodes in the order of visits. With `p` as the parent of `y`:
+Node 0's answer is `base`. Go through the other nodes in the order of visits. With `p` as the parent of `child`:
 
-`answer[y] = answer[p] + delta[y]`
+`answer[child] = answer[p] + delta[child]`
 
 In the picture below, `delta` is the label on each road. Node 4 shows why the order matters: it builds on node 3, which builds on node 0.
 

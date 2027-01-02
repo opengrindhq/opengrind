@@ -34,9 +34,9 @@ class Solution {
         int[] answer = new int[n];
         answer[0] = base;
         for (int i = 1; i < tail; i++) {
-            int y = order[i];
-            int p = parent[y];
-            answer[y] = answer[p] + delta[y];
+            int child = order[i];
+            int p = parent[child];
+            answer[child] = answer[p] + delta[child];
         }
         return answer;
     }

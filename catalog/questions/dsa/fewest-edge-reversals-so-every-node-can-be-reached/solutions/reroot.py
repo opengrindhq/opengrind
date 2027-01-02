@@ -26,7 +26,7 @@ def min_edge_reversals(n, edges):
     # Moving the start across one road changes the count by exactly one.
     answer = [0] * n
     answer[0] = base
-    for y in order[1:]:
-        p = parent[y]
-        answer[y] = answer[p] + delta[y]
+    for child in order[1:]:
+        p = parent[child]
+        answer[child] = answer[p] + delta[child]
     return answer

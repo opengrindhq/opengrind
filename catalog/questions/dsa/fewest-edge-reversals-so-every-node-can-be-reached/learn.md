@@ -14,8 +14,8 @@ When the start moves to a neighbour, only the road between them changes sides. C
 4. What is the plain way to get a count for all the nodes? Show `every-start`, then step through it.
 5. How many road crossings is that for 100,000 nodes?
 6. Compare the red roads for nodes 0 and 1. Which ones differ?
-7. Show `one-road` with the first tree only. Move the start from 0 to 1. Which roads now point at you that didn't before? Show the next tree.
-8. What if you cross a road against its arrow, from 0 to 3? Show the last tree.
+7. Show `cross-along` with the first tree only. Move the start from 0 to 1. Which roads now point at you that didn't before? Show the next tree.
+8. What if you cross a road against its arrow, from 0 to 3? Show `cross-against`.
 9. So what is the least you need to know to fill in every answer? Show `first-walk`, then step through it.
 10. Node 4 isn't next to node 0. Whose answer does it need, and how do you know that answer is ready? Show `pass-along`, then step through it.
 
