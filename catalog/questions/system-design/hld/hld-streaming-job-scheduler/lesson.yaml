@@ -1,0 +1,320 @@
+# Sam's lesson for Streaming Job Scheduler: one entry per outline step, in its order, written
+# ahead for speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: ask-for-work
+  frame: Ines is at a phone kiosk. She pays for 10 of phone credit, and the kiosk's till pushes a task to us, Top-up. Workers are machines that run tasks, and one of them must call her phone company, the carrier. She's waiting, so it has to start at once.
+  ask: Some workers are full and some have room. How does Top-up reach one that has room, without waiting?
+  answers:
+    right:
+    - A worker with room asks for a task, and the server holds the question open until there is one.
+    - Workers pull work, and the server answers the moment a task arrives.
+    wrong:
+    - says: The server sends tasks to the workers in turn
+      breaks: It can't see who is full. So Top-up can land on a worker stuck on slow tasks, while another is idle.
+    - says: Free workers ask every second
+      breaks: With few workers, Top-up can wait most of a second for the next question, and we have {{start_target_ms}}. Asking more often is mostly asking for nothing.
+      shows: ask-open@each-second
+    - says: The server counts each worker's free slots and sends tasks to those
+      breaks: The count goes wrong whenever a worker starts, stops or dies, so the server must keep repairing it. It can be made to work, but a worker that asks has room for sure.
+  hint: Who knows best whether a worker has room? And what if the server didn't have to answer straight away?
+  beats:
+  - say: Start with one server and a few workers. The server puts Top-up at the end of a queue, a line of tasks in its memory, and tells the till yes at once.
+    board: map@ask-for-work
+  - say: A worker runs up to {{worker_slots}} at the same time, because a call to a carrier is mostly waiting. Each place for a task is a slot.
+    note: 'slot: a place for one task'
+  - say: A worker with a free slot asks the server for a task. A worker that asks is a worker that has room, so the server needn't keep count. Every worker has the code for every kind of task, so any of them will do.
+  - say: If there's no task, the server holds the question open. It answers the moment one arrives. That's called long polling.
+    board: ask-open@held
+    note: 'long polling: ask once, held open'
+  - say: After {{hold_s}} with nothing, the server says so and the worker asks again. So neither side waits long on a dead connection.
+  - say: The worker calls the carrier and reports how it went. The till asks how Top-up ended, and that question is held open in the same way.
+  term: long-polling
+- step: keep-tasks
+  frame: Now a bad moment. The server says yes to Top-up, and then it restarts. Its memory is empty. Ines has paid, the till believes us, and nobody will ever run the task.
+  ask: When is it honest for the server to say yes?
+  answers:
+    right:
+    - Once the task is written somewhere that survives, on more than one machine.
+    - After it's on disk on two machines.
+    wrong:
+    - says: Save the queue to disk every few seconds
+      breaks: Everything we said yes to since the last save is gone.
+    - says: A database table with a row for each task
+      breaks: It works, but it costs more. Each task writes its row three times, which is {{table_writes}} at the busiest time. One database takes about {{db_writes}}, so we'd need {{table_machines}}, before any copies. A log writes many tasks at once, and needs far fewer machines. For a small service a table is a fine start.
+    - says: Let the till push again if it hears nothing back
+      breaks: The till did hear back. We said yes, so it has no reason to push again.
+  hint: What would have to be true before the yes, so that a restart can't make it a lie?
+  beats:
+  - say: Say yes only once the task is safe. So the server adds each task to the end of a file on disk. We only ever add to it, so it's fast. That's a log. Kafka, a widely used product, is one example.
+    board: map@keep-tasks
+    note: 'log: a file we only add to'
+  - say: One disk can die. So three machines keep a copy, and the server says yes once two of them have Top-up.
+    board: yes-when-safe@safe
+  - say: After a restart, the server reads the tasks back.
+    board: yes-when-safe@after
+  - say: If the yes itself gets lost, the till can't tell whether we have the task. So it makes up an id for Top-up before it pushes, and pushes again with the same id. We may then have Top-up twice. We'll deal with that in step 5.
+    note: the till makes the id
+  - say: If one of the three machines dies, the fuller of the other two takes over. Pushes wait a few seconds, and tills push again.
+  - say: It costs a few milliseconds a push. And a task is lost only if both machines that hold it are destroyed before the third catches up.
+  term: log
+- step: restart-place
+  frame: The log says what arrived. It doesn't say what has finished. Here are four tasks when the server restarts. Top-up and Sim are done. Statement, an eight-minute report, stands before them and is still running. Pack, Ines's data pack, hasn't started.
+  ask: What does the server need to have written down, so that it restarts right?
+  answers:
+    right:
+    - A mark for each task, when it starts and when it ends.
+    - Which tasks have started and which have finished, one by one, not a single place.
+    wrong:
+    - says: The place of the last task handed out
+      breaks: Statement is earlier in the line. If its worker died, nobody ever runs it again.
+      shows: places@one-place
+    - says: The place before which everything is done
+      breaks: That's the right place to start reading. But with nothing else written down, Top-up and Sim run again, and Ines gets her credit twice.
+      shows: places@one-place
+    - says: Run one task at a time, or give each worker its own piece of the line
+      breaks: Ines then waits eight minutes behind Statement, while other slots stand empty.
+  hint: Tasks start in line. Do they finish in line?
+  beats:
+  - say: Restart at 44 and we forget Statement. Restart at 41 and Ines gets her credit twice. No single place is right.
+    board: places@one-place
+  - say: So mark each task. The server keeps a second log, the progress log. Before it hands a task out, it writes that it started. When the task ends, it writes that too, with the result.
+    board: map@restart-place
+    note: 'progress log: starts and ends'
+  - say: Now the restart is easy. It skips Top-up and Sim. It hands out Pack. And for now, it waits for Statement's worker to report.
+    board: places@marks
+  - say: The place of the oldest unfinished task is the low-water mark. Everything before it is finished, so that's where to start reading. Here it's 41.
+    note: 'low-water mark: all done before here'
+  - say: When Statement ends while Pack still runs, the mark jumps from 41 to 44. And what lies before it can be deleted.
+  - say: The cost is two small records for each task. And one slow task holds the mark back, so a restart has more to read.
+  term: low-water-mark
+- step: dead-worker
+  frame: The record says Statement started. It can't say whether its worker is still alive. Take Top-up instead. Worker A takes it and loses power. No report will ever come, and Ines is waiting.
+  ask: Worker A has Top-up and goes silent. When may we give Top-up to Worker B?
+  answers:
+    right:
+    - After a fixed time with no sign of life from Worker A.
+    - When Worker A hasn't renewed its hold on the task for some seconds.
+    wrong:
+    - says: Only when we're sure Worker A is dead
+      breaks: From outside, dead and slow look the same. We would wait for ever.
+    - says: As soon as its connection drops
+      breaks: A network fault of a second closes healthy workers' connections too, and every task they hold would start again. It's faster, but it starts far more tasks twice.
+  hint: We can't know. So what could we agree with the worker before it takes the task?
+  beats:
+  - say: Lend the task, don't give it away. A worker holds a task for {{lease_s}}. That's a lease, a right that ends by itself unless it's renewed.
+    board: map@dead-worker
+    note: 'lease: ends unless renewed'
+  - say: Every {{heartbeat_s}}, the worker sends a heartbeat, a short message that lists the tasks it's running. Each one gives it {{lease_s}} more.
+    board: silent-worker@silent
+    note: 'heartbeat: I still have these'
+  - say: Worker A dies. Nothing comes for {{lease_s}}, by the server's own timer. So the server writes down attempt two, and hands Top-up to Worker B.
+    board: silent-worker@lent
+  - say: From then on, only a report with the newest attempt number counts.
+  - say: A worker can hang on one task and still send heartbeats. So no task may run longer than {{run_limit_min}}. Past that, the worker stops it. If the worker can't, the server stops renewing, and the task goes to another.
+  - say: The cost is that Ines waits about {{lease_s}} more. A shorter time helps her, and takes more slow workers for dead ones.
+  term: lease
+- step: same-id
+  frame: Silence isn't proof. This time Worker A isn't dead. It calls the carrier, the carrier adds 10, and then Worker A freezes before it reports. Worker B gets Top-up and calls the carrier too. Ines has 20.
+  ask: How does Ines end up with 10 and not 20?
+  answers:
+    right:
+    - Both calls carry the same id, and the carrier acts on an id only once.
+    - Make the second call harmless, with an id the carrier remembers.
+    wrong:
+    - says: Refuse Worker A's report when it wakes up
+      breaks: The carrier has already been called twice. We do refuse the report, but the money is gone by then.
+      shows: two-calls@no-id
+    - says: Check with the carrier before calling it
+      breaks: Worker A can check, hear no, and freeze. Worker B checks, hears no, and adds the credit. Then A wakes and adds it too.
+    - says: Make sure each task runs exactly once
+      breaks: We can't tell frozen from dead. So we either wait for ever, or we sometimes run it twice.
+  hint: We can't stop the second call. What could the second call carry, so the carrier knows it?
+  beats:
+  - say: Here are the two calls. They look alike, so the carrier adds the credit twice.
+    board: two-calls@no-id
+  - say: We can't stop a task from running twice. But we can stop the second run from doing anything.
+    note: twice may run, once must count
+  - say: The till already made one id for Top-up. That id now goes all the way, to every worker and to the carrier. The carrier sees an id it knows, adds nothing, and answers with the first result.
+    board: two-calls@same-id
+  - say: That's an idempotency key. The carrier must save the id in the same step as the credit. Then even a repeat that comes while the first call is running adds nothing.
+    note: 'idempotency key: same id, acts once'
+  - say: The same id covers a till that pushed Top-up twice. And when a task changes our own database, it saves the id together with the change.
+    board: map@same-id
+  - say: So our promise is at least once, not exactly once. A few carriers can't ignore a repeat. For those, we never make a second call by ourselves. We look the top-up up, and if it isn't there, a person decides.
+  term: idempotency-key
+- step: in-order
+  frame: Ines also bought a data pack, and it's paid from the credit. Worker A dies with Top-up. Pack is next in line and Worker B is free, so Pack starts at once. Ines has no credit yet, the carrier says no, and Pack fails.
+  ask: Top-up is being retried and a worker is free. May Pack start? May Omar's Sim?
+  answers:
+    right:
+    - Pack waits for Top-up, because both are about Ines's number. Sim may go.
+    - Only tasks about the same phone number wait for each other.
+    wrong:
+    - says: Keep all tasks in order
+      breaks: Omar and everyone else would wait for Statement to finish.
+    - says: Let Pack fail, and try it again later
+      breaks: Two price changes in the wrong order both succeed, and leave the wrong price. Trying again works for Pack, but not for those.
+    - says: Send all tasks for one number to one worker
+      breaks: A number then waits for its own worker while others have room. And when that worker dies, its numbers must be moved with care.
+  hint: What do Top-up and Pack have in common that Sim doesn't?
+  beats:
+  - say: The till says which tasks belong together. It gives Top-up and Pack the same ordering key, here Ines's phone number.
+    board: key-lines@lines
+    note: 'ordering key: her phone number'
+  - say: The server keeps a short line for each key, and hands out only the first task in it. So Pack waits until Top-up has ended, through every retry.
+    board: key-lines@next-up
+  - say: Sim is for Omar's number, so it's in another line. Statement has no key, so it waits for nobody.
+  - say: The till pushes Pack only after the yes for Top-up. That's how they join the line in the right order.
+    board: map@in-order
+  - say: The cost is that tasks with one key run one at a time. A slow one holds up those behind it.
+  term: ordering-key
+- step: split
+  frame: One server now handles one task well. But producers, the shops that push tasks, send {{peak_tasks}} at the busiest time. One server hands out about {{dispatcher_rate}}.
+  ask: If we use several servers, which one gets Top-up, and which gets Pack?
+  answers:
+    right:
+    - The same one for both, picked from Ines's phone number.
+    - Hash the ordering key, so all tasks with one key land on one server.
+    wrong:
+    - says: Whichever is least busy
+      breaks: Top-up and Pack can go to different ones, and neither knows about the other. So Pack can start first.
+    - says: Every server reads every task, with a lock for each phone number
+      breaks: That's a shared lock taken and freed for every single task, {{peak_tasks}}. It can work, but it's the busiest part of the system for no gain.
+  hint: What must stay true about Ines's two tasks, however many servers we have?
+  beats:
+  - say: Here are the two, to scale. One server doesn't come near.
+    board: one-server-load@gap
+  - say: Cut the log into {{partitions}}. Each is a log of its own. A hash of the phone number picks one. A hash is a calculation that turns a phone number into a partition's number, always the same one.
+    board: key-to-partition@land
+    note: 'partition: one piece of the log'
+  - say: Now split the server's two jobs. Intake servers take pushes, and any of them can take any push. Dispatchers hand tasks out, and each partition has just one. So one dispatcher sees every task of a key.
+    board: map@split
+  - say: We run {{dispatchers}}. That's the peak with room to spare, and one can be lost. Each worker spreads its open questions over all of them.
+    board: one-server-load@shared
+  - say: Ines's result must outlive a dispatcher's memory, and the log too, as we delete its old parts. So the dispatcher also writes each end to a status table.
+    note: 'status table: how each task ended'
+  - say: That's a write for every task, more than one database takes. So the table is split by task id into {{status_pieces}}, each on three machines. If one dies, a copy takes over in a few seconds. The till's question is held open at the piece that keeps Top-up's id.
+  - say: We start with plenty of partitions, because changing their number later moves keys around.
+  term: partition
+- step: dead-dispatcher
+  frame: Each partition has one dispatcher. Dispatcher 1 dies with Top-up waiting in its memory. Running tasks go on, but nothing new on its partitions starts. And it might only be frozen.
+  ask: Dispatcher 2 takes over its partitions. Then Dispatcher 1 wakes up. What stops it from handing out Top-up as well?
+  answers:
+    right:
+    - It has to write to the progress log first, and the log refuses an old owner.
+    - Each new owner gets a higher number, and writes with a lower number are refused.
+    wrong:
+    - says: It sees from the clock that its claim ran out, and stops
+      breaks: It can freeze just after it looks at the clock, and hand out Top-up when it wakes.
+    - says: Run two dispatchers on each partition
+      breaks: Both hand out the same task. And Pack can start from one while Top-up runs from the other.
+  hint: The old one can't be trusted to stop itself. What does it have to write to before it hands a task out?
+  beats:
+  - say: A dispatcher's memory can be rebuilt from the two logs, so any other can take over.
+  - say: A small store lists who owns each partition, and each owner renews its claim. After {{owner_lease_s}} without a renewal, the partitions are shared out among the others.
+    board: map@dead-dispatcher
+    note: 'owner list: who owns what'
+  - say: Each new owner gets a higher number. Dispatcher 2 shows its number to the progress log first, and then reads both logs back.
+    board: old-owner@takes
+  - say: When Dispatcher 1 wakes, it must write a start before it hands a task out. Its number is old, so the log says no. That number is a fencing token.
+    board: old-owner@wakes
+    note: 'fencing token: old numbers are refused'
+  - say: There's one gap. It may have written a start just before it froze. Then that one task may run twice, and the same id makes that harmless.
+  - say: Workers look in the same list. They send their heartbeats and reports to the new owner.
+  - say: The pause is usually about {{takeover_s}}. It's {{owner_lease_s}} to notice, and the rest to read back {{run_limit_min}} of tasks. An older unfinished task means more to read. So each dispatcher also saves a list of its unfinished tasks every few seconds, and a new owner starts from that.
+  term: fencing-token
+- step: failing-task
+  frame: Machines can die now. But some tasks fail on every machine. Statement has a row its code can't read. It runs for minutes, fails, is handed out again, and fails again. Nobody is told.
+  ask: How often do we try Statement, and what happens after that?
+  answers:
+    right:
+    - A few times, with growing waits, then it goes on a list that a person looks at.
+    - A limited number of tries, then park it and tell the producer.
+    wrong:
+    - says: Keep trying until it works
+      breaks: It never will. And enough tasks like it hold every slot.
+    - says: Give up and drop it
+      breaks: We said yes, and nobody learns that it never ran.
+  hint: We promised that no task just disappears. Who could still help Statement?
+  beats:
+  - say: Give each task {{max_tries}}. Between them it waits without a slot. The first wait is a random time up to {{first_wait_s}}, and the limit doubles each time. Because it's random, tasks that failed together don't all come back together.
+    board: task-life@fails
+    note: 'tries: random, growing waits'
+  - say: After the last try, the task goes on a list for people, with its error. That's a dead-letter queue. The till hears that it failed. Or it hears that we aren't sure, if a call got no answer or a lost worker may still wake.
+    board: map@failing-task
+    note: 'dead-letter queue: for a person'
+  - say: A phone number that doesn't exist won't get better, so that error isn't tried again.
+  - say: A bad task can take its whole worker down, with every task on it. So a task that has lost two workers runs its next try alone. If that worker dies too, we park it. The innocent ones almost always pass.
+  - say: And what about Pack, behind a parked Top-up? The producer picks. Tamarind, the kiosk's owner, parks both.
+  term: dead-letter-queue
+- step: flood
+  frame: Every task now ends. But when does it start? At 10:00, Larkspur, a big store chain, pushes {{flood_tasks}}, and Top-up arrives just after. We have {{spare_slots}} to spare. In the order they came, Ines waits {{flood_wait_s}}.
+  ask: Larkspur's tasks are all ahead of Top-up in the log. How can Top-up start first without losing any of them?
+  answers:
+    right:
+    - Keep a line for each producer, and let the producers take turns.
+    - Start tasks by producer in turn, not in the order of the log, and limit how many slots one producer holds.
+    wrong:
+    - says: Add workers
+      breaks: New machines take minutes to start, and Ines is waiting now. We add them too, but they come too late for her.
+    - says: Refuse Larkspur's tasks
+      breaks: Larkspur did nothing wrong, and we have slots free for part of its work. A high limit is fine as a last guard.
+    - says: Put each producer's tasks in its own partition
+      breaks: Larkspur then has one dispatcher for all of its tasks, so its work no longer shares the load.
+    - says: Mark Top-up as urgent
+      breaks: Every producer would mark everything urgent. It helps inside one producer's own tasks, once producers take turns.
+  hint: The log's order is the order tasks came. Does it have to be the order they start?
+  beats:
+  - say: Here's the line. Top-up is behind the whole flood.
+    board: turns@one-line
+  - say: So each dispatcher reads ahead to the end of its partitions, and keeps a line for each producer in memory. The whole flood is only {{flood_index}} there.
+    board: turns@by-producer
+  - say: A free slot goes to the producers in turn. Tamarind has one task waiting, so Top-up is next, or nearly next. That's fair queueing.
+    board: map@flood
+    note: 'fair queueing: producers take turns'
+  - say: Turns alone aren't enough if the flood's tasks are long. Say each takes five minutes. Whenever nobody else waits, Larkspur takes a free slot and keeps it. Soon none are spare.
+  - say: So there's a cap. One producer may hold at most {{slot_cap}}, a fifth of the fleet, even when more are free. Each dispatcher keeps to its share, {{cap_each}}.
+    note: 'cap: a fifth of the slots'
+  - say: Larkspur's flood then takes {{flood_clear_s}} to clear. And the cap guards against one flood. Five producers at their caps would fill every slot, and then only the turns are left.
+  term: fair-queueing
+- step: watch
+  frame: At 10:01, more than two million tasks are waiting, and all is well, because they're Larkspur's. On another day a few thousand wait, and every kiosk is stuck. The count can't tell these apart.
+  ask: New workers take {{boot_min}} to start. Which number tells us to start them before Ines has to wait?
+  answers:
+    right:
+    - How many slots are still free.
+    - Free slots running low, since that moves before anyone waits.
+    wrong:
+    - says: How many tasks are waiting
+      breaks: Millions of Larkspur's can wait with nobody harmed, and a few thousand can mean every kiosk is stuck.
+    - says: How long the oldest task has waited
+      breaks: By then people are already waiting. It's the right number to call a person on.
+      shows: climb@late
+    - says: How busy the workers' processors are
+      breaks: Our tasks mostly wait for a carrier. Every slot can be taken while the processors are idle.
+  hint: Something runs out before the first person waits. What is it?
+  beats:
+  - say: Each dispatcher reports how long each producer's oldest task has waited. When a producer under its cap waits too long, a person is called.
+    board: map@watch
+    note: long wait, call a person
+  - say: But a long wait is too late to add workers. Take an evening when pushes climb to {{surge_rate}} over {{surge_ramp_min}}. Every slot is taken after {{full_min}}.
+    board: climb@fills
+  - say: If we act once people wait, new workers are ready after {{ready_late_min}}.
+    board: climb@late
+  - say: If we act when fewer than {{free_floor}} of the slots are free, the first are ready after {{ready_early_min}}. That's before the slots run out, and more follow.
+    board: climb@early
+    note: few free slots, add workers
+  - say: Adding machines by watching a number is autoscaling. To remove a worker, we tell it to stop asking. It finishes what it holds, then stops.
+  - say: The cost is that we pay for empty slots. And a jump faster than {{boot_min}} still makes people wait, with their tasks safe in the log.
+  term: autoscaling
+recap:
+- say: Here's the whole system. We followed one top-up, and added a part wherever it got lost, stuck, repeated or overtaken.
+  board: map
+- say: Lost gave us a log before the yes, and a record of each start and each end.
+  board: flow-push
+- say: Stuck gave us a short hold on each task, and a list for the ones that keep failing. Repeated gave us one id, all the way to the carrier.
+  board: flow-dead
+- say: Overtaken gave us a line for each phone number. That same number picks the partition, so many machines can share the work.
+  board: flow-run
+- say: A flood gave us turns and a cap. And free slots tell us when to add workers.
+- say: If you remember one thing, make it this. You can't stop a task from running twice, so make the second run harmless.

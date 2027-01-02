@@ -1,0 +1,158 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a system that takes small pieces of work from {{producers}} without stopping, and gets each one run by a pool of workers. At the busiest time {{peak_tasks}} arrive, and people wait for the results. Workers can die or freeze. No accepted task may disappear, and a phone top-up must never add its credit twice.
+plan:
+- part: 'Scope: how fast, how long, how soon, what a repeat costs'
+  minutes: 5
+- part: One server that loses nothing
+  minutes: 8
+- part: Silent workers, repeats and order
+  minutes: 14
+- part: Many machines, and losing one
+  minutes: 9
+- part: Bad tasks, a flood, and what to watch
+  minutes: 9
+checkpoints:
+- id: free-worker
+  case: Top-up arrives. One worker is full of slow tasks, and another is idle. How long does Top-up wait, and who gets it?
+  passes: The idle worker gets it at once. Its question was already open, so nothing waits for a next round of asking.
+  steps:
+  - ask-for-work
+  hints:
+  - Who knows best whether a worker has room?
+  - Let the worker with room ask. What if there's nothing for it yet?
+  - Hold its question open, and answer the moment a task arrives.
+- id: yes-then-restart
+  case: Your server says yes to Top-up, and loses power a millisecond later. Is Top-up still run?
+  passes: Yes. The server said yes only after two machines had the task on disk.
+  steps:
+  - keep-tasks
+  hints:
+  - Where was Top-up when the server said yes?
+  - Memory is gone after a restart, and one disk can die too.
+  - Write each task to a log on three machines, and say yes once two have it.
+- id: out-of-line
+  case: Places 41 to 44 hold Statement, Top-up, Sim and Pack. Top-up and Sim are done, Statement still runs, and the server restarts. What does each task get?
+  passes: Top-up and Sim are skipped, Pack is handed out, and Statement waits for its worker to report.
+  steps:
+  - restart-place
+  hints:
+  - Try remembering only one place. Which task goes wrong?
+  - Each task needs a mark of its own.
+  - Write a record when a task starts and when it ends, and read from the oldest one that isn't finished.
+- id: power-cut
+  case: Worker A takes Top-up and loses power. When does Ines's top-up start again, and who decides?
+  passes: About {{lease_s}} after its last message, by the server's own timer, on another worker.
+  steps:
+  - dead-worker
+  hints:
+  - Can you ever be sure that Worker A is dead?
+  - The worker could hold the task only for a while, and renew it.
+  - Lend the task for {{lease_s}}, renewed every {{heartbeat_s}}, and hand it on when that runs out.
+- id: stuck-task
+  case: A worker says it's alive every few seconds, but one of its tasks has been running for an hour. What happens?
+  passes: The task has a longest run time. Past it the worker stops the task, or the server stops renewing it and hands it on.
+  steps:
+  - dead-worker
+  hints:
+  - What do the worker's messages really prove?
+  - A live worker can hold a dead task.
+  - Give each task a limit of {{run_limit_min}}, and stop renewing past it.
+- id: frozen-worker
+  case: Worker A calls the phone company, then freezes. Worker B runs Top-up too. Then A wakes up. How much credit does Ines have?
+  passes: 10. Both calls carry one id, and the phone company acts on it once.
+  steps:
+  - same-id
+  hints:
+  - Which of the two calls can you still stop?
+  - Neither, for sure. So the second one must do nothing.
+  - Send the id the till made on every attempt, and have it saved together with the credit.
+- id: pushed-twice
+  case: The till pushes Top-up, hears nothing, and pushes it again. Both pushes arrived. What happens?
+  passes: Both carry the same id, so the second run adds nothing.
+  steps:
+  - keep-tasks
+  - same-id
+  hints:
+  - How could anyone tell that these are one top-up, and not two?
+  - The till must name the top-up before its first push.
+  - The till makes one id and repeats it, and whoever acts on it remembers it.
+- id: pack-waits
+  case: Top-up is on its second try. Pack, for the same phone number, is next. Omar's Sim stands behind Pack. What starts now?
+  passes: Sim. Pack waits until Top-up has ended.
+  steps:
+  - in-order
+  hints:
+  - Which of these tasks care about each other?
+  - Two of them are about one phone number.
+  - Keep a line for each phone number, and hand out only the first task in it.
+- id: many-machines
+  case: Your work is shared between {{dispatchers}}. Top-up and Pack arrive at two different intake servers. Can Pack start first?
+  passes: No. The phone number picks the partition, so one dispatcher sees both tasks.
+  steps:
+  - split
+  hints:
+  - What do both tasks carry that's the same?
+  - Any intake server can work out the same answer from it.
+  - Hash the phone number to pick the partition, and give each partition one dispatcher.
+- id: old-dispatcher
+  case: Dispatcher 1 freezes, and Dispatcher 2 takes its partitions. Then Dispatcher 1 wakes and tries to hand out Top-up. What stops it?
+  passes: It must write a start record first, and the log refuses its old owner number.
+  steps:
+  - dead-dispatcher
+  hints:
+  - Would it know that it was replaced?
+  - Don't trust it to stop itself. What does it have to write to first?
+  - Give each new owner a higher number, and have the log refuse a lower one.
+- id: always-fails
+  case: Statement fails every time. An hour later, where is it, and who knows?
+  passes: On a list with its error, after {{max_tries}}. An operator sees it, and the producer was told.
+  steps:
+  - failing-task
+  hints:
+  - What does it cost to keep trying?
+  - You said yes, so it can't just vanish.
+  - Try a few times with growing waits, then park it where a person looks.
+- id: flood
+  case: Larkspur pushes {{flood_tasks}}, and then Top-up arrives from Tamarind. Does Ines wait for them?
+  passes: No. Producers take turns, and a cap keeps some slots out of Larkspur's reach.
+  steps:
+  - flood
+  hints:
+  - Does the order in the log have to be the order tasks start?
+  - Keep the waiting tasks apart by who sent them.
+  - Give each producer a line and a turn, and cap the slots that one may hold.
+- id: busy-evening
+  case: Pushes climb for {{surge_ramp_min}}, and a new worker takes {{boot_min}} to start. Does anyone wait?
+  passes: No, if workers keep coming. They are ordered when free slots run low, so the first are ready after {{ready_early_min}}, before the slots run out.
+  steps:
+  - watch
+  hints:
+  - What runs out just before people start to wait?
+  - A long wait is a sign that comes too late.
+  - Start workers when fewer than {{free_floor}} of the slots are free.
+self_check:
+  mid:
+  - I stored a task before saying yes to it.
+  - I let free workers ask for work.
+  - I gave a silent worker's task to another after a set time.
+  - I gave up after a few tries, and told someone.
+  senior:
+  - I said that a task can run twice, and made the second run harmless.
+  - I marked each task's start and end, and said why one place isn't enough.
+  - I kept order by phone number only, and split the work by that same number.
+  - I kept one producer's flood from making others wait.
+  staff:
+  - I stopped a replaced dispatcher with a number that the log checks.
+  - I added up how long tasks stand still when a dispatcher dies.
+  - I said what to do when the phone company can't ignore a repeat.
+  - I chose one number to add workers and another to call a person, and said why.
+variants:
+- id: graphics-cards
+  title: Two kinds of machines
+  change: A tenth of the tasks need a machine with a graphics card. What changes in how workers ask, and in what you watch?
+- id: tenth-of-size
+  title: A tenth of the size
+  change: The same promises, at a tenth of the tasks. Which parts would you leave out, and what would you use in their place?
+- id: later-tasks
+  title: Tasks for later
+  change: A producer may push a task that must start tomorrow at nine. Where does it wait, and what wakes it?
