@@ -1,8 +1,14 @@
-You are given a string `s` of lowercase letters. A string is special when every character in it is the same letter, so `ddd`, `zz` and `f` are special, while `abc` is not.
+You are given a string `s` of lowercase English letters.
 
-Find the longest special substring of `s` that shows up three times or more. Occurrences may overlap: the string `vvvv` contains `vv` three times, starting at positions 0, 1 and 2. Report that length, or report `-1` when no special substring shows up three times or more.
+A piece of `s` (a substring) is any unbroken part of it. A piece is special when it is one letter repeated, such as `ddd`, `zz` or `f`.
+
+Return the length of the longest special piece that occurs at least three times in `s`. If no special piece does, return `-1`.
+
+Copies may overlap, so `vv` occurs three times in `vvvv`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `3 <= s.length <= 5 * 10^5`
-- `s` consists only of lowercase English letters.
+- `s` consists of lowercase English letters only.
