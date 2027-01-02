@@ -1,8 +1,12 @@
-Given a matrix with `N` rows and `M` columns, return its rank.
+You are given a matrix of integers with `N` rows and `M` columns. Return its rank.
 
-The rank is the largest number of rows that are linearly independent. Rows are linearly independent when the only way to multiply them by numbers and add them up to get the all-zero row is to multiply every one of them by zero. The rank also equals the largest number of linearly independent columns, so either count gives the same answer.
+The rank is the size of the largest set of rows where no row can be built from the others. Building a row means multiplying other rows by any numbers, fractions included, and adding the results up entry by entry. Such rows are called linearly independent.
 
-`matrix[i][j]` is the entry in row `i`, column `j`, counting from zero.
+<figure data-figure="question"></figure>
+
+A row of all zeros never counts, because multiplying any row by zero gives it. So a matrix of all zeros has rank 0.
+
+Counting columns in the same way always gives the same number.
 
 ## Constraints
 
