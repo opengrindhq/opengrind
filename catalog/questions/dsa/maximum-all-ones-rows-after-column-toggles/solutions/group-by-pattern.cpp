@@ -11,10 +11,13 @@ public:
             counts[row]++;
         }
         int best = 0;
-        for (const auto& entry : counts) {
-            int zeros = (int)count(entry.first.begin(), entry.first.end(), 0);
-            if (zeros <= k && (k - zeros) % 2 == 0) {
-                best = max(best, entry.second);
+        for (const auto& [pattern, copies] : counts) {
+            int zeros = (int)count(pattern.begin(), pattern.end(), 0);
+            int leftover = k - zeros;
+            int odd = leftover % 2;
+            // Spare toggles cancel only in pairs, two on the same column.
+            if (leftover >= 0 && odd == 0) {
+                best = max(best, copies);
             }
         }
         return best;
