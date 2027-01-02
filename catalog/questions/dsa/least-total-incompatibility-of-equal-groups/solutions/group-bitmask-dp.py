@@ -7,8 +7,8 @@ def minimum_incompatibility(nums, k):
     INF = float("inf")
     full = (1 << n) - 1
     # Every group of m positions, as a bitmask, with its values. One with no repeated value gets its incompatibility.
-    groups = {sum(1 << i for i in combo): [nums[i] for i in combo] for combo in combinations(range(n), m)}
-    cost = {group: max(values) - min(values) for group, values in groups.items() if len(set(values)) == m}
+    groups = ((sum(1 << i for i in combo), [nums[i] for i in combo]) for combo in combinations(range(n), m))
+    cost = {group: max(values) - min(values) for group, values in groups if len(set(values)) == m}
     best = [INF] * (full + 1)
     best[0] = 0
 
