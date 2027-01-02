@@ -1,11 +1,17 @@
 function stripSuffixes(text) {
     const endings = ['ing', 'ed', 'ly'];
-    return text.split(' ').map(word => {
+    const words = text.split(' ');
+    const out = [];
+    for (const word of words) {
+        let kept = word;
         for (const ending of endings) {
-            if (word.length > ending.length && word.endsWith(ending)) {
-                return word.slice(0, word.length - ending.length);
+            const before = word.length - ending.length; // letters in front of the ending
+            if (before > 0 && word.endsWith(ending)) {
+                kept = word.slice(0, before);
+                break;
             }
         }
-        return word;
-    }).join(' ');
+        out.push(kept);
+    }
+    return out.join(' ');
 }

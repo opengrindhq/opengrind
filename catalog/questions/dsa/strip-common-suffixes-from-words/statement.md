@@ -1,8 +1,10 @@
-You are given `text`, a string of lowercase English words separated by single spaces.
+You are given `text`, a string of lowercase words separated by single spaces.
 
-For each word, check whether it ends with `ing`, `ed` or `ly`. If it does, and at least one letter comes before that ending, remove the ending. Otherwise leave the word unchanged.
+For each word, check whether it ends with `ing`, `ed` or `ly`. If it does, and at least one letter comes before that ending, remove the ending. Otherwise leave the word unchanged. Each word loses at most one ending, and what is left need not be a real word.
 
 Return the new text with the same words in the same order, still separated by single spaces.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
