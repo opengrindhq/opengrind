@@ -4,9 +4,11 @@ def can_reach(grid: list[list[int]], x: int, y: int) -> bool:
     for r in range(n):
         for c in range(n):
             if grid[r][c] == 0:
-                continue
+                continue  # an obstacle: the robot can never stand here
             if r == 0 and c == 0:
-                reach[r][c] = True
-            elif (r > 0 and reach[r - 1][c]) or (c > 0 and reach[r][c - 1]):
-                reach[r][c] = True
+                reach[r][c] = True  # the start: the robot is already here
+                continue
+            above = r > 0 and reach[r - 1][c]  # can it arrive with a move down?
+            left = c > 0 and reach[r][c - 1]  # can it arrive with a move right?
+            reach[r][c] = above or left
     return reach[x][y]
