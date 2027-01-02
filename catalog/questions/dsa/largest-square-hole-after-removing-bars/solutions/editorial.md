@@ -18,7 +18,7 @@ Count the cells, not the lines. Taking out 2 and 3 leaves lines 1 and 4, with th
 
 This is correct, because the widest gap has a first line, and we try every line as the first. But it repeats itself. Line 6 is taken out from starts 4, 5 and 6. And each look for the next line reads the whole list.
 
-With `k` lines in a list, that is up to `k` starts, `k` lines each, and `k` reads for each line: O(k³) time and O(1) space. Lists of 100 lines still finish in time. Longer ones would not.
+With `k` lines in a list, that is up to `k` starts, `k` lines each, and `k` reads for each line: O(k³) time and O(1) space. Lists of 100 lines still finish in time. Much longer ones would not.
 
 ## Sort each list and find the longest stretch
 
