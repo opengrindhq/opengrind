@@ -35,7 +35,8 @@ public:
         answer[0] = base;
         for (size_t i = 1; i < order.size(); i++) {
             int y = order[i];
-            answer[y] = answer[parent[y]] + delta[y];
+            int p = parent[y];
+            answer[y] = answer[p] + delta[y];
         }
         return answer;
     }

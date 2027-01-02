@@ -27,5 +27,6 @@ def min_edge_reversals(n, edges):
     answer = [0] * n
     answer[0] = base
     for y in order[1:]:
-        answer[y] = answer[parent[y]] + delta[y]
+        p = parent[y]
+        answer[y] = answer[p] + delta[y]
     return answer
