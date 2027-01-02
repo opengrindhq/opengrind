@@ -1,11 +1,12 @@
 class Solution {
     public String encodeNumber(int num) {
-        long v = (long) num + 1;
-        StringBuilder sb = new StringBuilder();
-        while (v > 1) {
-            sb.append(v % 2);
-            v /= 2;
+        long rest = (long) num + 1;
+        StringBuilder digits = new StringBuilder();
+        while (rest > 1) {  // the last 1 left is the leading digit, which the code leaves out
+            long digit = rest % 2;
+            digits.append(digit);
+            rest /= 2;
         }
-        return sb.reverse().toString();
+        return digits.reverse().toString();  // the last digit was found first
     }
 }
