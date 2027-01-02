@@ -37,7 +37,7 @@ The letters after the first difference must all agree. We can check that from th
 
 Say `front` letters agree from the left and `back` from the right. If only one letter differs, both sides stop at that letter, so together they cover all the others. If two or more differ, the sides stop at different letters, and at least two stay uncovered. So a window fits exactly when `front + back >= m - 1`.
 
-We already know how to get the front numbers. For the back numbers, reverse both strings and fill the line again, so the code moves the fill into a helper. Reading it forwards is reading the originals backwards.
+We already know how to get the front numbers. For the back numbers, reverse both strings and fill the line again. Reading that line forwards is reading the originals backwards. The code now fills twice, so the fill moves into a helper.
 
 The index needs care. A window's back number belongs to its last letter, at `end`. Reversing `s` moves that letter to `n - 1 - end`, and the pattern and `#` put `m + 1` more places before it. The code calls this position `mirror`.
 
