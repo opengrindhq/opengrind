@@ -11,7 +11,7 @@ The line starts at the new stone, so the search can start there too. Walk while 
 1. Show `question`. Which two stones are the ends of the line? What is between them?
 2. One end is always the new stone. What do you know about the other end?
 3. So how could you check the move with no cleverness at all? Show `possible-ends`, then step through it.
-4. Why was each black stone ruled out? Which of those checks read cells it didn't need?
+4. Why were three of the black stones ruled out? How many cells did the code read just to find the stones?
 5. Now stand on the new stone and go left. What color must the first cell be for a line to start?
 6. You are passing white stones. What are all the things that can stop you?
 7. For each of them, is there a line or not? Show `walks`, then step through it.
