@@ -22,7 +22,7 @@ Sliding a window one place swaps one value for the one `k` places later, so thos
 ## Traps
 
 - **Using the average.** Ask: "What does one very large value do to the average, and who pays for it?" Let them run `mean-trap`, where the average costs 12 and the answer is 9.
-- **Making `k` groups.** Ask: "When a jump passes the end, where does it land?" Let them run `wrapping-fours`, where `k` groups give 8 and the answer is 11. `rising-eight` catches it too.
+- **Making k groups.** Ask: "When a jump passes the end, where does it land?" Let them run `wrapping-fours`, where making k groups gives 8 and the answer is 11. `rising-eight` catches it too.
 - **Taking the middle without sorting.** Ask which list the middle belongs to. Let them run `single-element-windows`, where the middle position holds 2 and costs 11, not 7.
 - **A 32-bit total.** In Java or C++, ask how big the sum can get. Let them run `ones-and-big`.
 
