@@ -17,12 +17,13 @@ A cell is empty only if its row and its column are both untouched. So the count 
 7. Show `pushed-together`, then step through it. What decides the height of the block, and what decides its width?
 8. In the last task, row 1 comes up again. What changes, and what stays the same?
 9. So what must the code check before it counts a row as touched?
+10. What would go wrong without that check? Show `repeated-task`, then step through it.
 
 ## Traps
 
-- **Counting tasks instead of different rows and columns.** Ask what a repeated task changes. Let them run `same-line-repeated`, then show `repeated-task`.
+- **Counting tasks instead of different rows and columns.** Ask what a repeated task changes. Let them run `same-line-repeated`, then show the picture of the repeated task.
 - **Subtracting a full row and a full column.** Ask which cell lies on both. Let them run `single-cross`, where this gives 3 and the answer is 4.
-- **Multiplying in 32 bits.** In C++ or Java, two `int` counts overflow. Let them run `corner-overflow`.
+- **Multiplying in 32 bits.** In C++ or Java, two 32-bit counts overflow. Let them run `corner-overflow`.
 - **Visiting every row after each task.** It gives the right counts but runs out of time on `distinct-diagonal`.
 
 ## Prerequisites
