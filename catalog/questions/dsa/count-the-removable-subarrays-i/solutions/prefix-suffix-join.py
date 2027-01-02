@@ -9,9 +9,12 @@ def incremovable_subarray_count(nums: list[int]) -> int:
         s -= 1
     count = 0
     for l in range(min(p, n - 1) + 1):
+        # found: how many removals starting at index l work.
+        found = 0
         for r in range(l, n):
             if r + 1 < s:
                 continue
             if l == 0 or r == n - 1 or nums[l - 1] < nums[r + 1]:
-                count += 1
+                found += 1
+        count += found
     return count
