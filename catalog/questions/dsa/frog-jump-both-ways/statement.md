@@ -1,10 +1,12 @@
-A frog starts on the first of a row of stones. It must reach the last stone, then return to the first.
+A frog sits on the first stone in a river. It must get to the last stone, then come back to the first.
 
-The list `stones` gives the positions of the stones along a river, in strictly increasing order. The frog jumps from stone to stone. The length of a jump is the distance between the two stones it connects. The cost of a whole trip is the length of its longest jump.
+The list `stones` holds the position of each stone, in strictly increasing order. The frog always jumps from one stone to another, and may skip stones. The length of a jump is the distance between its two stones.
 
-Each stone can be landed on at most once during the whole trip. The first stone is the one exception, since the trip starts and ends there. The frog may skip stones.
+During the whole trip, out and back, the frog may land on each stone at most once. It starts on the first stone and lands there only once, at the end.
 
-Return the least possible cost of a trip.
+The cost of a trip is the length of its longest jump. Return the smallest possible cost.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

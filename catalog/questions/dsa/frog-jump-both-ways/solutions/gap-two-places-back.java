@@ -1,10 +1,11 @@
 class Solution {
     public int maxJump(int[] stones) {
-        // Start from the first gap (all there is for two stones), then take every gap between stones two places apart.
-        int best = stones[1] - stones[0];
+        int longest = stones[1] - stones[0]; // with two stones, this is the only jump
         for (int i = 2; i < stones.length; i++) {
-            best = Math.max(best, stones[i] - stones[i - 2]);
+            // Only one trip can land on stones[i - 1]; the other has to jump over it.
+            int jump = stones[i] - stones[i - 2];
+            longest = Math.max(longest, jump);
         }
-        return best;
+        return longest;
     }
 }
