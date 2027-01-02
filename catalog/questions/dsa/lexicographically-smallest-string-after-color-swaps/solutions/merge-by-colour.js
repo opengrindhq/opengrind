@@ -6,11 +6,16 @@ function smallestAfterColorSwaps(s, colors) {
     }
     const out = [];
     let i = 0, j = 0;
-    while (i < black.length && j < white.length) {
-        if (black[i] < white[j]) out.push(black[i++]);
-        else out.push(white[j++]);
+    while (i < black.length || j < white.length) {
+        let letter;
+        if (j === white.length || (i < black.length && black[i] < white[j])) {
+            letter = black[i];
+            i++;
+        } else {
+            letter = white[j];
+            j++;
+        }
+        out.push(letter);
     }
-    while (i < black.length) out.push(black[i++]);
-    while (j < white.length) out.push(white[j++]);
     return out.join('');
 }

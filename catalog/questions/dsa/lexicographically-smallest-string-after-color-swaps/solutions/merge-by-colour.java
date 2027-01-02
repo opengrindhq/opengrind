@@ -8,12 +8,17 @@ class Solution {
         }
         StringBuilder out = new StringBuilder();
         int i = 0, j = 0;
-        while (i < black.length() && j < white.length()) {
-            if (black.charAt(i) < white.charAt(j)) out.append(black.charAt(i++));
-            else out.append(white.charAt(j++));
+        while (i < black.length() || j < white.length()) {
+            char letter;
+            if (j == white.length() || (i < black.length() && black.charAt(i) < white.charAt(j))) {
+                letter = black.charAt(i);
+                i++;
+            } else {
+                letter = white.charAt(j);
+                j++;
+            }
+            out.append(letter);
         }
-        out.append(black.substring(i));
-        out.append(white.substring(j));
         return out.toString();
     }
 }
