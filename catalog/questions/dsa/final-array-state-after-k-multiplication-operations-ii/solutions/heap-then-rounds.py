@@ -15,17 +15,21 @@ def get_final_state(nums: list[int], k: int, multiplier: int) -> list[int]:
     done = 0
     while done < k:
         v, i = heap[0]
-        if v * multiplier > biggest:
+        grown = v * multiplier
+        if grown > biggest:
             break
-        heapq.heapreplace(heap, (v * multiplier, i))
-        vals[i] = v * multiplier
+        heapq.heapreplace(heap, (grown, i))
+        vals[i] = grown
         done += 1
-    rest = k - done
     # Now the smallest times the multiplier beats every number, so the rest run in rounds. Each round
     # multiplies every number once, in the order of (value, index) seen here.
+    rest = k - done
     rounds, extra = divmod(rest, n)
     order = sorted(range(n), key=lambda i: (vals[i], i))
     times = [rounds] * n
     for i in order[:extra]:
         times[i] += 1
-    return [vals[i] * pow(multiplier, times[i], MOD) % MOD for i in range(n)]
+    result = []
+    for i in range(n):
+        result.append(vals[i] * pow(multiplier, times[i], MOD) % MOD)
+    return result
