@@ -12,10 +12,10 @@ The letters just matched are the front of the string being laid down. So that st
 2. What do we return when the two overlaps are equally long?
 3. How would you find one overlap with no cleverness at all? Why go from the longest length down? Show `every-length`, then step through it.
 4. Two strings have 100,000 letters, almost all the same letter. How many comparisons could that take?
-5. Back in `every-length`, look at start 0 in the right grid. Three letters agree and the next one differs. Which of those three could begin a later row?
+5. Back in `every-length`, look at start 0 in the first grid. Three letters agree and the next one differs. Which of those three could begin a later row?
 6. Did you need the top string to answer that? What could we work out from the other string alone?
 7. Show `fallback`, then step through it. At letter 5 the front can't grow. Which shorter front do we try, and where is it written?
-8. Show `slide`, then step through it. At letter 3 in the right grid, how many letters are kept? Why is it safe to skip the row between?
+8. Show `slide`, then step through it. At letter 3 in the second grid, how many letters are kept? Why is it safe to skip the row between?
 9. At letter 5 all of `abaa` agrees. Why is that not the overlap yet? What must happen before the next letter?
 10. When the letters run out, why is the row we are on the longest overlap?
 11. How many times is each letter of the top string visited? What does that make the cost for both orders?

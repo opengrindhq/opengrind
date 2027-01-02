@@ -1,18 +1,13 @@
-def agreeing(a: str, start: int, b: str) -> int:
-    # How many letters agree from the front when b is laid under a at start.
-    i = 0
-    while start + i < len(a) and a[start + i] == b[i]:
-        i += 1
-    return i
-
-
 def overlap(a: str, b: str) -> int:
     # Longest prefix of b that is also a suffix of a.
     n = len(a)
     for length in range(min(n, len(b)), 0, -1):
         start = n - length  # the suffix of this length begins here
-        same = agreeing(a, start, b)
-        if same == length:
+        same = 0
+        while same < length and a[start + same] == b[same]:
+            same += 1
+        missing = length - same  # letters not agreed on
+        if missing == 0:
             return length
     return 0
 

@@ -10,16 +10,11 @@ class Solution {
         int n = a.length();
         for (int length = Math.min(n, b.length()); length > 0; length--) {
             int start = n - length;  // the suffix of this length begins here
-            int same = agreeing(a, start, b);
-            if (same == length) return length;
+            int same = 0;
+            while (same < length && a.charAt(start + same) == b.charAt(same)) same++;
+            int missing = length - same;  // letters not agreed on
+            if (missing == 0) return length;
         }
         return 0;
-    }
-
-    // How many letters agree from the front when b is laid under a at start.
-    private static int agreeing(String a, int start, String b) {
-        int i = 0;
-        while (start + i < a.length() && a.charAt(start + i) == b.charAt(i)) i++;
-        return i;
     }
 }
