@@ -7,24 +7,32 @@ class Solution {
         for (int r = 1; r < m; r++) starts.add(new int[] {r, 0});
         for (int[] start : starts) {
             List<int[]> cells = new ArrayList<>();
-            for (int r = start[0], c = start[1]; r < m && c < n; r++, c++) cells.add(new int[] {r, c});
-            int len = cells.size();
-            int[] above = new int[len], below = new int[len];
+            List<Integer> values = new ArrayList<>();
+            for (int r = start[0], c = start[1]; r < m && c < n; r++, c++) {
+                cells.add(new int[] {r, c});
+                values.add(grid[r][c]);
+            }
+            int size = values.size();
+
+            // above[k]: how many distinct values come before cell k on this diagonal.
+            int[] above = new int[size];
             Set<Integer> seen = new HashSet<>();
-            for (int k = 0; k < len; k++) {
-                int[] cell = cells.get(k);
+            for (int k = 0; k < size; k++) {
                 above[k] = seen.size();
-                seen.add(grid[cell[0]][cell[1]]);
+                seen.add(values.get(k));
             }
-            seen.clear();
-            for (int k = len - 1; k >= 0; k--) {
-                int[] cell = cells.get(k);
-                below[k] = seen.size();
-                seen.add(grid[cell[0]][cell[1]]);
+
+            // below[k]: how many distinct values come after it. Start again with nothing seen.
+            int[] below = new int[size];
+            seen = new HashSet<>();
+            for (int j = size - 1; j >= 0; j--) {
+                below[j] = seen.size();
+                seen.add(values.get(j));
             }
-            for (int k = 0; k < len; k++) {
-                int[] cell = cells.get(k);
-                answer[cell[0]][cell[1]] = Math.abs(above[k] - below[k]);
+
+            for (int i = 0; i < size; i++) {
+                int r = cells.get(i)[0], c = cells.get(i)[1];
+                answer[r][c] = Math.abs(above[i] - below[i]);
             }
         }
         return answer;
