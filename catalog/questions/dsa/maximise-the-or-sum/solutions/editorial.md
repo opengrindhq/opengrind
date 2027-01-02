@@ -24,7 +24,7 @@ The picture below starts from two short runs, then stretches both to the full le
 
 Every 1 the short runs had is still there, and each run gained one more. Any other pair can be stretched in the same way. Both arrays have length `n`, so the two full runs always match in length.
 
-So the search is over before it starts. OR all of `arr1`, OR all of `arr2`, and add the two. The picture below does that, one position at a time.
+So there is nothing to search. OR all of `arr1`, OR all of `arr2`, and add the two. The picture below does that, one position at a time.
 
 <figure data-figure="whole-arrays"></figure>
 
