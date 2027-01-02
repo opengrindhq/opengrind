@@ -9,17 +9,22 @@ public:
     int longestValidSubstring(string word, vector<string>& forbidden) {
         unordered_set<string> banned(forbidden.begin(), forbidden.end());
         int longestPiece = 0;
-        for (const string& piece : forbidden) {
-            longestPiece = max(longestPiece, (int)piece.size());
+        for (const string& text : forbidden) {
+            longestPiece = max(longestPiece, (int)text.size());
         }
-        int start = 0, best = 0;
+        int start = 0, best = 0;  // the stretch runs from start to the current letter
         for (int end = 0; end < (int)word.size(); end++) {
+            int hit = -1;  // where a forbidden string that ends here begins: the last such place, or -1 for none
             for (int size = 1; size <= min(longestPiece, end + 1); size++) {
-                if (banned.count(word.substr(end - size + 1, size))) {
-                    start = max(start, end - size + 2);
+                int first = end - size + 1;
+                string piece = word.substr(first, size);
+                if (banned.count(piece)) {
+                    hit = max(hit, first);
                 }
             }
-            best = max(best, end - start + 1);
+            start = max(start, hit + 1);
+            int length = end - start + 1;
+            best = max(best, length);
         }
         return best;
     }
