@@ -5,13 +5,10 @@ class NeighborSum {
     constructor(grid) {
         this.grid = grid;
         this.n = grid.length;
-        // Where each value sits: rowOf[value] and colOf[value].
-        this.rowOf = new Array(this.n * this.n);
-        this.colOf = new Array(this.n * this.n);
-        for (let r = 0; r < this.n; r++) {
-            for (let c = 0; c < this.n; c++) {
-                this.rowOf[grid[r][c]] = r;
-                this.colOf[grid[r][c]] = c;
+        this.where = new Array(this.n * this.n); // where[value] is its row and column
+        for (let row = 0; row < this.n; row++) {
+            for (let col = 0; col < this.n; col++) {
+                this.where[grid[row][col]] = [row, col];
             }
         }
     }
@@ -33,10 +30,13 @@ class NeighborSum {
     }
 
     sumAround(value, steps) {
+        const [row, col] = this.where[value];
         let total = 0;
         for (const [dr, dc] of steps) {
-            const r = this.rowOf[value] + dr, c = this.colOf[value] + dc;
-            if (r >= 0 && r < this.n && c >= 0 && c < this.n) total += this.grid[r][c];
+            const r = row + dr, c = col + dc;
+            const inside = 0 <= r && r < this.n && 0 <= c && c < this.n;
+            const add = inside ? this.grid[r][c] : 0;
+            total += add;
         }
         return total;
     }

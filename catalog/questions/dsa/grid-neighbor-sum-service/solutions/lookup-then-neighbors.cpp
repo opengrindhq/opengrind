@@ -2,37 +2,34 @@
 using namespace std;
 
 class NeighborSum {
-    vector<vector<int>> grid;
-    int n;
-    vector<int> rowOf, colOf;  // where each value sits, indexed by the value
-
-    int sumAround(int value, const int steps[4][2]) {
-        int total = 0;
-        for (int i = 0; i < 4; i++) {
-            int r = rowOf[value] + steps[i][0], c = colOf[value] + steps[i][1];
-            if (r >= 0 && r < n && c >= 0 && c < n) total += grid[r][c];
-        }
-        return total;
-    }
-
 public:
-    NeighborSum(vector<vector<int>>& grid) : grid(grid), n(grid.size()) {
-        rowOf.assign(n * n, 0);
-        colOf.assign(n * n, 0);
-        for (int r = 0; r < n; r++)
-            for (int c = 0; c < n; c++) {
-                rowOf[grid[r][c]] = r;
-                colOf[grid[r][c]] = c;
-            }
+    NeighborSum(vector<vector<int>>& grid) : grid(grid), n(grid.size()), where(n * n) {
+        for (int row = 0; row < n; row++)
+            for (int col = 0; col < n; col++) where[grid[row][col]] = {row, col};
     }
 
     int adjacentSum(int value) {
-        static const int steps[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-        return sumAround(value, steps);
+        return sumAround(value, {{-1, 0}, {1, 0}, {0, -1}, {0, 1}});
     }
 
     int diagonalSum(int value) {
-        static const int steps[4][2] = {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
-        return sumAround(value, steps);
+        return sumAround(value, {{-1, -1}, {-1, 1}, {1, -1}, {1, 1}});
+    }
+
+private:
+    vector<vector<int>> grid;
+    int n;
+    vector<pair<int, int>> where;  // where[value] is its row and column
+
+    int sumAround(int value, const vector<pair<int, int>>& steps) {
+        auto [row, col] = where[value];
+        int total = 0;
+        for (const auto& [dr, dc] : steps) {
+            int r = row + dr, c = col + dc;
+            bool inside = 0 <= r && r < n && 0 <= c && c < n;
+            int add = inside ? grid[r][c] : 0;
+            total += add;
+        }
+        return total;
     }
 };
