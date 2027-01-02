@@ -1,0 +1,771 @@
+# Vehicle Fleet Command and Control Platform: the story's spine, written from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an id
+# in figures.yaml (map:<step> is the growing map at that step).
+#
+# The example's clock, which every file must keep:
+#   14:00:00  Nadia gives Van 17 plan 41: five pharmacies, by way of Mill Road.
+#   14:05:00  Van 17 sends its last report and drives into Hill Tunnel. No signal for 90 seconds.
+#   14:05:10  Command 42, pause. Nadia hears that Mill Road is flooding.
+#   14:05:30  Command 43, reroute: avoid Mill Road, and drive on.
+#   14:05:40  Omar opens Van 17 on his screen. He sees plan 43.
+#   14:05:50  Command 44, recall. The depot finds that a crate on board holds the wrong medicine.
+#   14:06:00  Omar saves a new order of stops, made from plan 43. Refused: the newest plan is 44.
+#             (Unchecked, it would have been 45, and the recall would be gone.)
+#   14:06:30  Van 17 comes out and connects again. It has 41. A second later it has 44.
+#   14:20:00  On the way home Van 17's radio dies. This is its last report.
+#   14:20:10  Gateway 2 gives Van 17's old line, line 9, to Van 71, whose newest plan is 30.
+#   14:20:20  Command 45, pause, for Van 17: a wheel warning came in with the last report.
+#   14:22:00  Van 17's permission to drive runs out, two minutes after that report.
+#   14:22:30  It should have pulled over by now. The screen has said so since 14:20:20.
+# The order the three commands reach Van 17 in the puzzle: 44, 42, 43. Each is sent again only by its own
+# timer, and the three timers aren't in step. Nothing is flushed when the van connects again.
+# The normal case, in the final flows: Nadia recalls Van 22, whose link is up, from plan 12 to 13.
+#
+# What the sums rest on, all stated as assumptions in numbers.yaml:
+#   fleet 50,000 vans out at once; one report each a second, 200 bytes
+#     report_rate 50,000 a second; db_writes 10,000 a second, about what one database takes
+#     live_bytes 50,000 x 200 B = 10 MB, the newest report of every van
+#   command_rate 50,000 x 20 changes / a 10-hour day = about 28 a second
+#   silence_limit 120 s; tunnel 90 s; pull_over 30 s; unheard_stop 120 + 30 = 150 s
+#   resend_s 2 s; unconfirmed_s 5 s; reach_s 2 s, the promise with a working link
+#   gateway_links 10,000 vans a gateway; gateways 5 needed + 2 spare = 7
+#   map_rate 200,000 small updates a second, what one live map server applies in memory
+#   rejoin_s 5 s to notice + up to 10 s of random wait = 15 s
+#   operators 500; screen_vans 300; all_screens 500 x 10 MB = 5 GB a second;
+#     seen_screens 500 x 300 x 200 B = 30 MB a second
+#   map_age 1 s between reports + 1 s on the way + 1 s between screen refreshes = 3 s
+#   budget_total, slow cases added up: screen 100 ms + save 50 + feed 200 + gateway 50
+#     + mobile network 1,000 + van saves it 100 = 1,500 ms. Waiting for the next report instead of
+#     pushing adds up to 1 s: 2.5 s, over the 2 s promised
+#   db_switch 30 s; feed_quiet 10 s
+outline: 1
+question: hld-vehicle-fleet-command-and-control-platform
+
+hard: >-
+  Commands are few and short, so load isn't the problem. The problem is the link. It drops
+  without telling anyone, so a recall can be lost, arrive twice, arrive after a newer
+  command, or be undone by a second operator who hadn't seen it. And while a van has no
+  signal, no server can stop it at all.
+
+way_in:
+  main: break-every-step
+  also: [two-people-one-thing, grow-by-requirement]
+  why: >-
+    One recall to one van takes a button, a server and a link, and a newcomer can draw it in a
+    minute. Every part we add after that is there because the recall failed in a way we can
+    watch: unheard in a tunnel, overtaken by an older command, overwritten by a colleague,
+    shown as sent when nobody had heard it, or obeyed by the wrong van. So we follow one van
+    and a few commands, and break each step in turn. The turn of the story is step 7. Six
+    steps make delivery as good as it can be, and then the radio dies, and no delivery
+    can help. The van needs a rule of its own. That rule then makes our own servers
+    dangerous, because if they all go quiet the whole fleet stops, and this is what brings in the
+    many gateways. Scale comes last, and only for positions. They are the loud, easy half:
+    a lost one is replaced a second later.
+
+example:
+  story: >-
+    Van 17 drives itself. It carries medicine to five pharmacies. Nadia is the operator who
+    looks after it, and Omar works beside her. At 14:05 Van 17 goes into Hill Tunnel, where there
+    is no signal for 90 seconds. In that time Nadia pauses it, sends it round a flooded road,
+    and then recalls it, because a crate on board holds the wrong medicine. Omar, who hasn't
+    seen the recall, changes its stops. Later, on its way home, its radio dies, and its old
+    line is given to Van 71.
+  small: >-
+    Nadia presses pause, then reroute, then recall. When Van 17 comes out of the tunnel it
+    hears recall, then pause, then reroute. It obeys each one as it arrives. The question page shows only
+    this, as a problem to keep in mind: where does Van 17 go now, and what does Nadia think it is
+    doing? Step 3 pays it off: the last thing it heard was "reroute, and drive on", so it
+    carries the wrong medicine to the pharmacies.
+  values:
+    van: Van 17
+    other_van: Van 71, whose newest plan is 30
+    normal_van: Van 22
+    operators: [Nadia, Omar]
+    plan_at_start: 41
+    commands: ['42 pause', '43 reroute, avoid Mill Road', '44 recall', '45 pause']
+
+scope:
+  asks:
+    - you: How many vehicles, and is there a driver?
+      them: '{{fleet}} out at once, in several cities. They drive themselves. A computer on board carries out what we send.'
+    - you: Does our platform steer or brake?
+      them: No. The van keeps itself from hitting things, with or without us. We tell it where to go, and when to stop.
+    - you: What do pause and recall mean, exactly?
+      them: Pause is "pull over at the next safe place and wait". Recall is "skip every stop and come back to the depot".
+    - you: How fast must a stop reach a van?
+      them: 'Normally within {{reach_s}}, when the van has a signal.'
+    - you: And when it has no signal?
+      them: 'The longest tunnel on our routes takes {{tunnel}}. A van must not drive on for many minutes with nobody able to reach it.'
+    - you: Can two operators change the same van?
+      them: 'Yes. There are {{operators}}, and they help each other out.'
+    - you: How fresh must the map be?
+      them: 'A few seconds old is fine, as long as it says how old.'
+  must:
+    - Give a van a mission, which is a list of stops and a route, and change it while the van drives.
+    - Pause, reroute or recall any van, and never lose the command or apply it to another van.
+    - Keep one agreed plan for each van, whoever changes it and whenever the link drops.
+    - Show where each van is, what it's doing, and whether it has heard the last command.
+  well:
+    - 'A stop normally reaches a van with a signal within {{reach_s}}.'
+    - 'A van that can''t hear us pulls over by itself, normally within {{unheard_stop}}.'
+    - A command shown as saved survives the loss of any one machine or building.
+    - 'A moving van''s place on the map is at most about {{map_age}} old.'
+  not_now:
+    - Driving itself, such as steering, braking and avoiding people. The van does that.
+    - Choosing which van gets which mission, and finding the best route.
+    - Updating the software on the vans.
+    - Live video from the vans.
+
+numbers_that_matter:
+  - n: command_rate
+    decides: One database can hold every command, and every gateway can listen to all of them. Commands need care, not scale.
+  - n: report_rate
+    decides: Positions are far more than one database can write, so they take a different path from commands.
+  - n: silence_limit
+    decides: How long a van may drive without hearing us. It bounds the worst case when no command can get through.
+
+steps:
+  - id: link
+    title: Send Van 17 its plan
+    reason:
+      kind: requirement
+      says: 'Nadia gives Van 17 a mission: five pharmacies, by way of Mill Road. The mobile network accepts no calls from outside, so our server can''t ring the van.'
+    idea: >-
+      The van calls us, and keeps the connection open. Nadia presses save. The control server
+      writes the plan to a database, one row per van, and sends it down the open connection.
+      The van saves the plan on its own disk and drives. From now on it needs us only when the
+      plan changes.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'The van asks for its plan every few seconds'
+        verdict: 'works at a cost'
+        why: 'a stop waits for the next ask, so a fast stop means asking all day for news that rarely comes'
+      - try: 'The van keeps one connection open'
+        verdict: 'our pick'
+        why: 'we can send the moment Nadia presses'
+    cost: The server holds an open connection for every van, all day.
+    leaves_open: This works while the link works. At 14:05 Van 17 drives into Hill Tunnel.
+    numbers: []
+    term: persistent-connection
+    pictures: [map:link]
+    ask: We can't ring a van through its mobile network. How does a command reach it the moment Nadia presses?
+    wrong:
+      - says: 'Our server connects to the van when it has something to send'
+        breaks: 'the mobile network blocks calls from outside, so the server never gets through'
+      - says: 'The van asks every few seconds'
+        works_at_a_cost: 'a stop waits for the next ask, and a shorter wait means asking all day for nothing'
+    exit: Why does the van open the connection, and why does it stay open?
+
+  - id: confirm
+    title: Keep a recall the van can't hear
+    reason:
+      kind: example
+      says: >-
+        At 14:05:50 Nadia recalls Van 17, which is in the tunnel. The server sends. The connection still looks open,
+        so nothing reports an error, and the recall is gone.
+    idea: >-
+      Save first, then send until the van confirms. The command goes into the database before
+      anything is sent, and only then does Nadia's screen say "saved". The server sends it
+      again every {{resend_s}}. The van writes a command to its own disk before it confirms,
+      so a restart on board can't forget one we think it has. Each command has its own timer, and
+      nothing else sends it again.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      If a confirmation is lost, the van gets the same command twice. And the timers aren't in step,
+      so an older command can arrive after a newer one.
+    leaves_open: Van 17 comes out of the tunnel with three commands waiting. Remember the puzzle from the start.
+    numbers: [resend_s]
+    term: acknowledgement
+    pictures: [map:confirm, unheard]
+    ask: The recall left our server and the connection looked fine. How do we know whether Van 17 has it?
+    wrong:
+      - says: 'The connection is reliable, so if it''s open the van got it'
+        breaks: 'a connection into a tunnel looks open for a long time, and the server learns nothing'
+      - says: 'Show an error, and let Nadia press again'
+        breaks: 'there is no error to show: the send looked fine'
+    exit: At what moment may the screen say "saved", and when may we stop sending?
+
+  - id: numbered
+    title: Tell a new command from an old one
+    reason:
+      kind: example
+      says: >-
+        Nadia pressed pause, reroute, recall. The timer for recall fires first. So Van 17 hears recall, pause, reroute, and obeys each
+        as it comes. The last thing it heard was "drive on", so it takes the wrong medicine to
+        the pharmacies.
+    idea: >-
+      Number each van's commands. They go into that van's command log, a list that only grows:
+      42 pause, 43 reroute, 44 recall. The database gives the next number in the same write
+      that saves the command, so no two share one. The van remembers the highest number it
+      has taken, on disk. Anything at or below it is old news: the van confirms it and does nothing. Recall is 44,
+      so when 42 and 43 turn up later, they change nothing. A repeat is caught the same way.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Put the time on each command, and let the latest win'
+        verdict: breaks
+        why: 'a clock can be corrected backwards between two presses, and then the older command looks newer'
+      - try: 'Send one command at a time, and wait for each to be confirmed'
+        verdict: 'works at a cost'
+        why: 'the recall waits behind a pause and a reroute, and the van acts on both first'
+      - try: 'When the van connects again, send everything unconfirmed, oldest first, over that one connection'
+        verdict: 'works at a cost'
+        why: 'better, but a copy still on its way down the old connection can land after a newer one, and the van can''t tell'
+      - try: 'Number them in the van''s own log'
+        verdict: 'our pick'
+        why: 'whatever order they arrive in, the van can tell which is newest'
+    worked: >-
+      Van 17 has 41. It hears 44, recall: 44 is above 41, so it takes it. It hears 42, pause:
+      below 44, dropped. It hears 43, reroute: below 44, dropped. It is on its way to the depot,
+      which is what Nadia pressed last.
+    cost: One number to keep for each van, in the database and on board.
+    leaves_open: It dropped 43 unread. But 43 said that Mill Road is flooded.
+    numbers: []
+    term: command-log
+    pictures: ['three-presses:numbered', map:numbered]
+    ask: Van 17 hears recall, then pause, then reroute. How can it know that recall was the last one pressed?
+    wrong:
+      - says: 'Do whatever arrived last'
+        breaks: 'reroute arrived last, so the recalled van drives on to the pharmacies'
+      - says: 'Compare the times on the commands'
+        breaks: 'a clock can be corrected backwards between two presses, and then the older command carries the later time'
+      - says: 'Send them again in order, over the one new connection'
+        works_at_a_cost: 'a copy still on its way down the old connection can land after a newer one, and the van can''t tell'
+    exit: Van 17 has 44 and hears 43. What does it do, and what does it tell us?
+
+  - id: whole-plan
+    title: Catch up after the tunnel
+    reason:
+      kind: example
+      says: >-
+        Van 17 took 44, "come back to the depot", and dropped 43 as old. Its shortest way home is
+        Mill Road. Only 43 said that Mill Road is flooded.
+    idea: >-
+      Send the whole plan, not the change. Each entry in the log holds everything the van
+      needs: where to go, which roads to avoid, and whether to hold. Entry 44 is 43's plan with the stops
+      taken out and the depot put in, so it still avoids Mill Road. Now the newest entry is always
+      enough. When the van connects again it says "I have 41". The server looks in the log,
+      and sends 44 alone. Commands 42 and 43 are marked as
+      replaced. Each stop has an id. The van keeps the ids of the stops it has finished on its disk, and skips them in
+      any later plan, so a whole plan never sends it back to a pharmacy it has served.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Send 42, 43 and 44 in order, and obey each'
+        verdict: 'works at a cost'
+        why: 'the van pulls over, sets off again, then turns round, long after each made sense, and one lost entry holds up the rest'
+      - try: 'Send the newest whole plan'
+        verdict: 'our pick'
+        why: 'the van acts once, on what we want now, and it doesn''t matter which ones it missed'
+    cost: >-
+      Each message is bigger: a whole plan rather than one word. And some commands aren't a plan, such
+      as "unlock the door once". Those need a different rule, in Go deeper.
+    leaves_open: A whole plan replaces everything before it. That's a danger when two people write one.
+    numbers: []
+    term: desired-state
+    pictures: [log-entries, 'catch-up']
+    ask: Van 17 has 41 and missed 42, 43 and 44. What exactly should we send it?
+    wrong:
+      - says: 'All three, in order, and it obeys each'
+        works_at_a_cost: 'it pulls over and sets off again for reasons long past, and one lost entry blocks the recall behind it'
+      - says: 'Only the last command, "come back to the depot"'
+        breaks: 'it goes home by Mill Road, because the warning was in 43'
+    exit: Why is entry 44 alone enough, whatever Van 17 missed?
+
+  - id: two-operators
+    title: Stop a colleague undoing the recall
+    reason:
+      kind: example
+      says: >-
+        Omar opened Van 17 at 14:05:40 and saw plan 43. Nadia recalls it at 14:05:50. At 14:06:00 Omar saves
+        a new order of stops, built on 43. It becomes 45, the newest plan, and the recall is gone.
+    idea: >-
+      Say which plan you were looking at. Omar's change carries "made from 43". The database
+      adds it only if 43 is still the newest, in one atomic step, so two changes at once can't both pass. It's 44 now, so
+      Omar is refused, and shown Nadia's recall. Pause and recall skip this check. They
+      are built on whatever plan is newest, because refusing a stop over an old screen would be
+      worse. If another save takes the number first, the server reads that plan, builds the stop again on it, and
+      retries until it's in. So stopping is always accepted, and setting off again is always checked.
+    moves: [wrong-answer-failing, real-sql]
+    options:
+      - try: 'The last save wins'
+        verdict: breaks
+        why: 'Omar''s save wipes out a recall he never saw'
+      - try: 'Lock the van while someone edits it'
+        verdict: breaks
+        why: 'Omar opens it and goes for lunch, and Nadia can''t recall it'
+      - try: 'Check the plan it was made from'
+        verdict: 'our pick'
+    cost: >-
+      A refused operator must look again and redo the change. And a recall never starts a parked van: if Van 17
+      was paused, it stays paused until someone looks at the newest plan and says "drive on".
+    leaves_open: The log now holds the right plan. Nobody has asked whether Van 17 is following it.
+    numbers: []
+    term: optimistic-locking
+    pictures: [two-saves, map:two-operators]
+    ask: Omar's change was made from plan 43, and Nadia's recall is 44. What should happen when Omar presses save?
+    wrong:
+      - says: 'The last save wins'
+        breaks: 'the recall disappears, and neither of them is told'
+      - says: 'Lock the van while someone has it open'
+        breaks: 'Omar leaves it open, and the recall has to wait for him'
+    exit: Why is Omar's change refused, when a recall made from the same old screen isn't?
+
+  - id: two-plans
+    title: Show what the van is doing, not what we sent
+    reason:
+      kind: example
+      says: >-
+        At 14:06:00 Nadia's screen says "Recalled". Van 17 is in the tunnel, still on plan 41, still
+        heading for a pharmacy. She believes her screen and turns to another van.
+    idea: >-
+      Keep two facts for each van: the plan we want, and the plan it says it follows. Every
+      second the van sends a report: where it is, what it's doing, the stops it has finished, and the number of the plan it follows. The
+      screen shows both, and the age of the last report: "Recall saved. Van 17 still follows 41, last heard
+      1 minute ago". It turns to "Returning to depot" only when the van says so. If the numbers
+      still differ after {{unconfirmed_s}}, the screen calls for the operator. A report with an old
+      number is also our cue to send the plan again, so the separate resend timer can go.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: >-
+      A report from every van, every second. And an operator now sees doubt, and has to be
+      told what to do about it.
+    leaves_open: Nadia can see that a van hasn't heard her. She still can't stop it.
+    numbers: [unconfirmed_s]
+    term: reported-state
+    pictures: [map:two-plans, 'wanted-followed:two-plans']
+    ask: Nadia pressed recall ten seconds ago. What should her screen say about Van 17?
+    wrong:
+      - says: '"Recalled", because the command is saved'
+        breaks: 'the van is still driving to a pharmacy, and she stops watching it'
+      - says: '"Failed", because nothing came back'
+        breaks: 'the recall is saved and will be taken at the end of the tunnel, so "failed" is wrong too'
+    exit: Which two numbers does the screen compare, and what does it say when they differ?
+
+  - id: silence
+    title: Stop a van we can't reach
+    reason:
+      kind: example
+      says: >-
+        At 14:20:00 Van 17 reports a wheel warning, and then its radio dies. Nadia presses pause. We save it.
+        No report comes, so there is nothing to answer. Nothing we do on our side can stop that van.
+    idea: >-
+      Agree the rule before the link fails. Each report the van sends gets a short answer, which
+      says which report it's for and names the van's newest plan. To a van that holds that plan, it's permission to drive for {{silence_limit}}, counted
+      on the van's own clock from the moment it sent the report. A van with an older plan gets no permission until it has saved
+      the newest, so a parked van can't set off before it hears a recall. When permission runs out, the van pulls over at the
+      next safe place, by itself. A restart on board loses the permission, so the van waits for a new one. We know the limit too. We last heard Van 17 at 14:20:00, so its permission ends by 14:22:00
+      at the latest, and the screen says "should be parked by 14:22:30".
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: 'Keep the pause saved, and wait for the van to report'
+        verdict: breaks
+        why: 'a dead radio never reports, and the van drives on for as long as its plan lasts'
+      - try: 'Fit a second radio on another network'
+        verdict: 'works at a cost'
+        why: 'gaps get rarer, which is worth having, but a tunnel or a power fault silences both'
+      - try: 'The van stops by itself when it hasn''t heard us'
+        verdict: 'our pick'
+    why_enough: >-
+      The limit has to be longer than an ordinary gap and shorter than we can bear. The
+      longest tunnel on our routes takes {{tunnel}}. At ten seconds, healthy vans would pull over at
+      every bridge. At ten minutes, a van nobody can reach crosses half a city. {{silence_limit}} passes
+      the tunnel. With up to {{pull_over}} to find a place, a silent van is normally parked within
+      {{unheard_stop}} of its last report. In a jam inside the tunnel it drives to the far end first, so
+      the screen says "should be", and someone is sent to look.
+    cost: A healthy van in a long gap stops for nothing. It drives on once it hears us again and holds its newest plan.
+    leaves_open: Now silence stops vans. If our one server dies, every van we have hears silence.
+    numbers: [silence_limit, tunnel, pull_over, unheard_stop]
+    term: lease
+    pictures: [permission, 'wanted-followed:silence', map:silence]
+    ask: Van 17's radio is dead, and Nadia needs it to stop. No command can arrive. What can stop it?
+    wrong:
+      - says: 'Keep the pause ready until the van reports again'
+        breaks: 'a dead radio never reports, and the van drives on for as long as its plan lasts'
+      - says: 'Add a second radio on another network'
+        works_at_a_cost: 'fewer gaps, but a tunnel or a power fault silences both, so some gap is left'
+      - says: 'Stop the moment the link drops'
+        breaks: 'healthy vans pull over at every bridge and in every tunnel'
+    exit: We last heard a van at 14:20:00. By when should it be parked, and how do we know without hearing from it?
+
+  - id: gateways
+    title: Survive losing the server with the links
+    reason:
+      kind: number
+      n: fleet
+      against: gateway_links
+      says: >-
+        One control server holds every link. If it dies and stays down for {{silence_limit}},
+        all {{fleet}} pull over, and each of them was fine.
+    idea: >-
+      Split the control server in two. Gateways only hold links: they take reports, answer them, and send
+      plans down. The command service, which saves commands, runs apart, so each can be updated without
+      touching the other. A van may use any gateway. It carries a list of them and picks one at random, so there's no
+      load balancer that every link depends on. Its gateway then
+      reads its newest plan from the log. A van that hears no answer for {{notice_s}} picks a random wait of up to
+      {{spread_s}}, and connects again. The random wait keeps thousands of vans from arriving at once. A van that lost its own signal skips the wait, and connects as soon as the signal is back.
+    moves: [breaking-number, deciding-number, options-with-verdicts]
+    options:
+      - try: 'One big server, with a second on standby'
+        verdict: 'works at a cost'
+        why: 'every failure and every update cuts off the whole fleet, and every van comes back to one machine at once'
+      - try: 'Several gateways, and any van may use any of them'
+        verdict: 'our pick'
+        why: 'a failure touches only the vans on one of them, and they have somewhere to go'
+    why_enough: >-
+      One gateway holds {{gateway_links}}, so five would do, and we run {{gateways}}: one may fail
+      while another is being updated. A cut-off van is back within {{rejoin_s}}, far inside {{silence_limit}}.
+    cost: For up to {{rejoin_s}} a command waits for its van to come back.
+    leaves_open: The command service saves a recall. The van it's for is on one of the gateways, and the service doesn't know which.
+    numbers: [fleet, silence_limit, notice_s, spread_s, gateway_links, gateways, rejoin_s]
+    term: connection-gateway
+    pictures: [map:gateways, gateway-dies]
+    ask: One server holds every link, and it has just died. What happens to the fleet, and how do we make that harmless?
+    wrong:
+      - says: 'A bigger server, with a second one on standby'
+        works_at_a_cost: 'every van must reconnect to one machine at once, and every update of the server cuts off the whole fleet'
+      - says: 'Raise the silence limit to an hour'
+        breaks: 'then a van with a dead radio drives on for an hour too'
+    exit: A gateway dies. What do its vans do, and why does none of them pull over?
+
+  - id: find-gateway
+    title: Get a recall to the right gateway
+    reason:
+      kind: example
+      says: >-
+        Nadia recalls Van 22, which has a good signal. The command service saves plan 13. Van 22 is on one of
+        {{gateways}}, and nobody has told the service which.
+    idea: >-
+      We don't keep a list of who is where. There are only about {{command_rate}}, so every gateway hears all of
+      them. Each follows the database's change feed, which is every new entry, in the order it was saved. It passes on
+      plans for the vans it holds, and ignores the rest. When a van connects, its gateway first starts watching
+      for it in the feed, then reads its newest plan, so no command falls between the two.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Keep a list of which gateway holds which van'
+        verdict: 'works at a cost'
+        why: 'it''s one more store to keep right, and it''s wrong just when a van has moved'
+      - try: 'Let the plan wait for the van''s next report, and send it in the answer'
+        verdict: 'works at a cost'
+        why: 'it adds up to a second, which takes the slow case to {{wait_total}}, over the {{reach_s}} promised'
+      - try: 'Every gateway hears every command, and sends it on at once'
+        verdict: 'our pick'
+        why: 'at this rate it costs almost nothing, and there is no list to go stale'
+    why_enough: >-
+      Each hop's slow case, added up, is {{budget_total}} from Nadia's press to the van's disk. Waiting for the next report would
+      make it {{wait_total}}. So plans are pushed, and the answer to a report only repairs a lost plan.
+    cost: >-
+      A gateway that has lost the feed, or missed an entry on it, is dangerous. It would keep giving permission while
+      deaf to a recall. So it stops giving permission until it's sure again, and its vans try another gateway. Go deeper says how it knows.
+    leaves_open: Links now come, go and move all day. What if a plan goes down the wrong one?
+    numbers: [gateways, command_rate, budget_total, wait_total, reach_s]
+    term: change-feed
+    pictures: [map:find-gateway, every-gateway]
+    ask: Nadia recalls Van 22. It could be on any gateway. How does the recall find it?
+    wrong:
+      - says: 'Keep a list of which van is on which gateway'
+        works_at_a_cost: 'one more store to keep right, and it''s out of date exactly when a van has just moved'
+      - says: 'Wait for the van''s next report, and put the plan in the answer'
+        works_at_a_cost: 'it adds up to a second, and the slow case then takes {{wait_total}}, over the {{reach_s}} we promised'
+    exit: Why is it cheap for every gateway to read every command, when reading every report would be a waste?
+
+  - id: right-van
+    title: Refuse a command meant for another van
+    reason:
+      kind: example
+      says: >-
+        Van 17's link was line 9 on Gateway 2. It died, and line 9 went to Van 71. A bug left the old row in the
+        gateway's own table of lines, so Van 17's pause, number 45, goes down line 9. Van 71 is on plan 30. To it, 45 looks new, so it pulls over.
+    idea: >-
+      The van checks, last of all. Every plan names its van, by the number stamped on the
+      chassis. The van's computer reads that number from the vehicle itself at each start. If the plan names another van,
+      it drops the plan, and says so. Reports and answers carry the same number, so Van 71 can't confirm
+      for Van 17, or drive on with an answer meant for it. The number is also kept beside the saved plan. Suppose a mechanic moves a computer from Van 17 to
+      Van 71. Its disk holds Van 17's plan and its highest number, 44, so it would drop Van 71's plan 30 as old. At the next
+      start the two chassis numbers differ, so it forgets the saved plan and the number, stays parked, and fetches Van 71's plan.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Fix the gateway''s table of its own lines'
+        verdict: 'works at a cost'
+        why: 'we should, but every later hop can make the same kind of mistake'
+      - try: 'Use one series of numbers for the whole fleet'
+        verdict: breaks
+        why: 'a command for Van 17 would still look new to Van 71'
+      - try: 'The van compares the name with its own chassis'
+        verdict: 'our pick'
+        why: 'it''s the last point before the wheels, so it covers every delivery mistake before it'
+    cost: >-
+      A few bytes, and a step in the workshop when a computer is replaced. It can't catch an operator who
+      picks the wrong van, so a recall asks her to confirm the name and the street.
+    leaves_open: Commands are safe. Next, the reports, which are almost all of the traffic.
+    numbers: []
+    term: end-to-end-check
+    pictures: [line-nine, map:right-van]
+    ask: Van 17's pause, number 45, goes down a line that now belongs to Van 71, whose newest plan is 30. What stops Van 71 from obeying?
+    wrong:
+      - says: 'The number: it will look old'
+        breaks: 'numbers are per van, and 45 is higher than Van 71''s 30, so it looks new'
+      - says: 'Make sure the gateway never mixes up its lines'
+        works_at_a_cost: 'worth doing, but a moved computer or a fault further along gives the same result'
+    exit: Why is the check made in the van, and what does it compare?
+
+  - id: reports
+    title: Take a report from every van, every second
+    reason:
+      kind: number
+      n: report_rate
+      against: db_writes
+      says: 'Each report updates a row in the same database that holds the recalls. That''s {{report_rate}}, and it takes about {{db_writes}}.'
+    idea: >-
+      Give the reports a path of their own. A lost report is replaced a second later, so it
+      doesn't need the care a recall does. Gateways put reports on a stream, such as Kafka. Two
+      readers take them from there. The live map server keeps the newest report of each van in
+      memory. A history writer gathers a minute of reports into files in cheap storage. The
+      database is left with the commands alone, so a flood of reports can't slow a recall. The live map server also
+      follows the change feed, so it has both of step 6's numbers.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the database over several machines'
+        verdict: 'works at a cost'
+        why: 'a safe disk write for each report, to keep a value that''s replaced a second later'
+      - try: 'A stream, the newest in memory, and files for history'
+        verdict: 'our pick'
+    why_enough: >-
+      The newest report of every van is only {{live_bytes}}, which fits in any server's memory. We assume one server applies
+      {{map_rate}} in memory, well above what arrives. We run two, each reading the full stream, so one can fail.
+    cost: >-
+      History is a minute or so behind. And memory is lost in a restart, when the vans that matter most, those in a tunnel
+      or with a dead radio, won't report again. So once a minute each live map server saves a copy of its memory to the files, with
+      how far it had read in the stream. After a restart it loads the copy and reads the stream on from there. It also follows the
+      change feed again and then reads every van's newest plan number from the database, so a recall saved since the copy isn't missed.
+      Files are deleted after {{keep_days}}.
+    leaves_open: The server knows where every van is. Every operator's screen still has to show it.
+    numbers: [report_rate, db_writes, live_bytes, map_rate, keep_days, history_kept]
+    term: stream
+    pictures: [map:reports, two-paths]
+    ask: The reports are five times what our database can write. Do they need the same care as a recall?
+    wrong:
+      - says: 'Split the database over several machines'
+        works_at_a_cost: 'a safe disk write for every report, for a value replaced a second later'
+      - says: 'Report once a minute instead'
+        breaks: 'the map is a minute old, and so is the news that a van took its recall'
+    exit: What happens if one report is lost, and why is a lost recall different?
+
+  - id: live-map
+    title: Draw only the vans on the screen
+    reason:
+      kind: number
+      n: all_screens
+      says: '{{operators}} have a screen open, and each refreshes every second. Sending the whole fleet to each would be {{all_screens}}.'
+    idea: >-
+      Cut the map into squares, each with a short code, a geohash. The live map server keeps a list
+      of the vans in each square. Once a second, a screen asks for the squares it shows, and
+      gets the vans in them. Zoomed out, it gets a count for each square instead. Each van comes with
+      the age of its report. After {{unconfirmed_s}} without one, its dot turns grey and stays where it was: "last seen
+      at Hill Tunnel". The screen also names the vans its operator has just
+      commanded, so it gets those wherever they are.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Send every screen the whole fleet'
+        verdict: breaks
+        why: 'nearly all of it is off the edge of the screen'
+      - try: 'Push each move the moment it arrives'
+        verdict: 'works at a cost'
+        why: 'the server must track who is watching what, to save less than a second'
+      - try: 'Each screen asks for its own squares, once a second'
+        verdict: 'our pick'
+        why: 'a few hundred small requests a second, and nothing to remember between them'
+    why_enough: >-
+      A screen shows about {{screen_vans}}, so all of them together take {{seen_screens}}. A van is up to a second from its last
+      report, that report is up to a second on the way, and the screen up to a second from its
+      last ask: {{map_age}} in all.
+    cost: A van's dot moves once a second, and is up to {{map_age}} behind.
+    leaves_open: Nothing. This is the final design.
+    numbers: [operators, all_screens, unconfirmed_s, screen_vans, seen_screens, map_age]
+    term: geohash
+    pictures: [map-squares, map:live-map]
+    ask: The live map server has the whole fleet in memory. What should it send to each operator's screen, every second?
+    wrong:
+      - says: 'The whole fleet, and let the screen pick'
+        breaks: 'that''s {{all_screens}} for all the screens, nearly all of it never drawn'
+      - says: 'Only vans that have moved'
+        breaks: 'a van that went quiet hasn''t moved either, so the operator can''t tell parked from lost'
+    exit: Van 17 is in the tunnel. Where does the map draw it, and how does Nadia know not to trust it?
+
+final:
+  picture: map:live-map
+  flows:
+    - id: flow-recall
+      title: Nadia recalls Van 22
+      lines:
+        - Nadia presses recall for Van 22, and confirms its name and street.
+        - The command service builds plan 13 from the newest plan, 12, and saves it in Van 22's log. Her screen says "saved".
+        - Every gateway reads entry 13 from the change feed. The one that holds Van 22 sends it down the link.
+        - Van 22 checks that the plan names its own chassis and that 13 is above 12, and writes it to disk.
+        - 'It turns for the depot, and reports at once that it follows 13 and is returning to the depot.'
+        - The live map server sees that wanted and followed are both 13, and her screen says "Returning to depot".
+    - id: flow-report
+      title: One report, and its answer
+      lines:
+        - Van 22 reports its place, what it's doing and the number of the plan it follows.
+        - Its gateway puts the report on the stream.
+        - The gateway answers with the chassis number, the report's id and the number of the newest plan, and the plan itself if the van is behind.
+        - Van 22 holds that plan, so it may drive for {{silence_limit}} from when it sent the report.
+        - The live map server replaces Van 22's last report in memory, and moves it to a new square if it crossed an edge.
+        - A screen showing that square gets the new place the next time it asks.
+  stored: stores
+
+recap:
+  picture: map:live-map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: lost-number
+    title: The database dies just after a save
+    covers: >-
+      with a copy that lags, the new primary never saw 13, gives 13 to a different command, and the
+      van drops it as old; so a save counts only when two of three buildings have it, and only then goes on the feed;
+      gateways read plans from the copy that takes saves; commands can't be saved for about
+      {{db_switch}}, the screen says "not saved, trying", and its retry carries the same id so it's saved once
+    pictures: [same-number]
+  - id: our-silence
+    title: When our own side goes quiet
+    covers: >-
+      the feed carries a tick each second and a position on each entry; a tick over {{feed_quiet}} old, or a gap,
+      and a gateway gives no permission until it has read its vans' newest plans again; a {{db_switch}} switch fits
+      inside {{silence_limit}}, a longer outage parks the fleet; gateways tick into the stream too, and while any
+      tick there is late the map makes no promise about silent vans
+  - id: two-seconds
+    title: Where the two seconds go
+    covers: >-
+      the slow case of each hop added up, {{budget_total}}; most of it is the mobile network; why plans go ahead
+      of reports saved up on a van, and when a command takes longer: a lost message waits for the next report, a lost gateway {{rejoin_s}}, a database switch {{db_switch}}
+    pictures: [time-budget]
+  - id: whole-city
+    title: Recall a whole city at once
+    covers: >-
+      one press becomes a fixed list of vans and one entry in each van's log, saved in batches; the screen counts confirmed, waiting and
+      should-be-parked; a closed area also applies to vans given a mission later; a second person confirms
+  - id: once-only
+    title: Commands that must happen once
+    covers: >-
+      "unlock the door" isn't a plan: replaying it an hour later is dangerous; it gets its own id
+      and a short expiry, the van notes the id before it acts, and after a crash in between it reports "not sure" rather than trying again
+  - id: hand-over
+    title: Give Van 17's mission to another van
+    covers: >-
+      a collection that hasn't started yet; while Van 17 may still be driving to it, two vans could arrive; so we wait until it
+      confirms a plan without that stop, or until its permission has run out, when it only looks for a place to park; on waking it takes the newest plan before it moves
+  - id: who-may
+    title: Who may stop a van
+    covers: >-
+      operators can command only their own cities; the command service signs each plan and the van checks the signature, so
+      a broken-into gateway can withhold a plan but not invent one; it could still hide reports
+      while letting a van drive, a risk we state; the log keeps who pressed what, and when
+  - id: late-reports
+    title: The ninety seconds in the tunnel
+    covers: >-
+      the van keeps its reports and sends them later, slowly, after any plan; they carry the time they were made, so they go
+      to history and never move the dot backwards; finding where Van 17 was at 14:05
+
+pictures:
+  - id: question
+    shows: 'Nadia at her map, and Van 17 going into Hill Tunnel'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [link, confirm, numbered, two-operators, two-plans, silence, gateways, find-gateway, right-van, reports, live-map]
+    note: >-
+      control server, database and van at link. The database's note becomes the command log at numbered. whole-plan
+      adds no part, so it shows the stage before. At gateways the control server leaves, and the command service and the gateways
+      come in. At find-gateway the change feed reaches every gateway. At right-van only the van's own note changes
+  - id: three-presses
+    shows: 'The order Nadia pressed, the order Van 17 hears, then the same with numbers'
+    kind: 'two rows of cards with crossing arrows, two stages'
+    look: sketch
+    where: [question, numbered]
+    stages: [heard, numbered]
+    note: 'the question page shows no numbers and no outcome'
+  - id: unheard
+    shows: 'The recall sent into the tunnel, kept, and confirmed when the van comes out'
+    kind: 'numbered sequence: Nadia, control server, Van 17'
+    look: sketch
+    where: confirm
+  - id: log-entries
+    shows: 'Van 17''s command log, 41 to 44, with the whole plan in each row'
+    kind: table
+    look: clean
+    where: whole-plan
+  - id: catch-up
+    shows: 'Van 17''s way home from the tunnel, with and without the warning from 43'
+    kind: 'hand-drawn road map, two stages'
+    look: sketch
+    where: whole-plan
+  - id: two-saves
+    shows: 'Nadia''s recall and Omar''s change, both started from plan 43'
+    kind: 'numbered sequence: Nadia, Omar, command log'
+    look: sketch
+    where: two-operators
+  - id: wanted-followed
+    shows: 'What Nadia''s screen says about Van 17, then with a time it should be parked by'
+    kind: 'hand-drawn screen card, two stages'
+    look: sketch
+    where: [two-plans, silence]
+    stages: [two-plans, silence]
+  - id: permission
+    shows: 'Van 17''s permission to drive: renewed through the tunnel, then running out'
+    kind: 'bands on a time axis, two rows'
+    look: clean
+    where: silence
+  - id: gateway-dies
+    shows: 'One of several gateways dies, and its vans connect to the others'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: gateways
+  - id: every-gateway
+    shows: 'Van 22''s plan 13 reaches every gateway, and only one passes it on'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: find-gateway
+  - id: line-nine
+    shows: 'Van 17''s pause going down line 9 to Van 71, then refused there'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: right-van
+  - id: two-paths
+    shows: 'Reports and commands a second against what one database writes, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: reports
+  - id: map-squares
+    shows: 'A city in squares, one screen over four of them, and a grey dot at the tunnel'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: live-map
+  - id: flow-recall
+    shows: 'Nadia recalls Van 22'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-report
+    shows: 'One report, and its answer'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: the command log, the live map''s memory, history files, the van''s disk'
+    kind: tables
+    look: clean
+    where: final
+  - id: same-number
+    shows: 'Number 13 given out twice by a copy that lagged, and once with two of three buildings'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: time-budget
+    shows: 'From press to van, hop by hop, in the slow case'
+    kind: 'one bar in parts, to scale'
+    look: clean
+    where: 'go deeper'
