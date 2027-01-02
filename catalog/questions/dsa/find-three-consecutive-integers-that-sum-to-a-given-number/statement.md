@@ -1,6 +1,8 @@
-Given an integer `num`, find three consecutive integers whose total is `num`. List them in increasing order. When no such triple exists, the answer is an empty list.
+Given an integer `num`, find three consecutive integers that add up to `num`. Return them in increasing order.
 
-Consecutive integers differ by 1 from one another, and they may be negative or zero.
+Consecutive integers go up by 1, like 6, 7, 8. They may be zero or negative. At most one such triple exists. If there is none, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
