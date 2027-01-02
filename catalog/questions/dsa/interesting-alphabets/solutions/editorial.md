@@ -20,7 +20,7 @@ Three of the nine looks were wasted, and always at the start of a row. For `n = 
 
 Call A position 0, so the `n`-th letter is at position `n - 1`. Row `i` holds `i` letters and ends there. So it starts at position `n - i`. For `n = 3`, row 2 starts at position 3 − 2 = 1, which is B.
 
-The picture below makes the same rows. Each row jumps to its first letter and writes from there. The crossed-out cells are now letters we never look at.
+The picture below makes the same rows. Each row jumps to its first letter and writes from there. Orange marks where each row starts, and the crossed-out cells are now letters we never look at.
 
 <figure data-figure="start-at-first"></figure>
 
