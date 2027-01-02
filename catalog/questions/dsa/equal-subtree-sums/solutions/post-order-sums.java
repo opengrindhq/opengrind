@@ -17,8 +17,10 @@ class Solution {
             TreeNode node = order.get(i);
             long left = node.left != null ? sums.get(node.left) : 0;
             long right = node.right != null ? sums.get(node.right) : 0;
-            sums.put(node, node.val + left + right);
-            if (left == node.val && right == node.val) count++;
+            long total = left + right + node.val;
+            sums.put(node, total);
+            boolean passes = left == node.val && right == node.val;
+            if (passes) count++;
         }
         return count;
     }
