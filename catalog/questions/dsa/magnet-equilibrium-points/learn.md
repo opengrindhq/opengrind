@@ -22,7 +22,7 @@ Moving right inside a gap, the push from the left only falls and the push from t
 ## Traps
 
 - **Returning the middle of the gap.** Ask what the magnets outside the gap do to the balance point. Let them run `trap-midpoints`.
-- **Moving the wrong end.** When the left is stronger, `lo` moves up. The other way round, the range closes in on a magnet. Let them run `trap-midpoints`.
+- **Moving the wrong end.** When the left is stronger, the lower end moves up. The other way round, the range closes in on a magnet. Let them run `trap-midpoints`.
 - **Too few rounds.** The rounds needed depend on how wide the gap is, not on how many magnets there are. Ten rounds fail on `two-magnets-far`.
 - **Only the two nearest magnets.** Every magnet pushes on every point, however far away. Let them run `close-pair-then-far`.
 

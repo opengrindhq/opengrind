@@ -16,7 +16,7 @@ That is correct but slow. Positions go up to 10,000, so there can be 10 million 
 
 ## Binary search each gap
 
-Look at the dots again. Moving right takes us away from every magnet on the left, so the left sum only falls. It brings us closer to every magnet on the right, so the right sum only rises. They can be equal only once in a gap.
+Look at the columns again. Moving right takes us away from every magnet on the left, so the left sum only falls. It brings us closer to every magnet on the right, so the right sum only rises. They can be equal only once in a gap.
 
 So a single test rules out a whole side. If the left side is stronger at some place, it is stronger everywhere to the left of it in this gap. The balance point must be to the right. If the right side is stronger, the balance point must be to the left.
 
