@@ -5,8 +5,13 @@ def maximum_or(nums: list[int], k: int) -> int:
     for i in range(n - 1, -1, -1):
         suffix[i] = suffix[i + 1] | nums[i]
     best = 0
+    # prefix is the OR of everything before index i.
     prefix = 0
     for i in range(n):
-        best = max(best, prefix | suffix[i + 1] | (nums[i] << k))
+        after = suffix[i + 1]
+        others = prefix | after
+        doubled = nums[i] << k
+        candidate = others | doubled
+        best = max(best, candidate)
         prefix |= nums[i]
     return best

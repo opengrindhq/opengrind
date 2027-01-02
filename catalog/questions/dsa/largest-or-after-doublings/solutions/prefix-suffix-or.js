@@ -8,7 +8,10 @@ function maximumOr(nums, k) {
     let best = 0n;
     let prefix = 0n;
     for (let i = 0; i < n; i++) {
-        const candidate = prefix | suffix[i + 1] | (BigInt(nums[i]) << BigInt(k));
+        const after = suffix[i + 1];
+        const others = prefix | after;
+        const doubled = BigInt(nums[i]) << BigInt(k);
+        const candidate = others | doubled;
         if (candidate > best) {
             best = candidate;
         }
