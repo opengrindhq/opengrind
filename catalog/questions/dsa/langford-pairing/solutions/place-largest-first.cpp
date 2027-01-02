@@ -15,10 +15,11 @@ private:
         if (k == 0) return true;
         int size = slots.size();
         for (int start = 0; start < size - k - 1; start++) {
-            if (slots[start] == 0 && slots[start + k + 1] == 0) {
-                slots[start] = slots[start + k + 1] = k;
+            int second = start + k + 1;
+            if (slots[start] == 0 && slots[second] == 0) {
+                slots[start] = slots[second] = k;
                 if (place(slots, k - 1)) return true;
-                slots[start] = slots[start + k + 1] = 0;
+                slots[start] = slots[second] = 0;
             }
         }
         return false;
