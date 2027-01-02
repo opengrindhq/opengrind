@@ -21,7 +21,8 @@ def can_distribute(nums, quantity):
             # This value serves one group inside mask; the rest must already be served.
             sub = mask
             while sub:
-                if need[sub] <= have and served[mask ^ sub]:
+                rest = mask ^ sub
+                if need[sub] <= have and served[rest]:
                     grown[mask] = True
                     break
                 sub = (sub - 1) & mask
