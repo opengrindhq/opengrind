@@ -6,9 +6,11 @@ In one operation you may do any one of these:
 
 - Delete one character.
 - Insert one letter at any position.
-- Change one character to the next letter of the alphabet. A `z` cannot be changed, and nothing becomes `a` from `z`.
+- Change one character to the next letter of the alphabet. A `z` cannot be changed.
 
-Return the fewest operations needed to make `s` good.
+Return the fewest operations needed to make `s` good. If it is already good, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
