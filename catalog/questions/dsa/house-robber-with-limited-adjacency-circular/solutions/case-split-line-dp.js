@@ -1,3 +1,5 @@
+// The best total on the straight row lo..hi-1, with at most `pairs` runs of two.
+// dp[k][r]: k pairs used so far, and the run that ends here has r positions.
 function bestLine(nums, lo, hi, pairs) {
     const NEG = -Infinity;
     let dp = [];
@@ -24,10 +26,19 @@ function bestLine(nums, lo, hi, pairs) {
 }
 
 function maxCircularSum(nums) {
-    const n = nums.length;
-    let best = bestLine(nums, 1, n, 1);
-    best = Math.max(best, nums[0] + bestLine(nums, 2, n - 1, 1));
-    best = Math.max(best, nums[0] + nums[1] + bestLine(nums, 3, n - 1, 0));
-    best = Math.max(best, nums[0] + nums[n - 1] + bestLine(nums, 2, n - 2, 0));
+    const last = nums.length - 1;
+    // Each case settles position 0 and its neighbours: what is taken, the row still free, the pairs left for it.
+    const cases = [
+        [0, 1, last + 1, 1],                    // 0 left out
+        [nums[0], 2, last, 1],                  // 0 alone: 1 and last left out
+        [nums[0] + nums[1], 3, last, 0],        // 0 and 1 are the pair: 2 and last left out
+        [nums[0] + nums[last], 2, last - 1, 0], // last and 0 are the pair: 1 and last - 1 left out
+    ];
+    let best = 0;
+    for (const [taken, lo, hi, pairs] of cases) {
+        const rowBest = bestLine(nums, lo, hi, pairs);
+        const total = taken + rowBest;
+        best = Math.max(best, total);
+    }
     return best;
 }
