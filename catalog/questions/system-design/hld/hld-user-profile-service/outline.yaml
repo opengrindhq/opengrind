@@ -1,0 +1,753 @@
+# User Profile Service: the story's spine, written before any other file.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step).
+#
+# The assumptions numbers.yaml starts from (given), and what they come to:
+#   users 100 million; active each day 50 million; 24 screens a day each, 18 people a
+#   screen; the peak is twice the average -> peak_reads 500,000 a second.
+#   One edit per active person every 5 days, same peak -> peak_edits about 230 a second.
+#   2 KB a profile -> all_bytes 200 GB. db_reads 20,000 a second (planning limit).
+#   hit_share 95% -> miss_reads 25,000 a second, miss_share 6,250 on each of 4 databases.
+#   db_total 80,000; lost_cache_reads = misses + a third of the hits, about 183,000.
+#   copy_wait 2 ms, takeover 15 s, read_promise 50 ms, short_life 1 hour, long_life 1 day.
+#   Check on hit_share: 50 million profiles each reloaded hourly is 14,000 a second, so
+#   95% is possible with a 1 hour life (and would not be with 10 minutes). Three full
+#   caches can triple that (three_misses, about 42,000, or three_share, 10,400 on each
+#   database), still inside db_total; a 1 day life brings it to at most 3,500, even
+#   if all 100 million are viewed in that day.
+#   star_machine: with a data center gone, the star's 75,000 and 35,000 other reads make
+#   110,000 on one cache machine, over its 100,000.
+#   center_reads: a data center back with an empty cache would miss up to 167,000.
+#   own_reads: people open their own profile or settings twice a day, 2,300 a second.
+#   screen_miss: with 18 people a screen, 60% of screens hold at least one miss.
+#   copies_left: after a data center goes, 8 copies of a database are left, 160,000.
+outline: 1
+question: hld-user-profile-service
+
+hard: >-
+  Each profile is small, and edits are rare. The hard part is that one edit has
+  many ways to vanish. A second device can overwrite it. A cache can go on showing
+  the old profile, or put it back. A machine can die just after saying "saved".
+  Everything we add to make reads fast, or to survive a failure, is one more copy
+  that can hold the old profile.
+
+way_in:
+  main: two-people-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    Anyone can picture the first failure: Priya changes her photo on her phone,
+    her laptop saves an old form, and the new photo is gone. It needs one table
+    and no scale. That gives the whole story one question to keep asking: where
+    could Priya's edit vanish now? Steps 2 and 3 settle two devices. Then the
+    read rate forces a cache, the misses force several databases, and a dead
+    machine forces copies. Each of those opens a new way to lose the edit or hide
+    it, and the next idea closes it. The version number from step 3 comes back in
+    step 5 and step 10, so one small idea pays three times. Starting from the
+    traffic instead would leave "no lost updates" as an afterthought, and it's
+    what this question is really about.
+
+example:
+  story: >-
+    Priya has the app on her phone and her laptop. Her friend Ben sees her profile
+    in lists and chats. First her two devices edit at once. Then she changes her
+    photo to one called Hiking, and we follow that one edit to the end: into the
+    cache, the right database, its copies, and every data center. We replay it
+    with a slow server, a dead machine, a frozen machine and a lost data center.
+  small: >-
+    Step 2: the profile has photo Beach and bio "Student". The phone saves photo
+    Graduation. The laptop's form, opened earlier, saves bio "Nurse" and also
+    sends back photo Beach. Step 3: photo Graduation, bio "Nurse", version 7. The
+    phone saves "Nurse in Pune", which makes version 8. The laptop sends "Nurse
+    and runner" from version 7 and is refused. Priya joins the two into "Nurse in
+    Pune, and runner", version 9. From step 5 on: photo Hiking is version 10, and
+    any old copy is version 9 with photo Graduation.
+  values:
+    owner: Priya
+    friend: Ben
+    user_id: 4821
+    partition: 37
+    database: C
+    old_version: 9
+    new_version: 10
+    photos: [Beach, Graduation, Hiking]
+
+scope:
+  asks:
+    - you: How do other parts of the product read profiles?
+      them: By user ID, and usually many at once. A screen with a list of people asks for all of them in one call.
+    - you: If two devices change the same thing, what should happen?
+      them: Neither edit may disappear without the person knowing. Asking them to choose is fine.
+    - you: How soon must other people see an edit?
+      them: Within a few seconds. The person who made it must see it at once.
+    - you: Where do we run?
+      them: Three data centers in one region, a few milliseconds apart.
+    - you: What has to survive a failure?
+      them: Any one machine or any one data center may go. Once we've said "saved", the edit must survive that.
+    - you: May saving stop for a moment during a failure?
+      them: For some people, for some seconds, yes. Reading should carry on.
+  must:
+    - Show anyone's name, photo and bio, by user ID, one or many at a time.
+    - Let people edit their own profile and settings, from any device. Settings are private, so only their owner gets them back.
+    - Never lose a saved edit, and never let one edit silently undo another.
+    - Keep working when a machine or a data center fails.
+  well:
+    - '{{users}}, with {{peak_reads}} at peak.'
+    - A whole screen of people in under {{read_promise}}, 99 times in 100.
+    - Other people see an edit within a few seconds.
+  not_now:
+    - A second region, far away. Go deeper shows what it changes.
+    - Searching for people by name.
+    - Sign-in and passwords. Another service tells us who is asking.
+    - Friends and posts. They only hold a user ID and ask us for the rest.
+
+numbers_that_matter:
+  - n: peak_reads
+    decides: 'Far more than one database answers, so most reads must never reach one (step 4).'
+  - n: db_reads
+    decides: 'What we plan for one database to answer. Steps 4, 6 and 9 compare with it.'
+  - n: peak_edits
+    decides: 'Edits are rare, so we can afford to check, copy and announce every one.'
+  - n: all_bytes
+    decides: 'Every profile fits on one disk. So size is not why we need several databases.'
+
+steps:
+  - id: one-row
+    title: Save a profile and show it
+    reason:
+      kind: requirement
+      says: 'Priya fills in her name, photo and bio. Ben opens her profile and sees them.'
+    idea: >-
+      One server, the profile service, and one database with a row per person,
+      found by user ID. Ben's app asks for user 4821 and gets her name, photo and
+      bio. A list of
+      people asks for many IDs in one call. The photo itself is a big file, so it
+      goes in object storage, such as S3, and the row keeps only its name. To
+      edit, Priya's app loads her profile into a form, and Save sends the whole
+      form back.
+    moves: [simplest-design, real-sql]
+    cost: One database does everything, and one dead disk loses everyone.
+    leaves_open: Priya has two devices. Each can have the form open.
+    numbers: []
+    term: object-storage
+    pictures: [map:one-row, profile-row]
+    ask: What's the least we need to store Priya's profile and show it to Ben?
+    wrong:
+      - says: 'Keep the photo in the row too'
+        works_at_a_cost: 'the photo is far bigger than the rest of the profile, and every read of her name would drag it along'
+    exit: What does Priya's row hold, and where is her photo?
+
+  - id: changed-fields
+    title: Stop one device undoing another
+    reason:
+      kind: example
+      says: >-
+        Priya's laptop has the form open. On her phone she changes her photo from
+        Beach to Graduation. Then the laptop saves a new bio, and sends the whole
+        form. Her photo is Beach again.
+    idea: >-
+      Send only what changed. The laptop sends the bio and nothing else, and the
+      database sets that one column. The phone's photo isn't touched. The same
+      rule covers an old version of the app that has never heard of a newer
+      field: it can't wipe what it doesn't send.
+    moves: [wrong-answer-failing, tiny-example]
+    cost: The app must remember what the form held when it opened, to know what changed.
+    leaves_open: This works because the two edits touch different fields. Both devices could change the bio.
+    numbers: []
+    term: lost-update
+    pictures: [lost-photo, both-kept]
+    ask: The laptop saved a bio and brought back the old photo. What should the laptop have sent?
+    wrong:
+      - says: 'Let one device open the form at a time'
+        works_at_a_cost: 'a laptop left open at home would block her phone all day'
+      - says: 'Have the service read the row, change the bio, and write the whole row back'
+        breaks: 'the same race moves to the server: a photo saved between its read and its write is undone'
+    exit: Why did saving a bio bring back an old photo, and what stops it?
+
+  - id: version-check
+    title: Settle two edits to the same bio
+    reason:
+      kind: example
+      says: >-
+        Both devices show the bio "Nurse". The phone saves "Nurse in Pune". A
+        minute later the laptop saves "Nurse and runner". Pune is gone, and nobody
+        told Priya.
+    idea: >-
+      Give each row a version number that goes up by one with every edit. An edit
+      says which version it started from, and the database applies it only if the
+      row is still at that version. The check and the write are one statement, so
+      nothing slips in between. The phone's edit turns version 7 into 8. The
+      laptop's edit, from version 7, is refused, and gets the current profile
+      back. Now the app compares. If the field it's changing is still as it was
+      when the form opened, only something else changed, so it sends again from
+      the new version and Priya notices nothing. If the bio itself changed, it
+      shows her both.
+    moves: [options-with-verdicts, real-sql]
+    options:
+      - try: 'The last save wins'
+        verdict: breaks
+        why: 'the first edit vanishes and nobody is told'
+      - try: 'Lock the profile while a form is open'
+        verdict: 'works at a cost'
+        why: 'somebody must time out the lock of a laptop that was closed and forgotten'
+      - try: 'Refuse an edit that started from an older version'
+        verdict: 'our pick'
+    worked: >-
+      Version 7 has bio "Nurse". Phone: from 7, "Nurse in Pune", applied, now 8.
+      Laptop: from 7, "Nurse and runner", refused. The laptop shows both, and
+      Priya saves "Nurse in Pune, and runner" from 8, which makes 9. A lost reply
+      is safe too: the phone sends its edit again, is refused, sees its own bio
+      already there, and stops. If another device changed the bio in between,
+      Priya is asked to choose, and nothing is lost.
+    cost: Now and then a second request, and, rarely, a question to the person. With {{peak_edits}}, both are cheap.
+    leaves_open: Edits are safe in one database. But that database also answers every read.
+    numbers: [peak_edits]
+    term: optimistic-locking
+    pictures: [two-bios, after-refusal]
+    ask: Both devices change the bio. How does the database know the laptop's edit is out of date?
+    wrong:
+      - says: 'Compare the times of the two edits and keep the later one'
+        breaks: 'the earlier edit still vanishes silently, and the two devices'' clocks may disagree'
+      - says: 'Read the version first, then write if it matches'
+        breaks: 'another edit can land between the read and the write; the check must be part of the write'
+    exit: The laptop's edit is refused. When does the app retry by itself, and when does it ask Priya?
+
+  - id: cache
+    title: Answer far more reads than one database can
+    reason:
+      kind: number
+      n: peak_reads
+      against: db_reads
+      says: 'People scroll through lists and chats full of other people. Every name and photo on a screen is a profile read.'
+    idea: >-
+      The profile service keeps nothing itself, so we run many servers of it,
+      behind a load balancer that spreads requests over them. The database can't
+      be multiplied so simply. So keep copies of profiles in memory, in a cache,
+      such as Redis. The service looks there first. On a miss, it reads the database, puts a copy in
+      the cache, and answers. The same people are read again and again, so we plan
+      for {{hit_share}} of reads to be found there. A copy is dropped after
+      {{short_life}}, so it can't be wrong for ever. Priya's own view skips the
+      cache. Her app asks for her profile and settings apart from everyone
+      else's, and that always reads the database, so any of her
+      devices shows her edit on its next load. People open their own profile about twice a day, so
+      that adds only {{own_reads}}. A screen shows many people, so
+      {{screen_miss}} of screens hold at least one miss: a database read is
+      part of an ordinary screen, and {{read_promise}} must cover it.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Share the reads over many copies of the database'
+        verdict: 'works at a cost'
+        why: '{{read_copies}} or more, nearly all of them repeating the same lookups'
+      - try: 'Keep copies in memory, and fill them on a miss'
+        verdict: 'our pick'
+    cost: There are now two copies of Priya's profile, and only one of them hears about her edit.
+    leaves_open: Priya saves a new photo, Hiking. Ben can go on seeing the old one for up to {{short_life}}.
+    numbers: [peak_reads, db_reads, read_copies, hit_share, short_life, own_reads, screen_miss, read_promise]
+    term: cache-aside
+    pictures: [map:cache, read-load, cached-read]
+    ask: 'We get {{peak_reads}}, and one database answers about {{db_reads}}. Most of them ask for the same people. What do we add?'
+    wrong:
+      - says: 'A bigger database machine'
+        works_at_a_cost: 'it would have to be many times bigger, it costs the most at the top end, and it''s still one machine to lose'
+      - says: 'Let each app keep the profiles it has seen'
+        works_at_a_cost: 'worth doing, but each person meets new people all day, and we can''t correct a copy on a phone'
+    exit: What happens on a hit, on a miss, and when Priya opens her own profile?
+
+  - id: newer-only
+    title: Keep an old photo from coming back
+    reason:
+      kind: example
+      says: >-
+        The obvious fix for Ben's old photo is to delete the cached copy on every
+        save. Priya saves photo Hiking, and we delete it. But a slow server,
+        loading her profile for Ben, read the old row just before the save. It now
+        puts Graduation back in the cache.
+    idea: >-
+      Keep the version number with the cached copy. After a save, the service puts
+      the new profile in the cache itself, as version 10. And the cache takes a
+      copy only if it's newer than the one it holds, checked and written in one
+      step. The slow server arrives with version 9, and is turned away. While the cache
+      still holds version 10, it doesn't matter who arrives last, only whose
+      version is higher.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Wait for the copy to run out'
+        verdict: breaks
+        why: 'other people must see an edit within seconds, not {{short_life}}'
+      - try: 'Delete the cached copy after a save'
+        verdict: breaks
+        why: 'a slow reader can put the old profile back after the delete'
+      - try: 'Put the new version in, and refuse anything older'
+        verdict: 'our pick'
+    cost: >-
+      Every write to the cache must carry a version and go through the same check.
+      A server that dies between saving and updating the cache still leaves the
+      old copy there. And if a cache machine restarts empty before the slow server
+      arrives, nothing is there to refuse version 9. Both are rare, and both end
+      within {{short_life}}. Step 10 comes back to the first.
+    leaves_open: The cache is honest now. But the reads it misses still land on one database.
+    numbers: [short_life]
+    term: cache-invalidation
+    pictures: [late-copy, older-refused, map:newer-only]
+    ask: We delete the cached profile after each save. How can the old photo still come back?
+    wrong:
+      - says: 'It can''t, the delete removes it'
+        breaks: 'a server that read the old row before the save can write it back after the delete'
+      - says: 'Delete it a second time, a moment later'
+        works_at_a_cost: 'it catches most slow readers, but one slower than that moment still wins'
+    exit: The slow server reaches the cache after Priya's save. Why does its copy lose?
+
+  - id: split
+    title: Spread the profiles over several databases
+    reason:
+      kind: number
+      n: miss_reads
+      against: db_reads
+      says: 'Even with the cache, that many reads miss it. One database can''t take them, and it should never run close to its limit.'
+    idea: >-
+      Split the people over four databases. Hash the user ID, which spreads
+      neighbouring IDs evenly, and use the result to pick one of 64 partitions. A
+      small table, held by every server, says which database has each partition.
+      Priya's 4821 lands in partition 37, and 37 lives on database C. All of her
+      profile is there, so an edit is still one statement in one database, and the
+      version check works as before. A list of people asks the four databases at
+      the same time.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add copies of the one database to answer the misses'
+        verdict: 'works at a cost'
+        why: 'copies run a moment behind, so a miss can load an old profile, and one failure still stops everyone''s edits'
+      - try: 'Split by the first letter of the name, or by ranges of ID'
+        verdict: 'works at a cost'
+        why: 'newest people are the most active, so one range does most of the work'
+      - try: 'Split by a hash of the user ID'
+        verdict: 'our pick'
+    why_enough: >-
+      Each database takes about {{miss_share}} at peak, under a third of what it can.
+      That leaves room for a bad day. The profiles themselves would
+      fit on one disk; we split for the reads, and so that one failure touches a
+      quarter of the people.
+    cost: >-
+      Anything that isn't "by user ID", such as finding a handle, has no one place
+      to look. And there are four machines now, so one of them failing is more likely.
+    leaves_open: Database C holds the only saved copy of Priya's profile.
+    numbers: [miss_reads, db_reads, miss_share]
+    term: hash-partitioning
+    pictures: [map:split, pick-database]
+    ask: 'The cache misses {{miss_reads}}, more than one database should take. How do we share them out, and still find Priya?'
+    wrong:
+      - says: 'Hash the ID and take the remainder by the number of databases'
+        works_at_a_cost: 'it works until we add a fifth database, and then most people have to move'
+      - says: 'Put each new person on the emptiest database'
+        works_at_a_cost: 'then we need to store and look up where every single person lives'
+    exit: How does a server find the database that holds Priya's profile?
+
+  - id: copies
+    title: Keep a saved edit when a machine dies
+    reason:
+      kind: example
+      says: >-
+        Database C saves photo Hiking and tells Priya "saved". A moment later its
+        disk fails. A copy on another machine was running just behind, and still
+        says Graduation.
+    idea: >-
+      Keep three copies of each database, one in each data center. One is the
+      primary: it takes the edits. The other two are standbys: they copy it. The
+      primary says "saved" only once at least one standby has the edit too. So a
+      saved edit is always on two machines, in two data centers. Until then the
+      primary shows the edit to nobody, or a cache could keep a version that is
+      then lost. If the primary dies, we compare the standbys and promote the one
+      that is further ahead, since one of the two always has every saved edit. We do the same for servers and cache machines:
+      a third in each data center.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Say "saved" first, copy after'
+        verdict: breaks
+        why: 'the last edits die with the primary'
+      - try: 'Wait for both standbys'
+        verdict: 'works at a cost'
+        why: 'nothing is lost, but one slow or dead standby stops every save'
+      - try: 'Wait for whichever standby answers first'
+        verdict: 'our pick'
+    cost: >-
+      Three times the disks, and about {{copy_wait}} more on every save. Edits are
+      rare, so nobody notices. Saving needs two of the three copies alive: if two
+      are gone, saves stop until one returns, since a standby left alone may be
+      behind.
+    leaves_open: Something has to decide that the primary is dead. What if it's wrong?
+    numbers: [copy_wait]
+    term: synchronous-replication
+    pictures: [map:copies, copied-later, wait-for-one, three-centers]
+    ask: When may database C tell Priya her photo is saved?
+    wrong:
+      - says: 'As soon as it''s on database C''s own disk'
+        breaks: 'if that disk dies next, the edit we promised is gone'
+      - says: 'Once all three copies have it'
+        works_at_a_cost: 'one standby down for an upgrade would stop every save'
+    exit: The primary dies just after saying "saved". Why is Priya's edit still somewhere?
+
+  - id: one-primary
+    title: Stop an old primary taking edits
+    reason:
+      kind: example
+      says: >-
+        C's primary isn't dead, only frozen for half a minute. We promote a
+        standby. Then the old one wakes up, still believes it's the primary, and
+        takes Priya's photo. Nobody will ever read it from there.
+    idea: >-
+      Let one small service, the coordinator, say who is primary. It runs on three
+      machines, one in each data center, and decides by majority; etcd is an
+      example. A primary must check in with it, and each check-in gives it a lease
+      to lead a few seconds more. If one stays silent until that runs out, the
+      coordinator names a new one, about {{takeover}} after its last word, with a
+      number one higher than the last, and tells the servers. A primary answers a
+      read only if its lease still holds after reading the row. The new primary starts only once the other standby has taken the new
+      number and handed over any edit it lacks. Every edit a primary sends to a
+      standby carries its number, and a standby that has seen number 6 refuses
+      anything marked 5. Both have now seen 6. Since "saved"
+      needs a standby, the old primary can't say it. Priya's app gets an error,
+      sends the edit again, and it goes to the new primary.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: >-
+      For about {{takeover}}, people on that database can't save. The app keeps the
+      edit and tries again. Cached profiles still load. One that isn't cached, and
+      Priya's own view, are read from a standby. That may be a moment old, so she
+      may miss her own edit for a few seconds, and it isn't put in the cache.
+    leaves_open: Edits now survive a machine and a data center. Reads have a problem of their own when a data center goes.
+    numbers: [takeover]
+    term: fencing-token
+    pictures: [map:one-primary, old-primary]
+    ask: A frozen primary wakes up after we've replaced it, and takes an edit. How do we make sure it can't say "saved"?
+    wrong:
+      - says: 'Have it check whether it''s still the primary before each edit'
+        breaks: 'it can freeze right after the check, and wake up to finish the edit'
+      - says: 'Have each standby watch the primary and take over when it goes quiet'
+        breaks: 'if the network between them breaks, both can take over'
+    exit: The old primary wakes up with number 5. What stops it from saving Priya's photo?
+
+  - id: full-caches
+    title: Lose a data center, and keep reads fast
+    reason:
+      kind: number
+      n: lost_cache_reads
+      against: db_total
+      says: >-
+        A third of the cache goes with the data center, so a third of the cached
+        profiles are gone. All of those reads turn to the four databases at once.
+    idea: >-
+      Give each data center a full cache of its own, instead of a third of one.
+      A server reads the cache beside it. When a data center goes, the load
+      balancer, which spreads requests over the servers, sends its people to the
+      other two. Their caches have been serving the same popular profiles all
+      along, so reads hardly notice.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Run enough databases to take it'
+        verdict: 'works at a cost'
+        why: 'more than twice as many, idle on every normal day'
+      - try: 'Send the misses to the standbys too'
+        verdict: breaks
+        why: 'the copies left can answer {{copies_left}}, still too few. And a standby that is a moment behind can load an old profile into an empty cache, where no newer version is there to refuse it'
+      - try: 'Turn some reads away until the cache has filled again'
+        verdict: 'works at a cost'
+        why: 'the databases survive, but people see blank names and photos for minutes'
+      - try: 'Keep a full cache in every data center'
+        verdict: 'our pick'
+    cost: >-
+      Three times the memory, which is small here. And each cache loads a
+      profile for itself, so more reads miss: up to {{three_misses}}, or about
+      {{three_share}} on each database. That's about half of what one can take.
+    leaves_open: >-
+      A save updates only the cache beside the server that handled it. The other
+      two still hold Priya's old photo.
+    numbers: [lost_cache_reads, db_total, copies_left, three_misses, three_share]
+    term: cold-cache
+    pictures: [map:full-caches, lost-cache, cache-layout]
+    ask: 'One data center goes, and a third of the cache with it. The databases get {{lost_cache_reads}}, and can take {{db_total}}. What would you change beforehand?'
+    wrong:
+      - says: 'Nothing, the cache fills itself again'
+        breaks: 'the databases get more than twice what they can take. Requests queue, time out and are sent again, and the cache fills far too slowly, if at all'
+      - says: 'Start spare cache machines when it happens'
+        breaks: 'they start empty, so every read still goes to a database'
+      - says: 'Let the standbys answer the misses too'
+        breaks: 'the copies left answer {{copies_left}}, and {{lost_cache_reads}} arrive. A standby that is a moment behind can also fill an empty cache with an old profile'
+    exit: Why do reads hardly notice a lost data center once each one has a full cache?
+
+  - id: follow-log
+    title: Tell every cache about an edit
+    reason:
+      kind: example
+      says: >-
+        Priya saved photo Hiking through data center 1. Ben's requests go to data
+        center 2, whose cache still says Graduation. And if the server dies right
+        after the save, no cache is told at all.
+    idea: >-
+      Let the database tell the caches. A database already writes every edit to a
+      log, in order, and that log is copied to the standbys with the data. In each
+      data center a small worker, the refresher, follows the logs of all four
+      databases, reading only edits that are already on two copies, and puts each
+      edited profile in its own cache, without the settings. It sends the
+      version too, so the cache's "only if newer" check still decides. It writes
+      the profile even if the cache didn't hold it, so a slow reader can't slip an
+      old one in. It saves its place in a log only after the cache has taken the edit,
+      and it tries again until the cache does. So a crash or a silent cache
+      repeats an edit, which does no harm, and skips none. The log has every
+      saved edit, whoever made it, and the database refuses any change that
+      doesn't raise the version, so a support tool can't forget to.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'The server writes to all three caches after a save'
+        verdict: breaks
+        why: 'if it dies halfway, or one cache is out of reach, that cache is never told'
+      - try: 'A refresher in each data center follows the databases'' logs'
+        verdict: 'our pick'
+    cost: >-
+      Ben sees the edit a moment late, usually under a second. A refresher can hang, so
+      each database adds a tick to its log every second. A data
+      center whose newest tick is more than {{stale_limit}} behind another's sends its
+      people there until it has caught up. A cache machine that was cut off comes
+      back empty. Logs are kept for {{log_days}}; past that, a cache is emptied. To an empty
+      cache, people return a few at a time: all at once is up to {{center_reads}}
+      misses against {{db_total}}. Copies
+      can now live for {{long_life}}, so far fewer reads miss.
+    leaves_open: Nothing. This is the final design.
+    numbers: [stale_limit, log_days, center_reads, db_total, long_life]
+    term: change-data-capture
+    pictures: [map:follow-log, log-to-caches]
+    ask: Priya saves in data center 1. How does the cache in data center 2 find out, even if the server that saved it dies?
+    wrong:
+      - says: 'The server that saved it tells all three caches'
+        breaks: 'if it dies after the save, nobody tells them'
+      - says: 'Keep copies for only a few seconds'
+        breaks: 'most reads of all but the busiest profiles would then miss, and land on the databases'
+    exit: A refresher crashes, or can't reach its cache. Why does it still not skip an edit?
+
+final:
+  picture: map:follow-log
+  flows:
+    - id: flow-edit
+      title: Priya's new photo, end to end
+      lines:
+        - The phone has uploaded the photo file to object storage. It sends "photo is Hiking, from version 9".
+        - The profile service hashes her ID to partition 37, and sends the edit to the primary of database C.
+        - The primary checks that the row is at version 9, writes version 10, and sends the edit to both standbys.
+        - One standby confirms it has the edit.
+        - The phone hears "saved". Every read of her own profile goes to the primary, so any of her devices shows it on its next load.
+        - The service puts version 10 in the cache beside it.
+        - The refresher in each data center reads the edit from the log.
+        - Each refresher puts version 10 in its own cache, and then saves its place.
+    - id: flow-read
+      title: A screen of people
+      lines:
+        - Ben's app asks for everyone on the screen in one call.
+        - The load balancer picks a server in a working data center.
+        - The server asks the cache beside it for all of them at once.
+        - The cache sends back the profiles it holds, which is most of them.
+        - The server asks the databases, at the same time, for the few the cache didn't have.
+        - Each primary sends back the rows it holds.
+        - The server puts those in the cache with their versions.
+        - It answers Ben's app with the whole screen.
+    - id: flow-loss
+      title: A data center goes dark
+      lines:
+        - The load balancer stops sending people there, and the other two data centers take them, with full caches.
+        - The coordinator names a new primary for database C, which was led from there.
+        - For about {{takeover}}, saves to database C fail, and the app keeps each edit and tries again. Then they reach the new primary.
+        - Every database has two copies left, so each save now needs both of them.
+        - When the data center returns, its copies and its cache catch up with the logs first. If its cache came back empty, people return a few at a time, while it fills.
+  stored: stores
+
+recap:
+  picture: map:follow-log
+  check_yourself: from-exits
+
+go_deeper:
+  - id: second-region
+    title: 'A second region, far away'
+    covers: >-
+      near reads for far people: a copy of every database and a cache there, one home region that takes
+      a person's edits, and serves their own view, and what losing the whole home region
+      costs: waiting for a far copy on each save, or losing the last second of edits
+    pictures: [second-region]
+  - id: hot-profile
+    title: 'One profile everyone opens'
+    covers: >-
+      comparing a star's reads with what one cache machine takes, why three full caches help but don't fit with a data center gone,
+      keeping it in each server's memory for a second, and letting one request load it on a miss
+    pictures: [hot-profile]
+  - id: sizing
+    title: 'How many machines, and where the time goes'
+    covers: >-
+      room for a lost data center and the evening peak, one dead cache machine, where the time for a screen
+      goes when one of its people misses the cache, and why we keep four databases once misses are few
+    pictures: [screen-time]
+  - id: handles
+    title: 'Unique handles'
+    covers: >-
+      finding "@priya" when profiles are split by user ID, a second table split by handle, claiming a handle
+      before the profile points at it, and a change of handle that stops halfway
+    pictures: [claim-handle]
+  - id: fifth-database
+    title: 'Adding a fifth database'
+    covers: >-
+      moving whole partitions: copy, follow the log, pause saves for a moment, switch the table, and how a
+      server with the old table is sent to the right place
+    pictures: [move-partition]
+  - id: delete-account
+    title: 'Deleting an account'
+    covers: >-
+      a delete is an edit with a higher version that leaves a marker, so an old copy can't bring the profile
+      back; removing photos and backups later; and keeping settings out of what other people are sent
+  - id: photos
+    title: 'Changing a photo safely'
+    covers: 'upload first and then save its name, a new name for every photo so no copy is ever wrong, small sizes near the reader, and cleaning up uploads nobody saved'
+  - id: other-ways
+    title: 'Other ways'
+    covers: >-
+      a document store instead of tables, a store where any copy takes edits and the last clock wins, and
+      merging edits without a primary: what each does to Priya's two bios
+
+pictures:
+  - id: question
+    shows: 'Priya''s profile, edited on two devices and shown to many people'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-row, cache, newer-only, split, copies, one-primary, full-caches, follow-log]
+    note: 'changed-fields and version-check add no part, so they show the stage before; cache also adds the load balancer, since the service now runs on many servers; newer-only adds versions to the cached copies; full-caches redraws the one cache as one per data center; follow-log is also the final design'
+  - id: profile-row
+    shows: 'Priya''s row, and her photo file beside it'
+    kind: 'table with one row'
+    look: clean
+    where: one-row
+  - id: lost-photo
+    shows: 'The phone saves a photo, then the laptop saves its whole form'
+    kind: 'sequence with the row''s values'
+    look: sketch
+    where: changed-fields
+  - id: both-kept
+    shows: 'The same two saves, each sending only what changed'
+    kind: 'sequence with the row''s values'
+    look: sketch
+    where: changed-fields
+  - id: two-bios
+    shows: 'Two edits of the bio, both from version 7'
+    kind: 'sequence'
+    look: sketch
+    where: version-check
+  - id: after-refusal
+    shows: 'A refused edit: retry, ask Priya, or already done'
+    kind: 'table of three cases'
+    look: clean
+    where: version-check
+  - id: read-load
+    shows: 'Profile reads a second against one database, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: cache
+  - id: cached-read
+    shows: 'Ben opens Priya''s profile: a miss, then a hit'
+    kind: 'sequence'
+    look: sketch
+    where: cache
+  - id: late-copy
+    shows: 'A slow reader and a save, when we delete the cached copy'
+    kind: 'sequence'
+    look: sketch
+    where: newer-only
+  - id: older-refused
+    shows: 'The same slow reader, when copies carry a version'
+    kind: 'sequence'
+    look: sketch
+    where: newer-only
+  - id: pick-database
+    shows: 'From Priya''s ID to partition 37 to database C'
+    kind: 'hand-made drawing, staged'
+    look: sketch
+    where: split
+  - id: copied-later
+    shows: 'A primary that says "saved" first and copies after'
+    kind: 'sequence'
+    look: sketch
+    where: copies
+  - id: wait-for-one
+    shows: 'A primary that waits for the first standby'
+    kind: 'sequence'
+    look: sketch
+    where: copies
+  - id: three-centers
+    shows: 'Four databases, three copies each, in three data centers'
+    kind: 'grid of primaries and standbys'
+    look: sketch
+    where: copies
+  - id: old-primary
+    shows: 'Primary number 5 wakes up after number 6 was named'
+    kind: 'sequence'
+    look: sketch
+    where: one-primary
+  - id: lost-cache
+    shows: 'Reads reaching the databases: a normal peak, and with a third of the cache gone'
+    kind: 'bar chart to scale'
+    look: clean
+    where: full-caches
+  - id: cache-layout
+    shows: 'One cache in thirds, then a full cache in each data center'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: full-caches
+    stages: [thirds, gone, full]
+  - id: log-to-caches
+    shows: 'The log of database C, and each refresher''s place in it'
+    kind: 'log with a marker per data center, staged'
+    look: sketch
+    where: follow-log
+  - id: flow-edit
+    shows: 'Priya''s new photo, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-read
+    shows: 'A screen of people'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-loss
+    shows: 'A data center goes dark'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where, and what happens if it''s lost'
+    kind: 'table, a row per store'
+    look: clean
+    where: final
+  - id: second-region
+    shows: 'A home region, and a far region with copies and a cache'
+    kind: 'small map'
+    look: sketch
+    where: 'go deeper'
+  - id: screen-time
+    shows: 'A screen with one miss, at a slow moment, against its time limit'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: hot-profile
+    shows: 'One star''s reads against one cache machine, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: 'go deeper'
+  - id: claim-handle
+    shows: 'Claiming a handle, then pointing the profile at it'
+    kind: 'sequence'
+    look: sketch
+    where: 'go deeper'
+  - id: move-partition
+    shows: 'Partition 37 moving to a fifth database'
+    kind: 'staged drawing'
+    look: sketch
+    where: 'go deeper'
