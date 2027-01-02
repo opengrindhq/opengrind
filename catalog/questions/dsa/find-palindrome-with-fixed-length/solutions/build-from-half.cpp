@@ -3,6 +3,15 @@
 using namespace std;
 
 class Solution {
+    long long mirror(long long half, int intLength) {
+        string front = to_string(half);
+        string back(front.rbegin(), front.rend());
+        // An odd length has one middle digit, and front already holds it.
+        if (intLength % 2 == 1) back = back.substr(1);
+        string whole = front + back;
+        return stoll(whole);
+    }
+
 public:
     vector<long long> kthPalindrome(vector<int>& queries, int intLength) {
         int halfLen = (intLength + 1) / 2;
@@ -14,12 +23,11 @@ public:
         for (int k : queries) {
             if (k > count) {
                 answer.push_back(-1);
-                continue;
+            } else {
+                long long half = smallestHalf + k - 1;
+                long long palindrome = mirror(half, intLength);
+                answer.push_back(palindrome);
             }
-            string s = to_string(smallestHalf + k - 1);
-            // For an odd length, skip the middle digit (the last digit of s) when copying the half back.
-            string mirrored = s + string(s.rbegin() + (intLength % 2), s.rend());
-            answer.push_back(stoll(mirrored));
         }
         return answer;
     }

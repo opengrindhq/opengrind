@@ -6,11 +6,14 @@ def kth_palindrome(queries: list[int], int_length: int) -> list[int]:
         seen = 0
         # Walk every palindrome of this length from the smallest, and stop at the k-th.
         for half in range(10 ** (half_len - 1), 10 ** half_len):
-            s = str(half)
-            p = s + s[::-1] if int_length % 2 == 0 else s + s[-2::-1]
+            front = str(half)
+            back = front[::-1]
+            if int_length % 2:
+                back = back[1:]  # an odd length has one middle digit, and front already holds it
+            palindrome = front + back
             seen += 1
             if seen == k:
-                found = int(p)
+                found = int(palindrome)
                 break
         answer.append(found)
     return answer
