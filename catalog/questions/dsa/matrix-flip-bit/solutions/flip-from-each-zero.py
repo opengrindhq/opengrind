@@ -1,21 +1,17 @@
-def flip_from(after: list[list[int]], i: int, j: int) -> int:
-    fresh = 0
-    for k in range(len(after)):
-        if after[i][k] == 1:  # a 1 in the zero's row that is not flipped yet
-            after[i][k] = 0
-            fresh += 1
-        if after[k][j] == 1:  # a 1 in the zero's column that is not flipped yet
-            after[k][j] = 0
-            fresh += 1
-    return fresh
-
-
 def count_flips(matrix: list[list[int]]) -> int:
     n = len(matrix)
-    after = [row[:] for row in matrix]  # flip on a copy, so the original zeros stay readable
+    # List every zero before flipping anything, so a flipped cell is never taken for one.
+    zeros = [(r, c) for r in range(n) for c in range(n) if matrix[r][c] == 0]
+    after = [row[:] for row in matrix]  # flip in a copy and leave the input as it was
     total = 0
-    for i in range(n):
-        for j in range(n):
-            if matrix[i][j] == 0:
-                total += flip_from(after, i, j)
+    for i, j in zeros:
+        fresh = 0  # flips this zero adds
+        for k in range(n):
+            if after[i][k] == 1:  # a 1 still left in the zero's row
+                after[i][k] = 0
+                fresh += 1
+            if after[k][j] == 1:  # a 1 still left in the zero's column
+                after[k][j] = 0
+                fresh += 1
+        total += fresh
     return total

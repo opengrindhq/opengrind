@@ -11,7 +11,7 @@ A 1 flips exactly when its row or its column holds a 0. How many zeros reach it 
 1. Show `question`. Which cells does the one 0 flip, and how many is that?
 2. Two zeros can reach the same 1. How many flips is that?
 3. How would you count with no cleverness at all? Show `each-zero`, then step through it.
-4. Why do the flips go into a copy? What would the scan think of a cell it had just flipped?
+4. Why list every 0 before the first flip? What would the scan think of a cell it had just flipped?
 5. The last 0 flipped nothing. Who had already walked its row, and who had walked its column?
 6. So what does a second 0 in the same row add?
 7. Turn it around: pick one 1. What do you need to know to say whether it flips?

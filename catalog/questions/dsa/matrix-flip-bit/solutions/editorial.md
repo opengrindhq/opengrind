@@ -4,15 +4,15 @@ One zero is easy: count the 1s in its row and its column. Two zeros can reach th
 
 The simplest way is to do what the question says. For each 0, walk along its row and down its column, flip every 1, and count it.
 
-Where the flips happen matters. If we flip in the matrix we are still reading, a flipped cell looks like an original 0. It would then flip more cells. On `example-1` that mistake flips all 8 ones, but the answer is 4. So we read zeros from the original and flip in a copy.
+The order matters. If we flip while still looking for zeros, a flipped cell looks like an original 0. It would then flip more cells. On `example-1` that mistake flips all 8 ones, but the answer is 4. So we list every 0 first, and only then flip.
 
-The copy also stops double counting. A flipped cell holds 0 there, so the next walk passes over it.
+A flipped cell holds 0, so the next walk passes over it. That stops double counting. The flips go into a copy, `after`, so the input stays as it was.
 
 The picture below runs this on the fourth example, one step for each 0. Watch the last step: that walk flips nothing.
 
 <figure data-figure="each-zero"></figure>
 
-This is correct, but it repeats work. A matrix of side `n` can hold close to `n²` zeros, and each one walks `2n` cells. That is O(n³) time. The copy takes O(n²) space.
+This is correct, but it repeats work. A matrix of side `n` can hold close to `n²` zeros, and each one walks `2n` cells. That is O(n³) time. The copy and the list of zeros take O(n²) space.
 
 ## Mark zero lines, then count
 
