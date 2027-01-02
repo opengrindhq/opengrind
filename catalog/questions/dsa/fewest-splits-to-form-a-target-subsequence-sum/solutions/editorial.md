@@ -24,7 +24,7 @@ Count the copies we have of each power, then go from the smallest size up. Three
 - **Spare copies are left.** No smaller size is waiting for them. Every two spares join and count as one number of the next size. This costs nothing, since we only choose both together.
 - **The size is needed and we have none.** Find the nearest bigger size with a copy and halve it down, one split per level. Each level leaves one spare on the way, and the last split makes two copies.
 
-The picture below walks the last example, `[1, 16, 1, 32, 1]` with a target of 47. Watch the bottom row of counts. Copies move left when they join, and right when a bigger number is halved.
+The picture below walks the same example, `[1, 16, 1, 32, 1]` with a target of 47. Watch the bottom row of counts. Copies move left when they join, and right when a bigger number is halved.
 
 <figure data-figure="smallest-up"></figure>
 

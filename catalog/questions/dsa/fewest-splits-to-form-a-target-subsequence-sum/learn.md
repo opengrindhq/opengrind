@@ -12,7 +12,7 @@ Spare small copies join into the next size free, while going down costs one spli
 2. How would you check whether a list of powers of two can make the target, with no splits at all?
 3. How would you find the fewest splits with no cleverness? Show `split-by-split`, then step through it. Why does the first list that works have the fewest?
 4. One number, 2^30, and a target of 1: how many splits is that? How many lists would the search build?
-5. Write 47 in binary. What do the 1s tell you about the numbers we need?
+5. Back to the example. Write 47 in binary. What do the 1s tell you about the numbers we need?
 6. We have three 1s and need one. What can the other two do for us, and does it cost anything?
 7. We need a 4, and have only a 16 and a 32. Which do you halve? How many splits, and what is left over each way?
 8. Could the 32 ever be the better one to halve? Take the 16 first, then halve the 32 once, and compare the two lists.
