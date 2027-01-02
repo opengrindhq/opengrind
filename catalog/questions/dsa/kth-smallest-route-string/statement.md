@@ -2,6 +2,8 @@ A walker starts at cell `(0, 0)` of a grid and wants to reach the cell that lies
 
 Write each route as a string of `H` and `V` characters. Sort all the routes to the destination in dictionary order, where `H` comes before `V`. Given `destination` and `k`, return the `k`-th route in that order. `k` is 1-indexed.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `destination.length == 2`
