@@ -1,8 +1,12 @@
-Consider an array of integers `nums`, together with two values `k` and `m`.
+You are given an array of integers `nums` and two integers, `k` and `m`.
 
-Choose exactly `k` subarrays of `nums` that share no index. Every chosen subarray must be at least `m` elements long.
+Choose exactly `k` subarrays of `nums` that share no element. A subarray is a run of neighbouring elements, and each one you choose must be at least `m` elements long. Two chosen subarrays may touch, and some elements may be left out.
 
-Return the largest total of the sums of the chosen subarrays.
+Return the largest total of the sums of the chosen subarrays. It can be negative, since you must choose all `k` even when every sum is below zero.
+
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

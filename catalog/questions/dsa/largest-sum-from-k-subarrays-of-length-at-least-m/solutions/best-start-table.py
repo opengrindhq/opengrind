@@ -4,20 +4,22 @@ def max_sum(nums: list[int], k: int, m: int) -> int:
     pre = [0] * (n + 1)
     for i, x in enumerate(nums):
         pre[i + 1] = pre[i] + x
-    # Only m + 1 rows are kept: the row for `i` and the row for `i - m`, whose start becomes usable at `i`.
+    # Row i holds the best total of each count inside the first i elements. Only the last m + 1 rows are kept.
     w = m + 1
     rows = [None] * w
     rows[0] = [0] + [NEG] * k
-    # best[j]: the largest (best j - 1 subarrays before a usable start s) - pre[s], over usable starts s.
+    # best[j]: what the best start so far is worth to the j-th subarray.
     best = [NEG] * (k + 1)
     for i in range(1, n + 1):
         s = i - m
-        if s >= 0:
-            row_s = rows[s % w]
-            for j in range(1, min(k, s // m + 1) + 1):
-                best[j] = max(best[j], row_s[j - 1] - pre[s])
         row = rows[(i - 1) % w][:]
         for j in range(1, min(k, i // m) + 1):
-            row[j] = max(row[j], pre[i] + best[j])
+            # Starting right after the first s elements has just become long enough.
+            before = rows[s % w][j - 1]
+            worth = before - pre[s]
+            best[j] = max(best[j], worth)
+            take = pre[i] + best[j]
+            skip = row[j]
+            row[j] = max(skip, take)
         rows[i % w] = row
     return rows[n % w][k]
