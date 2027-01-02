@@ -25,7 +25,7 @@ A try is the sum so far at the end, plus what the start is worth: the total befo
 - **Letting in a start that is too close.** Ask how long the subarray is if it starts one element later than the newest allowed start. Let them run `example-4`.
 - **Returning the best of all smaller counts too.** Ask whether using fewer subarrays is allowed. Let them run `fewer-is-worse`.
 - **Using only subarrays of exactly the least length.** Ask whether adding one more positive element could hurt. Let them run `repeated-pattern`.
-- **Taking the largest subarray first.** Ask what room is left. Let them run `example-1`.
+- **Taking the largest subarray first.** Ask what room is left. Let them run `repeated-pattern`.
 
 ## Prerequisites
 
