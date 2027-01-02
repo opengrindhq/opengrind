@@ -22,7 +22,8 @@ function checkMove(board, rMove, cMove, color) {
         const gap = far - 1;
         let filled = 0;
         for (let k = 1; k < far; k++) {
-            if (board[rMove + k * dr][cMove + k * dc] === other) filled++;
+            const r = rMove + k * dr, c = cMove + k * dc;
+            if (board[r][c] === other) filled++;
         }
         if (filled === gap) return true;
     }
