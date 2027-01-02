@@ -14,9 +14,12 @@ function makeSubKSumEqual(arr, k) {
         }
         values.sort((x, y) => x - y);
         const middle = values[Math.floor(values.length / 2)];
+        let cost = 0;
         for (const v of values) {
-            total += Math.abs(v - middle);
+            const gap = Math.abs(v - middle);
+            cost += gap;
         }
+        total += cost;
     }
     return total;
 }
