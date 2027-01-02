@@ -1,0 +1,679 @@
+# Team Task Manager: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# Numbers this story needs, all assumptions or sums of them (for numbers.yaml):
+#   team_size 300 people, every one with the page open at the busiest hour
+#   new_each 5 new tasks a person each working day; work_days 250 a year; keep_years 5
+#   tasks_kept = team_size * new_each * work_days * keep_years = about 1.9 million
+#   open_each 20 open tasks a person; open_tasks = team_size * open_each = 6,000
+#   changes_each 4 changes to a task in its life; busy_share 20% of a day's changes in one hour
+#   busy_changes = team_size * new_each * changes_each * busy_share / 60 = 20 changes a minute
+#   db_writes 1,000 small saves a second on one modest database (a cautious assumption)
+#   scan_rate 2 million rows a second; scan_time = tasks_kept / scan_rate = about 1 second
+#   page_size 50 tasks; catchup_max 500 changes; queue_max 1,000 tasks waiting on one connection
+#   poll_requests = team_size pages asking once a second = 300 requests a second
+#   recheck_s 5 seconds between a server's own looks for changes
+#   failover_s 60 seconds for the standby to take over
+#   claim_min 2 minutes a server may hold a reminder; email_timeout_s 10 seconds for one email call
+outline: 1
+question: hld-team-task-manager
+
+hard: >-
+  The load is tiny: one database could take it many times over. What's hard is
+  keeping every screen right. A page that was asleep misses a change and never
+  finds out. Two people save the same task, and one edit vanishes. And a task
+  becomes overdue at 17:00 on Friday without anyone touching it, so no save
+  happens that could tell people. All of it must stay small enough for one
+  engineer to run.
+
+way_in:
+  main: follow-one-thing
+  also: [two-people-one-thing, break-every-step]
+  why: >-
+    Nothing here breaks on size, so a story that grows by load would have to
+    invent its pressure. What goes wrong goes wrong to one task. So we follow
+    one task, "Book the hall", from Monday morning, when Maya creates it, to
+    Friday evening, when it's late. It keeps getting stuck: in a table of nearly two million old tasks, on a page that was already open, on a laptop that
+    slept, between two people's edits, on the wrong server, on a dead disk, and
+    at a deadline nobody touches. Each place adds one small thing, and most add
+    a column or a query, not a machine. That's the lesson of this question: at
+    this size the database you already have can do nearly every job. The same
+    change number, added for the sleeping laptop, then settles the two edits and
+    carries changes between two servers.
+
+example:
+  story: >-
+    Monday, 10:00. Maya creates "Book the hall", gives it to Leo, due Friday at
+    17:00. Leo and Ines already have the page open. At 10:15, while Leo's laptop
+    sleeps, Maya moves the due time to Thursday. At 10:30 she moves it back to
+    Friday just as Leo saves a note on the same task. At 10:40 both of them
+    rewrite that note. At 11:00 we run a second server, and Maya adds "Order
+    chairs" for Leo through the other one. On Friday at 17:00 "Book the hall" is
+    still open, and Leo's laptop is shut.
+  small: >-
+    The team's changes are numbered. 41: Maya creates "Book the hall". 42: she
+    moves it to Thursday 17:00. 43: Ines marks "Order flyers" done. Leo's page
+    slept after 41, so it asks for everything above 41 and gets both tasks. 44:
+    Maya moves "Book the hall" back to Friday. 45: Leo's first note on it. Then
+    both open the task at 45 and rewrite the note. Maya's save is 46. Leo's still
+    says 45, so it's refused, and he sends both lines against 46, which makes 47.
+    48: Maya creates "Order chairs" through the other server.
+  values:
+    creator: Maya
+    owner: Leo
+    watcher: Ines
+    task: Book the hall
+    other_task: Order flyers
+    third_task: Order chairs
+    due: 'Friday 17:00'
+    moved_due: 'Thursday 17:00'
+
+scope:
+  asks:
+    - you: How many people, and is it one team?
+      them: One team of about 300. Others may want it later, so don't rule out a second team.
+    - you: Can everyone on the team see every task?
+      them: Yes. Everyone sees the same list, and anyone may change a task.
+    - you: How soon is "right away"?
+      them: Within about a second, on a page that's open. No reload.
+    - you: Is a due date a day, or a day and a time?
+      them: A day and a time. If someone picks only the day, it means 17:00 in the team's time zone.
+    - you: What should happen when a task is overdue?
+      them: It shows in red for everyone. And the person it's assigned to gets one email, even if the app is closed.
+    - you: Who runs this?
+      them: One engineer, with other work to do. Fewer moving parts beats clever ones.
+  must:
+    - Create a task, assign it to someone, set when it's due, and mark it done.
+    - Show the team's open tasks, and any one person's, soonest due first.
+    - Show a change on everyone's open page, without a reload.
+    - Show overdue tasks in red, and email the person once.
+  well:
+    - A change on other screens within about a second.
+    - A person's list ready in a fifth of a second, after years of tasks.
+    - A saved task is never lost when one machine dies.
+    - Updating the app, or losing one server, does not stop it.
+    - One engineer can run it.
+  not_now:
+    - Comments, attachments and search.
+    - Tasks that repeat every week. Go deeper says where they'd fit.
+    - Private tasks. Go deeper says what they'd change.
+    - Editing while offline.
+
+numbers_that_matter:
+  - n: busy_changes
+    decides: 'One database takes every save. There is nothing to split.'
+  - n: tasks_kept
+    decides: 'A list can''t be found by reading every task ever made.'
+  - n: team_size
+    decides: 'How many open pages each change must reach. One server can hold them all.'
+
+steps:
+  - id: one-table
+    title: Save a task where everyone finds it
+    reason:
+      kind: requirement
+      says: 'Maya creates "Book the hall" for Leo. Leo, Ines and everyone else must see that same task.'
+    idea: >-
+      One web server and one database. A table holds one row per task: its title, a note, who it's assigned to, when it's due, when it was done, and its team. Maya's
+      page sends the new task to the server, which saves the row. The team's list
+      is a query: the open tasks, soonest due first, {{page_size}} at a time. Leo's list is the
+      same query with his name in it. Nobody has a list of their own stored
+      anywhere, so two people can't hold different versions of it. In the busiest
+      hour there are {{busy_changes}}, and a modest database takes {{db_writes}},
+      so this is one program and one database, and stays so.
+    moves: [simplest-design, real-sql, deciding-number]
+    options:
+      - try: 'Store a copy of the task in each person''s list'
+        verdict: breaks
+        why: 'mark one copy done and the others still say open, unless every save finds and fixes them all'
+      - try: 'A service each for tasks, people and reminders'
+        verdict: 'works at a cost'
+        why: 'three programs to run and keep in step, for {{busy_changes}}'
+      - try: 'One row per task, and every list is a query'
+        verdict: 'our pick'
+    cost: Every list is worked out again each time someone opens it. And if the one server or the one database stops, so does the app.
+    leaves_open: Done tasks stay in the table. After a few years, Leo's few open tasks sit among nearly two million old ones.
+    numbers: [busy_changes, db_writes, page_size]
+    term: source-of-truth
+    pictures: [map:one-table, task-row]
+    ask: Maya creates a task for Leo, and the whole team must see it too. Where do we keep it?
+    wrong:
+      - says: 'Put a copy in the list of everyone who sees it'
+        breaks: 'mark one copy done and the others still say open'
+      - says: 'Split it into services from the start'
+        works_at_a_cost: 'several programs to run and keep in step, for {{busy_changes}}'
+    exit: Why is a person's list a query, not something we store?
+
+  - id: my-list
+    title: Load one person's list quickly
+    reason:
+      kind: number
+      n: tasks_kept
+      against: open_each
+      says: 'After five years the table holds {{tasks_kept}}. Leo has {{open_each}}. To find them, the database reads every row, about {{scan_time}} of work for each load. We promised a fifth of a second.'
+    idea: >-
+      Keep the open tasks sorted by team, then person, then due time, in an index: a small
+      sorted list beside the table, kept by the database, that says where each row
+      is. Leo's open tasks now sit next to each other, already in order. The
+      database jumps to Leo, reads those few entries and stops. Done tasks are
+      left out of the index, so it stays small however many years go by. The team's list gets a second one, sorted by team, then due time. The team comes first in both, so a second team's tasks never mix with ours.
+    moves: [breaking-number, tiny-example, real-sql]
+    options:
+      - try: 'Keep each person''s list in a cache'
+        verdict: 'works at a cost'
+        why: 'a second copy to fix on every change, and a wrong list when one fix is missed'
+      - try: 'Sort by person only, done tasks included'
+        verdict: 'works at a cost'
+        why: 'it still reads every task Leo ever had, then sorts them, and grows every year'
+      - try: 'Open tasks only, sorted by person, then due time'
+        verdict: 'our pick'
+    cost: The database updates these sorted lists on every save. At {{busy_changes}}, nobody notices.
+    leaves_open: A list is right when it loads. A second later someone changes a task, and the open page doesn't know.
+    numbers: [tasks_kept, open_each, scan_time, open_tasks, busy_changes]
+    term: index
+    pictures: [map:my-list, 'leo-rows:my-list']
+    ask: The table holds {{tasks_kept}}, and Leo has {{open_each}}. How do we find his without reading the rest?
+    wrong:
+      - says: 'Keep each person''s list in a cache'
+        works_at_a_cost: 'a second copy to fix on every change, for a question the database can answer in a moment'
+      - says: 'Delete done tasks'
+        breaks: 'the team loses its record of what was done, to fix something a sorted list fixes'
+    exit: Why sort by person first and due time second, and not the other way round?
+
+  - id: push-changes
+    title: Show a new task on open pages
+    reason:
+      kind: example
+      says: 'Leo opened his page at 9:55. Maya gives him "Book the hall" at 10:00. His page still shows the old list, and will until he reloads.'
+    idea: >-
+      The server speaks first. Each open page keeps one connection to the server
+      open, using Server-Sent Events: a plain web request whose reply never ends,
+      so the server can add to it at any time. When Maya's save is in the
+      database, the server sends the changed task, whole, down every open
+      connection. Each page decides for itself: Leo's adds it to his list, and
+      Ines's adds it to the team's. If a task moves from Leo to Ines, his page sees it isn't his any
+      more and takes it out. Saves still go as ordinary requests. At our size, asking once a second would also meet the promise. Being told buys two things: no {{poll_requests}} that mostly say "nothing new", and changes that arrive as soon as they're saved.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Each page asks once a second'
+        verdict: 'works at a cost'
+        why: 'it meets "about a second", with {{poll_requests}}, nearly all answered "nothing new"'
+      - try: 'A WebSocket, a connection both sides can talk on'
+        verdict: 'works at a cost'
+        why: 'we only need one direction, and we''d write the reconnecting ourselves'
+      - try: 'Server-Sent Events'
+        verdict: 'our pick'
+        why: 'one direction, over ordinary web requests, and the browser reconnects by itself after most drops'
+    cost: >-
+      The server holds one open connection per page, for {{team_size}}. And
+      it must save first and send second, or a failed save would show on screens.
+    leaves_open: The server sends to the pages connected right now. A page that isn't there misses it.
+    numbers: [poll_requests, team_size]
+    term: server-sent-events
+    pictures: [map:push-changes, one-save-out, ask-or-told]
+    ask: Leo's page has been open since 9:55. Maya gives him a task at 10:00. How does it get onto his screen?
+    wrong:
+      - says: 'The page asks for the list every second'
+        works_at_a_cost: '{{poll_requests}}, nearly all of them for nothing. It would work at our size, and a change would still wait for the next ask'
+      - says: 'Send each change only to the person it''s assigned to'
+        breaks: 'Ines has the team''s list open, and everyone must see the same list'
+    exit: Why does the server save a change before it sends it?
+
+  - id: catch-up
+    title: Catch up after a dropped connection
+    reason:
+      kind: example
+      says: >-
+        Leo's laptop sleeps from 10:10 to 10:20. At 10:15 Maya moves "Book the hall"
+        from Friday to Thursday. The laptop wakes and reconnects, and new changes
+        arrive again. But nothing ever sends him the one he missed, so his page
+        says Friday until he happens to reload it.
+    idea: >-
+      Number the changes. The team's row holds a counter. Every save adds one to
+      it and stamps the task with the new number, in the same transaction, so both
+      happen or neither does. A page remembers the highest number it got. When
+      Leo's laptop wakes, his page sees the server's heartbeat has stopped, and
+      reconnects, saying "I have up to 41". One sender on the server answers, and it
+      sends everything in number order. Until now each save sent its own task, so 43
+      could leave before 42, and a page that got 43 and dropped would never ask for
+      42. Now a save only wakes the sender. The sender reads the tasks stamped above
+      the last number it sent, and sends them in order. A page that comes back
+      joins the same sender: it gets what's above 41 first, and only then the live
+      changes, so nothing falls in between. Opening the page works the same way: it
+      reads the number first, then the list, then connects from that number. After that, only
+      what the sender sends moves the page's number. A save's reply, or a list, updates its own
+      tasks and nothing else, since an earlier change may still be on its way. A
+      deleted task keeps its row, marked deleted and stamped, or a page that was
+      away would never hear it's gone. So from here on, "open" means not done and
+      not deleted, in both indexes and in every query.
+    worked: >-
+      Changes so far: 41, "Book the hall" created. 42, moved to Thursday. 43, Ines marks "Order flyers" done. Leo's page has 41. It asks for what's above 41 and
+      gets both tasks as they are now. Had Maya moved the task three times, he'd
+      get it once, in its latest state. Getting a task twice does no harm: the
+      page ignores one whose number isn't higher than the one it holds.
+    moves: [tiny-example, numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Ask for everything changed since 10:10, by time'
+        verdict: breaks
+        why: 'a save is stamped when it starts and seen when it ends, so one stamped earlier can appear after Leo has asked'
+      - try: 'Load the whole list again on every reconnect'
+        verdict: 'works at a cost'
+        why: 'a change sent during the load can be overwritten by the older list, unless something says which is newer'
+      - try: 'Number the changes, and ask for what''s above mine'
+        verdict: 'our pick'
+    cost: >-
+      Saves in a team take turns at the counter, a few thousandths of a second
+      each. At {{busy_changes}}, they rarely meet. A page that was away for a few hours would be sent hundreds of tasks, most of them not on its screen, so above {{catchup_max}} it's told to load afresh.
+    leaves_open: Every page now gets every change. But what if two people change the same task at once?
+    numbers: [busy_changes, catchup_max]
+    term: sequence-number
+    pictures: [map:catch-up, asleep, wake-up]
+    ask: Leo's laptop slept for ten minutes and missed a change. It's connected again. How does his page find out what it missed?
+    wrong:
+      - says: 'Ask for changes since the time it went to sleep'
+        breaks: 'a save can carry an earlier time and still appear after he asks'
+      - says: 'Load the whole list again'
+        works_at_a_cost: 'fine at our size, but a change that arrives during the load can be overwritten by the older list'
+      - says: 'The server keeps the messages for him until he''s back'
+        works_at_a_cost: 'a waiting pile per page, for pages that may never return, and lost if the server restarts'
+    exit: What does a page send when it reconnects, and what does it get back?
+
+  - id: same-task
+    title: Keep both edits to one task
+    reason:
+      kind: example
+      says: >-
+        At 10:30 Maya moves "Book the hall" back to Friday. At the same moment Leo
+        saves a note on it. His form still says Thursday, and it sends the whole
+        task, so his save puts Thursday back. Maya's change is gone, and nobody
+        was told.
+    idea: >-
+      Say which version you changed. First, a page sends only the field that
+      changed. That fixes this clash: Leo's note and Maya's due time are both kept.
+      It doesn't fix the next one. At 10:40 both rewrite the same note, and the
+      second save wipes out the first. So each page also sends the number its copy
+      of the task had, 45. The server saves the edit only if the task still has that
+      number, in one statement, so nobody can slip in between the check and the
+      save. Maya's save makes it 46, so Leo's is refused, and he's sent the task as
+      it is now. His page shows him both notes, he keeps both lines, and his second
+      save carries 46 and becomes 47. If the change he missed was in another field, his
+      page sends his edit again by itself.
+    moves: [wrong-answer-failing, numbered-flow, real-sql]
+    options:
+      - try: 'Lock the task while someone has it open'
+        verdict: 'works at a cost'
+        why: 'Leo opens it and goes to lunch, and nobody can touch it until the lock runs out'
+      - try: 'Send only the changed field, and the last save wins'
+        verdict: 'works at a cost'
+        why: 'different fields are both kept, but two edits to one note still lose the first, and nobody is told'
+      - try: 'Save only if it hasn''t changed since I saw it'
+        verdict: 'our pick'
+    cost: Now and then a save takes a second try. And once in a while, a person has to choose between two edits.
+    leaves_open: The saves are right now. But they all go through one server, and while we update it, or if it dies, the app stops.
+    numbers: []
+    term: optimistic-locking
+    pictures: [lost-edit, checked-edit]
+    ask: Maya and Leo both rewrite the note on "Book the hall" at the same moment. How do we make sure neither edit is lost?
+    wrong:
+      - says: 'The last save wins'
+        breaks: 'the second note replaces the first, and nobody is told'
+      - says: 'Send only the field that changed'
+        works_at_a_cost: 'it keeps a note and a due time apart, but two edits to the same note still lose one'
+      - says: 'Lock the task while Leo edits it'
+        works_at_a_cost: 'he goes to lunch with it open, and Maya waits'
+    exit: What does Leo's page send with his edit, and when is it refused?
+
+  - id: two-servers
+    title: Run two servers
+    reason:
+      kind: requirement
+      says: >-
+        One server carries the load easily. But we said updating the app, or losing
+        a server, must not stop it. So we run two. Now Maya's save goes to Server 1,
+        and Leo's page is connected to Server 2, whose sender nobody wakes.
+    idea: >-
+      This is a trade. A second server and a load balancer buy updates at any hour,
+      and a dead machine that isn't an outage. The change Leo needs is already in the
+      one place both servers share: the database. So let it ring a bell. A database
+      such as PostgreSQL can send a short notice, when a save completes, to every
+      program that has asked to listen. Both servers listen, and the bell wakes the sender on each.
+      The sender does what it did before: it reads the tasks stamped above the last
+      number it sent, and sends them to its own pages. Only what wakes it has
+      changed. The bell carries no data, so a missed one loses nothing: each sender
+      also looks by itself every {{recheck_s}}. A load balancer, which spreads pages
+      over the servers, stands in front and skips one that's down. It mustn't be a
+      new single machine to lose, so we use the hosting provider's, which runs on
+      several.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Server 1 sends the change to Server 2'
+        verdict: 'works at a cost'
+        why: 'each server must know all the others, and a crash after the save and before the send leaves pages stale'
+      - try: 'Add a message system, such as Redis or Kafka'
+        verdict: 'works at a cost'
+        why: 'one more thing to run and watch, and the same gap between the save and the send'
+      - try: 'Each server asks the database every second'
+        verdict: 'works at a cost'
+        why: 'very simple, but every change waits up to a second. We keep it, slower, as the backup'
+      - try: 'The database rings, and each server reads what''s new'
+        verdict: 'our pick'
+    cost: >-
+      If a bell is missed, a change can take {{recheck_s}} to show. When a server stops, its pages reconnect to the other and catch up by number. And there's one more server to run and to pay for.
+    leaves_open: We can lose a server now. Both of them lean on one database, and every task is on its disk.
+    numbers: [busy_changes, recheck_s]
+    term: publish-subscribe
+    pictures: [map:two-servers, 'other-server:bell']
+    ask: Maya's save goes to Server 1. Leo's page is connected to Server 2. How does the change reach him?
+    wrong:
+      - says: 'Connect everyone to the same server'
+        breaks: 'that''s one server again, and the app stops when it does'
+      - says: 'Add a message system between the servers'
+        works_at_a_cost: 'one more thing for one engineer to run, for {{busy_changes}}'
+    exit: Why is it all right for a server to miss the bell?
+
+  - id: second-copy
+    title: Keep the tasks when the database dies
+    reason:
+      kind: example
+      says: 'Both servers can be replaced in minutes, because they store nothing. The database can''t. If its disk dies, so do {{tasks_kept}}.'
+    idea: >-
+      Keep a standby: a second database on another machine that gets every change.
+      Make it synchronous: a save is confirmed only once both machines have it. If
+      the first dies, the standby takes over in about {{failover_s}}, with every save people were told had worked, as long as the standby was up. Until then, pages keep showing their lists, and a save
+      says "not saved yet" and tries again. A standby copies mistakes too: delete the wrong
+      tasks and they're gone from both. So also take a backup every night, and keep
+      it elsewhere with the log of every save since, to go back to just before the mistake. Rent all of it from a hosting provider: this is the last thing one
+      engineer should run by hand.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Only a nightly backup'
+        verdict: 'works at a cost'
+        why: 'a dead disk at 16:00 loses the day''s work, and the app is down until the backup is loaded'
+      - try: 'A standby that copies a moment later'
+        verdict: 'works at a cost'
+        why: 'the last saves before the crash can vanish, and the counter goes back with them'
+      - try: 'A standby that confirms every save, and nightly backups with the log since'
+        verdict: 'our pick'
+    cost: >-
+      A second database to pay for, and each save waits a few thousandths of a
+      second more. If the standby itself dies, the provider lets saves go on with one copy until a new one is ready, and a disk lost in that gap takes those saves with it.
+    leaves_open: Every change so far had someone making it. On Friday at 17:00 a task changes, and nobody makes it.
+    numbers: [tasks_kept, failover_s]
+    term: synchronous-replication
+    pictures: [map:second-copy, two-copies]
+    ask: The database's disk dies at 16:00. What do people lose, and what do we add so they don't?
+    wrong:
+      - says: 'A backup every night'
+        works_at_a_cost: 'everything saved since last night is gone, and the app is down while it loads'
+      - says: 'The two servers can hold the tasks in memory'
+        breaks: 'they restart with every update, and memory goes with them'
+    exit: Why do we need a backup when the standby has every change?
+
+  - id: overdue
+    title: Know when a task is overdue
+    reason:
+      kind: example
+      says: 'Friday, 17:00 passes and "Book the hall" is still open. Nobody saved anything, so there''s no change to number and nothing to send. Yet it must turn red on every page.'
+    idea: >-
+      Don't store "overdue". Work it out. A task is overdue when it's open, so not done and not deleted, and its due time is before now. Every page already has the due time, so each page
+      turns the task red by itself at 17:00, with no message at all. One clock
+      decides, the database's: a page gets its time with each list, so a laptop
+      whose clock is wrong doesn't turn the task red early. To list what's overdue, the
+      server asks for open tasks due before now. We already keep open tasks sorted
+      by due time, for the team's list, so the overdue ones are simply the front of it. Move the
+      due time to Monday, or mark it done, and it stops being overdue with no flag to clear.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A nightly job marks overdue tasks'
+        verdict: 'works at a cost'
+        why: 'a task due at 17:00 stays black until the job runs, and every edit to a due time must clear the mark'
+      - try: 'Work it out from the due time and the clock'
+        verdict: 'our pick'
+    cost: Nothing is written when a task turns late, so nothing in our system notices. Only someone looking at a page does.
+    leaves_open: Leo's laptop is shut. His page can't turn red, and he was promised an email.
+    numbers: []
+    term: derived-data
+    pictures: ['due-line:overdue']
+    ask: It's 17:00 on Friday, and nobody has touched the task. How does it turn red on every page?
+    wrong:
+      - says: 'A job runs every night and marks the late ones'
+        works_at_a_cost: 'late by up to a day, and the mark must be cleared whenever someone moves the due time'
+      - says: 'The server sends a message at 17:00'
+        works_at_a_cost: 'something must wake at the right moment for every task, to say what each page can work out'
+    exit: Someone moves an overdue task to Monday. What has to be cleared, and why?
+
+  - id: remind
+    title: Send one reminder by email
+    reason:
+      kind: requirement
+      says: 'The person a late task is assigned to gets one email, even with the app closed. So something on our side must look, and must remember that it told him.'
+    idea: >-
+      Each server looks once a minute for open tasks, not done and not deleted, due
+      before now, that have no reminder yet, and writes one: a row for this task,
+      this due time and this person. The database allows only one such row, so if
+      both servers look at once, one is added and the other does nothing. Then a
+      server claims an unsent row: one UPDATE writes "mine for {{claim_min}}" on it,
+      and only one server can win it. It checks that the task is still late and still
+      this person's, sends the email, and marks the row sent. The email call gives up
+      after {{email_timeout_s}}, well inside the claim. If the server dies or hangs,
+      the claim runs out by itself and the other server sends it. Move the task to
+      Monday and miss that too, and it's a new due time, so Leo gets a new reminder.
+      Give the late task to Ines, and it's a new person, so she gets one.
+    worked: >-
+      Friday, 17:00 and a bit. Server 1 and Server 2 both find "Book the hall".
+      Both try to write the row (Book the hall, Friday 17:00, Leo). One succeeds.
+      Server 2 claims it, sends the email to Leo and marks it sent. Now say Server 2
+      dies after the email leaves and before the mark. The row still says unsent, so
+      once the claim runs out Server 1 sends it again. Leo gets two. The other order,
+      mark first and then send, would give him none.
+    moves: [wrong-answer-failing, numbered-flow, real-sql]
+    options:
+      - try: 'Set a timer in the server when the task is created'
+        verdict: breaks
+        why: 'a restart forgets every timer'
+      - try: 'Each minute, look for tasks due in the last minute'
+        verdict: breaks
+        why: 'skip one minute, during an outage, and those tasks are never found'
+      - try: 'Look for anything late with no reminder, and record each one'
+        verdict: 'our pick'
+    cost: >-
+      An email can go out up to a minute late, and, after a crash at the wrong
+      moment, twice. Exactly once is possible only if the email service accepts a
+      repeat key, an id it uses to drop a second copy. If the email service is down,
+      the rows wait and are tried again.
+    leaves_open: Nothing. This is the final design.
+    numbers: [claim_min, email_timeout_s]
+    term: at-least-once
+    pictures: [map:remind, reminder-row, 'crash-between']
+    ask: Leo's laptop is shut, and both servers check for late tasks every minute. How does he get an email, and not two every minute?
+    wrong:
+      - says: 'Set a timer when the task is created'
+        breaks: 'a restart forgets it, and a moved due time leaves the old one running'
+      - says: 'Look for tasks that came due in the last minute'
+        breaks: 'miss one minute and those tasks are never found'
+      - says: 'Only Server 1 sends reminders'
+        works_at_a_cost: 'while it''s down nobody is told, and someone has to notice'
+    exit: Why do we send the email first and mark it sent after?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-done
+      title: Leo marks it done, and Ines sees it
+      lines:
+        - On Tuesday Leo orders the chairs and ticks the task. His page sends "done", with the task's number, to the server it's connected to.
+        - In one transaction, the server adds one to the team's counter, and saves the task as done with the new number if its old number still matches.
+        - The save is confirmed once the standby has it too. The server tells Leo's page.
+        - The database rings the bell, and it wakes the sender on both servers.
+        - Each sender reads the tasks above the last number it sent.
+        - Each sends the task to its own open pages. Ines's page takes it off the open list.
+    - id: flow-late
+      title: A due time passes
+      lines:
+        - At the due time, each open page turns the task red by itself.
+        - Within a minute, a server finds the task late, with no reminder for this due time and person, and writes one.
+        - A server claims the row, and checks the task is still late and still this person's.
+        - It sends the email to the person the task is assigned to.
+        - It marks the row sent, so no later check sends it again.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: number-order
+    title: Why the counter sits on the team's row
+    covers: >-
+      the database's own automatic numbers are handed out before a save completes, so 43 can appear before
+      42, and a page that has seen 43 never asks for 42; the counter's lock makes numbers appear in order; why a long transaction must never hold it
+    pictures: [out-of-order]
+  - id: connections
+    title: Keeping the connections healthy
+    covers: >-
+      a connection that looks open and is dead, a small heartbeat and how soon it's noticed, a bounded queue per page so a slow one holds nobody up, old web
+      connections' limit of six a browser when someone opens many tabs, a browser that gives up after an error status such as a 503 so the page must reconnect itself, and spreading out the reconnects when a server restarts
+  - id: lost-reply
+    title: A save whose reply is lost
+    covers: >-
+      Maya's page can't tell a slow save from a lost one; the page picks the new task's id so a repeat finds the
+      row already there; a repeated edit is refused by its number, and the page sees its change is already in
+    pictures: [same-id]
+  - id: who-sees
+    title: Who may see and change a task
+    covers: >-
+      checking membership on every request, closing the connection of someone who leaves the team (on the bell, and again at each timed look), and what
+      private tasks change: the server must filter each page's messages, and a task made private must be taken
+      off the pages that had it
+  - id: long-list
+    title: Scrolling the team's whole list
+    covers: >-
+      loading after the last task shown rather than by page number, so a task added above doesn't shift the
+      rest, how tasks with no due time are reached, and what a page does with a change to a task it hasn't loaded yet
+    pictures: [next-page]
+  - id: restore
+    title: After loading a backup
+    covers: >-
+      replaying the log to just before the mistake, and what is still undone; the counter goes back, so a page ahead of it would skip the next changes; each restore starts a new
+      edition of the numbers, and a page from the old edition loads afresh; why restores are practised
+  - id: bigger
+    title: If it grows, and other ways
+    covers: >-
+      many teams, each with its own counter and pages, what gives out first; a table of changes when people want history; repeating tasks; editing offline; one email for several late tasks
+
+pictures:
+  - id: question
+    shows: 'One task, a team of people looking at it, and the task list as an unknown'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, my-list, push-changes, catch-up, two-servers, second-copy, remind]
+    note: >-
+      Two page boxes, "Page that saves" and "Every open page", so no two opposite arrows share a pair. At
+      two-servers the path runs Maya's page, load balancer, Server 1, database, Server 2, open pages. my-list and
+      catch-up change the database's note. same-task and overdue show the stage before.
+  - id: task-row
+    shows: 'The tasks table with three rows, and the query for the team''s list'
+    kind: 'table and SQL'
+    look: clean
+    where: one-table
+  - id: leo-rows
+    shows: 'Leo''s tasks scattered in the table, then side by side'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: my-list
+    stages: [scattered, my-list]
+  - id: one-save-out
+    shows: 'Maya''s save, and the same task arriving on each open page'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: push-changes
+  - id: ask-or-told
+    shows: 'Ten seconds of one page: asking each second, and being told'
+    kind: 'bands on a time axis'
+    look: clean
+    where: push-changes
+  - id: asleep
+    shows: 'Leo''s connection, his sleep, and the change that came during it'
+    kind: 'bands on a time axis'
+    look: clean
+    where: catch-up
+  - id: wake-up
+    shows: 'Leo''s page says 41 and gets 42 and 43'
+    kind: 'numbered sequence'
+    look: sketch
+    where: catch-up
+  - id: lost-edit
+    shows: 'Two forms open on one task, both saved whole'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: same-task
+  - id: checked-edit
+    shows: 'Two rewrites of one note, each with the number it saw'
+    kind: 'numbered sequence'
+    look: sketch
+    where: same-task
+  - id: other-server
+    shows: 'Maya on Server 1, Leo on Server 2: no word, then the database''s bell'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: two-servers
+    stages: [no-word, bell]
+  - id: two-copies
+    shows: 'One save on its way to the database, the standby and the nightly backup with its log'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: second-copy
+  - id: due-line
+    shows: 'Open tasks in order of due time, and "now" moving past Friday 17:00'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: overdue
+    stages: [before, overdue]
+  - id: reminder-row
+    shows: 'Two servers, one late task, and the reminders table'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: remind
+  - id: crash-between
+    shows: 'A crash between the email and the mark, in each order'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: remind
+  - id: flow-done
+    shows: 'Leo marks it done, and Ines sees it'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-late
+    shows: 'A due time passes'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: teams, tasks and reminders'
+    kind: tables
+    look: clean
+    where: final
+  - id: out-of-order
+    shows: 'Two saves numbered 42 and 43, and when each can be seen'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: same-id
+    shows: 'Maya''s new task sent twice with one id'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: next-page
+    shows: 'The team''s list, the last task shown, and a task added above it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
