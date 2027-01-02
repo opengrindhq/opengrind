@@ -50,9 +50,13 @@ class Solution {
         for (int j = 0; j < m; j++) {
             int u = queries[j][0], v = queries[j][1];
             if (tin[u] > tin[v]) { int t = u; u = v; v = t; }
-            int w = lca(u, v, depth, up, logs);
-            if (w == u) { ql[j] = tin[u]; qr[j] = tin[v]; qe[j] = -1; }
-            else { ql[j] = tout[u]; qr[j] = tin[v]; qe[j] = w; }
+            int meet = lca(u, v, depth, up, logs);
+            int left = meet == u ? tin[u] : tout[u];
+            int right = tin[v];
+            int extra = meet == u ? -1 : meet;
+            ql[j] = left;
+            qr[j] = right;
+            qe[j] = extra;
         }
         int root = 1;
         while ((root + 1) * (root + 1) <= m) root++;

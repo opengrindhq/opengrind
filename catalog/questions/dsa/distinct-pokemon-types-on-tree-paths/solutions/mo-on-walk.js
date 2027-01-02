@@ -54,9 +54,13 @@ function countDistinctTypes(n, roads, types, queries) {
     for (let j = 0; j < m; j++) {
         let [u, v] = queries[j];
         if (tin[u] > tin[v]) [u, v] = [v, u];
-        const w = lca(u, v);
-        if (w === u) { ql[j] = tin[u]; qr[j] = tin[v]; qe[j] = -1; }
-        else { ql[j] = tout[u]; qr[j] = tin[v]; qe[j] = w; }
+        const meet = lca(u, v);
+        const left = meet === u ? tin[u] : tout[u];
+        const right = tin[v];
+        const extra = meet === u ? -1 : meet;
+        ql[j] = left;
+        qr[j] = right;
+        qe[j] = extra;
     }
     const L = walk.length;
     let root = 1;

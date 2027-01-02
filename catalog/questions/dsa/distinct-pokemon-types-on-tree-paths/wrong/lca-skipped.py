@@ -1,5 +1,5 @@
 def count_distinct_types(n: int, roads: list[list[int]], types: list[int], queries: list[list[int]]) -> list[int]:
-    # Wrong on purpose: the walk up stops where the two routes meet, so that city's type is never counted.
+    # Wrong on purpose: the climbs stop when they reach the same city, so the meeting city's type is never counted.
     adj = [[] for _ in range(n)]
     for x, y in roads:
         adj[x].append(y)
