@@ -6,4 +6,10 @@ def max_difference(mat: list[list[int]]) -> int:
     for i in range(n - 1, -1, -1):
         for j in range(n - 1, -1, -1):
             best[i][j] = max(mat[i][j], best[i + 1][j], best[i][j + 1])
-    return max(best[c][d] - mat[c][d] for c in range(n) for d in range(n))
+    ans = NEG
+    for c in range(n):
+        for d in range(n):
+            partner = best[c][d]
+            diff = partner - mat[c][d]
+            ans = max(ans, diff)
+    return ans
