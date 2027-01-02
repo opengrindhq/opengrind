@@ -1,19 +1,20 @@
 class Solution {
     public char dominantGrade(String grades) {
-        int high = 0;
-        char minHigh = 'Z', minLow = 'Z', minAll = 'Z';
-        for (char g : grades.toCharArray()) {
-            if (g < minAll) minAll = g;
+        int high = 0, low = 0;
+        char bestHigh = 'Z', bestLow = 'Z', bestAll = 'Z'; // Z: none yet, it comes after every grade
+        for (int i = 0; i < grades.length(); i++) {
+            char g = grades.charAt(i);
+            if (g < bestAll) bestAll = g;
             if (g <= 'C') {
                 high++;
-                if (g < minHigh) minHigh = g;
-            } else if (g < minLow) {
-                minLow = g;
+                if (g < bestHigh) bestHigh = g;
+            } else {
+                low++;
+                if (g < bestLow) bestLow = g;
             }
         }
-        int low = grades.length() - high;
-        if (high > low) return minHigh;
-        if (low > high) return minLow;
-        return minAll;
+        if (high > low) return bestHigh;
+        if (low > high) return bestLow;
+        return bestAll;
     }
 }
