@@ -10,11 +10,17 @@ def is_possible(n: int, edges: list[list[int]]) -> bool:
         u, v = odd
         if v not in adj[u]:
             return True
-        # Both new edges must meet at a third node that is not joined to either one yet.
-        return len(adj[u] | adj[v] | {u, v}) < n
+        # Both new edges must meet at a third node joined to neither. u and v rule themselves out: they are joined.
+        for w in range(1, n + 1):
+            free = w not in adj[u] and w not in adj[v]
+            if free:
+                return True
+        return False
     if len(odd) == 4:
         a, b, c, d = odd
-        return ((b not in adj[a] and d not in adj[c])
-                or (c not in adj[a] and d not in adj[b])
-                or (d not in adj[a] and c not in adj[b]))
+        pairings = [[a, b, c, d], [a, c, b, d], [a, d, b, c]]
+        for p, q, r, s in pairings:
+            free = q not in adj[p] and s not in adj[r]
+            if free:
+                return True
     return False

@@ -1,10 +1,14 @@
-Nodes are numbered from `1` to `n`. The list `edges` describes an undirected graph: each pair `[a, b]` is one edge joining nodes `a` and `b`. The graph may fall apart into several separate parts.
+You are given an undirected graph. Its nodes are numbered from `1` to `n`, and each pair `[a, b]` in `edges` is one edge joining nodes `a` and `b`. The graph may be in several separate parts, and some nodes may have no edges.
 
-You may add at most two new edges. A new edge must join two different nodes, and it must not repeat an edge that is already there. You may also add no edges at all.
+You may add at most two new edges, or none at all. A new edge must join two different nodes. It must not repeat an edge that is already there, and the two new edges must differ.
 
-A node's degree counts the edges attached to it.
+A node's degree is the number of edges attached to it. A node with no edges has degree 0, which is even.
 
-Return `true` if you can add edges so that every node has an even degree, and `false` otherwise.
+Return `true` if you can make every node's degree even, and `false` otherwise.
+
+The picture shows the fourth example, where node 3 has no edges.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

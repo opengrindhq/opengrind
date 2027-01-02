@@ -22,18 +22,25 @@ class Solution {
             if (!adj.get(u).contains(v)) {
                 return true;
             }
-            // Both new edges must meet at a third node that is not joined to either one yet.
-            Set<Integer> taken = new HashSet<>(adj.get(u));
-            taken.addAll(adj.get(v));
-            taken.add(u);
-            taken.add(v);
-            return taken.size() < n;
+            // Both new edges must meet at a third node joined to neither. u and v rule themselves out: they are joined.
+            for (int w = 1; w <= n; w++) {
+                boolean free = !adj.get(u).contains(w) && !adj.get(v).contains(w);
+                if (free) {
+                    return true;
+                }
+            }
+            return false;
         }
         if (odd.size() == 4) {
             int a = odd.get(0), b = odd.get(1), c = odd.get(2), d = odd.get(3);
-            return (!adj.get(a).contains(b) && !adj.get(c).contains(d))
-                || (!adj.get(a).contains(c) && !adj.get(b).contains(d))
-                || (!adj.get(a).contains(d) && !adj.get(b).contains(c));
+            int[][] pairings = {{a, b, c, d}, {a, c, b, d}, {a, d, b, c}};
+            for (int[] way : pairings) {
+                int p = way[0], q = way[1], r = way[2], s = way[3];
+                boolean free = !adj.get(p).contains(q) && !adj.get(r).contains(s);
+                if (free) {
+                    return true;
+                }
+            }
         }
         return false;
     }

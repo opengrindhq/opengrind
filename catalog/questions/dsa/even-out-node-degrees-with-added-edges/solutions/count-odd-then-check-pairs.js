@@ -23,15 +23,24 @@ function isPossible(n, edges) {
         if (!adj[u].has(v)) {
             return true;
         }
-        // Both new edges must meet at a third node that is not joined to either one yet.
-        const taken = new Set([...adj[u], ...adj[v], u, v]);
-        return taken.size < n;
+        // Both new edges must meet at a third node joined to neither. u and v rule themselves out: they are joined.
+        for (let w = 1; w <= n; w++) {
+            const free = !adj[u].has(w) && !adj[v].has(w);
+            if (free) {
+                return true;
+            }
+        }
+        return false;
     }
     if (odd.length === 4) {
         const [a, b, c, d] = odd;
-        return (!adj[a].has(b) && !adj[c].has(d))
-            || (!adj[a].has(c) && !adj[b].has(d))
-            || (!adj[a].has(d) && !adj[b].has(c));
+        const pairings = [[a, b, c, d], [a, c, b, d], [a, d, b, c]];
+        for (const [p, q, r, s] of pairings) {
+            const free = !adj[p].has(q) && !adj[r].has(s);
+            if (free) {
+                return true;
+            }
+        }
     }
     return false;
 }
