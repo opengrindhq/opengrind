@@ -4,7 +4,7 @@ Each position offers two values, and a choice that looks fine now can block the 
 
 The simplest way is to build every possible array. Each position has two choices, so `n` positions give 2 × 2 × ... × 2 arrays. For each one, walk along it and measure its longest run that never goes down.
 
-The picture below does this on the third example. Each step tints one value in every column, and fills the box for the array those values make.
+The picture below does this on the third example. Each step tints one value in every column, and fills in the array those values make, with its longest run.
 
 <figure data-figure="every-choice"></figure>
 
@@ -26,7 +26,7 @@ To find the length for a new value, look at the two values just before it:
 - If both can, follow the longer run.
 - If neither can, a new run of length 1 starts here.
 
-The picture below walks the fourth example. The upper grid holds the values, and the lower one holds the lengths. A blue value can come first, and a crossed-out one is too big. Watch index 3, where the run moves from `nums1` to `nums2`.
+The picture below walks the fourth example. The upper grid holds the values, and the lower one holds the lengths. A blue value can lead into the new one, and a crossed-out one is too big. Watch index 3, where the run moves from `nums1` to `nums2`.
 
 <figure data-figure="walk"></figure>
 
