@@ -4,7 +4,8 @@ def maximize_greatness(nums: list[int]) -> int:
     low, high = 0, len(a) - 1
     wins = 0
     while low < high:
-        if a[high] > a[low]:
+        big, small = a[high], a[low]
+        if big > small:
             wins += 1
             low += 1
         high -= 1

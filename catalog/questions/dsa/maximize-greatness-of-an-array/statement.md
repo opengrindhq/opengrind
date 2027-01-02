@@ -1,8 +1,10 @@
-You are given a 0-indexed list of whole numbers, `nums`. You may rearrange its values into any order you like. The rearranged list is called `perm`.
+You are given a list of whole numbers, `nums`. Put its values back in any order you like, using each one exactly once. Call the new list `perm`.
 
-The greatness of `nums` is the number of positions `i` where `perm[i]` is strictly greater than `nums[i]`.
+A position `i` is a win when `perm[i]` is strictly greater than `nums[i]`. Equal values are not a win.
 
-Return the largest greatness you can reach.
+<figure data-figure="question"></figure>
+
+Return the largest number of wins you can get. This is called the greatness of `nums`. Values may repeat, and the answer can be `0`.
 
 ## Constraints
 
