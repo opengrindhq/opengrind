@@ -13,7 +13,7 @@ A piece's price depends only on where it starts and ends. Once the start of the 
 3. Show `piece-price`, then step through it. Which letters must be equal? Can one change ever fix two pairs?
 4. Which d do we keep for this piece, and why is one enough?
 5. How would you find the best cut with no cleverness at all? Show `cut-tree`, then step through it.
-6. Which box in that tree was worked out twice? What two numbers describe a box?
+6. Now cut `aabcbde` into three. Start with `aa`, `bcb`, or with `aab`, `cb`. What is left each time? Which two numbers describe a box?
 7. Look only at the last piece of a cut. Once you know where it starts, what is left to decide?
 8. Show `last-piece`, then step through it. Which box of the finished row goes with this start?
 9. Why does the price grid say ∞ for a single letter, and not 0?

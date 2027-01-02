@@ -18,7 +18,8 @@ function minimumChanges(s, k) {
                 const j = bottom * d + group;
                 const upper = piece[i];
                 const lower = piece[j];
-                if (upper !== lower) changes += 1;
+                const differ = upper !== lower ? 1 : 0;
+                changes += differ;
             }
         }
         return changes;

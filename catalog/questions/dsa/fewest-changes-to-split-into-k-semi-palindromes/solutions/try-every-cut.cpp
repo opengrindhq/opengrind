@@ -16,7 +16,8 @@ class Solution {
                 int bottom = rows - 1 - top;
                 int i = top * d + group, j = bottom * d + group;
                 char upper = piece[i], lower = piece[j];
-                if (upper != lower) changes += 1;
+                int differ = upper != lower ? 1 : 0;
+                changes += differ;
             }
         }
         return changes;

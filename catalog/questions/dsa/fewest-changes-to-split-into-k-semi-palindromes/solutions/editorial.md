@@ -12,7 +12,7 @@ The picture below prices the piece `abccab`. Watch the three ways of writing it,
 
 A plain palindrome check only tries rows of one. It says `abccab` needs 2 changes, when it needs none.
 
-Now try every cut. Choose where the first piece ends and work out its price. Then cut the rest into one piece fewer, in the same way. A piece needs two letters or more, so stop early enough to leave two for every later piece. The picture cuts `aabcbde` into three pieces. Watch for a rest that comes up twice.
+Now try every cut. Choose where the first piece ends and work out its price. Then cut the rest into one piece fewer, in the same way. A piece needs two letters or more, so stop early enough to leave two for every later piece. The picture cuts `deedab` into two pieces. Blue is the first piece, and orange is the rest.
 
 <figure data-figure="cut-tree"></figure>
 
@@ -20,7 +20,9 @@ It is correct, because every cut is one path down the tree. But there are C(n - 
 
 ## Price every piece first, then cut the string into k pieces
 
-The tree is huge, but it keeps asking the same few questions. A question is only a place in the string and a number of pieces. So we answer each one once and keep the answer.
+With more pieces, the tree keeps asking the same few questions. Cut `aabcbde` into three. Starting with `aa` and `bcb`, or with `aab` and `cb`, leaves the same rest, `de`. The tree works it out both times.
+
+A question is only a place in the string and a number of pieces. So we answer each one once and keep the answer.
 
 ### Price every piece once
 

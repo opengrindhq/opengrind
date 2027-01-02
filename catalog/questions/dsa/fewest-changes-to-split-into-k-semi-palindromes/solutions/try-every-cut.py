@@ -11,8 +11,8 @@ def minimum_changes(s: str, k: int) -> int:
                 bottom = rows - 1 - top
                 i, j = top * d + group, bottom * d + group
                 upper, lower = piece[i], piece[j]
-                if upper != lower:
-                    changes += 1
+                differ = 1 if upper != lower else 0
+                changes += differ
         return changes
 
     def piece_price(piece):

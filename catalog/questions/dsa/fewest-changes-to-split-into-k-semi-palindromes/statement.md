@@ -1,6 +1,6 @@
 You are given a string `s` of lowercase letters and an integer `k`.
 
-Cut `s` into exactly `k` pieces. Each piece is one or more letters in a row, and together the pieces make up all of `s` in order. You may change letters of a piece into other lowercase letters, one at a time, so that the piece becomes a semi-palindrome.
+Cut `s` into exactly `k` pieces. Each piece is one or more letters in a row, and together the pieces make up all of `s` in order. You may change letters of a piece into other lowercase letters, so that the piece becomes a semi-palindrome.
 
 <figure data-figure="question"></figure>
 
