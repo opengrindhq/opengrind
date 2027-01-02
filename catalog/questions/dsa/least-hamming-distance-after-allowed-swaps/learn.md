@@ -15,7 +15,7 @@ Positions linked by swaps, directly or through others, can hold their values in 
 5. In `every-order`, no swap joins positions 2 and 4. Which positions did the 20 still visit? What does that say about linked positions?
 6. So what do you need to know about the swaps, if not which ones to make?
 7. How do you find the groups when the swaps come one at a time? Show `join`, then step through it.
-8. On the last step of `join`, why does the parent of 2 change, and not the parent of 0?
+8. On the last step of `join`, position 0 is not a root. Why is it 2, its root, that gets joined to 4?
 9. Once you know the groups, what do you need to know about the source values in each one?
 10. Two positions of one group want the same value, and the group has one copy. What happens? Show `spend`, then step through it.
 11. Positions 4 and 5 both miss out. Is it for the same reason?
