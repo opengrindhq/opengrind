@@ -8,13 +8,13 @@ public:
         for (int dr = -1; dr <= 1; dr++) {
             for (int dc = -1; dc <= 1; dc++) {
                 if (dr == 0 && dc == 0) continue;
-                int r = rMove + dr, c = cMove + dc, steps = 0;
+                int r = rMove + dr, c = cMove + dc, passed = 0;
                 while (r >= 0 && r < 8 && c >= 0 && c < 8 && board[r][c] == other) {
                     r += dr;
                     c += dc;
-                    steps++;
+                    passed++;
                 }
-                if (steps > 0 && r >= 0 && r < 8 && c >= 0 && c < 8 && board[r][c] == color) return true;
+                if (passed > 0 && r >= 0 && r < 8 && c >= 0 && c < 8 && board[r][c] == color) return true;
             }
         }
         return false;

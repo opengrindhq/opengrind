@@ -1,8 +1,14 @@
-An eight by eight board is given as a grid of one-character cells. A cell is free when it holds `.`. A white stone is `W` and a black stone is `B`.
+You are given an eight by eight board as a grid of characters. `W` is a white stone, `B` is a black stone, and `.` is a free cell. Rows and columns are numbered from 0.
 
-You place a stone of `color` on the free cell at row `r_move`, column `c_move`. The move is legal when the new stone becomes one end of a straight line that runs across, down, or diagonally. The line has the new stone's color at both ends, and one or more stones of the other color between them. No cell on the line may be free.
+You place a new stone of `color` on the free cell at row `r_move`, column `c_move`. The move is legal when the new stone is one end of a line like this:
 
-Return `true` if the move is legal, and `false` otherwise.
+- The line runs straight across, down or diagonally, in either direction.
+- The other end is a stone of the same color as the new one.
+- Between the two ends there is at least one cell, and every cell between holds a stone of the other color.
+
+<figure data-figure="question"></figure>
+
+Return `true` if the move makes at least one such line, and `false` otherwise.
 
 ## Constraints
 
