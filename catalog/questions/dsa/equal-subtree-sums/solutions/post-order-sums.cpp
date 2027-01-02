@@ -22,8 +22,10 @@ public:
             TreeNode* node = order[i];
             long long left = node->left ? sums[node->left] : 0;
             long long right = node->right ? sums[node->right] : 0;
-            sums[node] = node->val + left + right;
-            if (left == node->val && right == node->val) count++;
+            long long total = left + right + node->val;
+            sums[node] = total;
+            bool passes = left == node->val && right == node->val;
+            if (passes) count++;
         }
         return count;
     }

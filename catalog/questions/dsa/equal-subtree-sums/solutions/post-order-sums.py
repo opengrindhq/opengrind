@@ -16,7 +16,9 @@ def count_equal_subtree_sums(root) -> int:
     for node in reversed(order):
         left = sums[id(node.left)] if node.left is not None else 0
         right = sums[id(node.right)] if node.right is not None else 0
-        sums[id(node)] = node.val + left + right
-        if left == node.val and right == node.val:
+        total = left + right + node.val
+        sums[id(node)] = total
+        passes = left == node.val and right == node.val
+        if passes:
             count += 1
     return count

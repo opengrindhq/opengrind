@@ -15,8 +15,10 @@ function countEqualSubtreeSums(root) {
         const node = order[i];
         const left = node.left ? sums.get(node.left) : 0;
         const right = node.right ? sums.get(node.right) : 0;
-        sums.set(node, node.val + left + right);
-        if (left === node.val && right === node.val) count++;
+        const total = left + right + node.val;
+        sums.set(node, total);
+        const passes = left === node.val && right === node.val;
+        if (passes) count++;
     }
     return count;
 }
