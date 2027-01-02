@@ -9,7 +9,9 @@ public:
         vector<int> widths(grid[0].size(), 0);
         for (const auto& row : grid) {
             for (size_t c = 0; c < row.size(); c++) {
-                widths[c] = max(widths[c], (int)to_string(row[c]).size());
+                int value = row[c];
+                int count = (int)to_string(value).size();
+                widths[c] = max(widths[c], count);
             }
         }
         return widths;

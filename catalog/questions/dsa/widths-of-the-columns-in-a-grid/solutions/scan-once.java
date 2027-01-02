@@ -3,7 +3,9 @@ class Solution {
         int[] widths = new int[grid[0].length];
         for (int[] row : grid) {
             for (int c = 0; c < row.length; c++) {
-                widths[c] = Math.max(widths[c], String.valueOf(row[c]).length());
+                int value = row[c];
+                int count = String.valueOf(value).length();
+                widths[c] = Math.max(widths[c], count);
             }
         }
         return widths;
