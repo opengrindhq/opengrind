@@ -14,7 +14,7 @@ Whether a mountain is stable depends on one height only, the one directly in fro
 4. Show `mark-first`, then step through it. Before each step, ask whether the next mountain is stable.
 5. How many times is each mark read? Is the last one read at all?
 6. So do you need to store the marks? What could you read instead?
-7. Show `look-back`, then step through it. At each step, which column meets the line, and which number is settled?
+7. Show `look-back`, then step through it. At each step, which column is compared with the line, and which number is settled?
 8. Where should the loop start, and what would go wrong one place earlier?
 9. If a height is exactly equal to the threshold, what happens to the mountain behind it?
 
