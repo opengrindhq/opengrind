@@ -1,10 +1,10 @@
-There are n cities, numbered 0 to n - 1, joined by n - 1 roads. Each road joins two different cities. Any city can reach any other one, and between any two cities there is exactly one path of roads.
+There are `n` cities, numbered 0 to `n - 1`, joined by `n - 1` two-way roads. Between any two cities there is exactly one path. City `i` has one Pokemon type, `types[i]`.
 
-City i has a Pokemon type, types[i].
+Each query `[u, v]` asks about the path from city `u` to city `v`, with both of them included. Count the different types on that path. A type that several of its cities share counts once. When `u` and `v` are the same city, the path is that city alone.
 
-Each query gives two cities u and v. Walk the path from u to v, including both ends. Count the distinct types on that path: a type that appears on several cities of the path counts once. Every query is separate.
+Return one count for each query, in the order the queries are given.
 
-Return one count per query, in the same order as the queries.
+<figure data-figure="question"></figure>
 
 ## Constraints
 

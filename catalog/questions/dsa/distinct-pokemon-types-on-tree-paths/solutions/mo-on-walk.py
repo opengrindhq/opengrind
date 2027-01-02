@@ -29,12 +29,14 @@ def count_distinct_types(n: int, roads: list[list[int]], types: list[int], queri
             stack.pop()
             tout[v] = len(walk)
             walk.append(v)
+    # up[k][v] is the city 2^k roads above v.
     LOG = max(1, n.bit_length())
     up = [parent]
     for k in range(1, LOG):
         prev = up[-1]
         up.append([prev[prev[v]] for v in range(n)])
 
+    # The city where the climbs from a and b meet.
     def lca(a, b):
         if depth[a] < depth[b]:
             a, b = b, a
@@ -58,6 +60,7 @@ def count_distinct_types(n: int, roads: list[list[int]], types: list[int], queri
     inc = [False] * n
     distinct = 0
 
+    # A city counts while the stretch holds exactly one of its two entries.
     def flip(pos):
         nonlocal distinct
         x = walk[pos]
@@ -78,11 +81,13 @@ def count_distinct_types(n: int, roads: list[list[int]], types: list[int], queri
     for j, (u, v) in enumerate(queries):
         if tin[u] > tin[v]:
             u, v = v, u
-        w = lca(u, v)
-        if w == u:
-            qs.append((tin[u], tin[v], -1, j))
-        else:
-            qs.append((tout[u], tin[v], w, j))
+        # The stretch of the walk that holds this path. Its meeting city is missing unless it is u itself.
+        meet = lca(u, v)
+        left = tin[u] if meet == u else tout[u]
+        right = tin[v]
+        extra = -1 if meet == u else meet
+        qs.append((left, right, extra, j))
+    # Sort by the block of the left end, then by the right end, up in one block and down in the next.
     block = max(1, len(walk) // max(1, int(m ** 0.5)))
     qs.sort(key=lambda q: (q[0] // block, q[1] if (q[0] // block) % 2 == 0 else -q[1]))
     answer = [0] * m

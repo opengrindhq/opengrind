@@ -65,9 +65,11 @@ public:
         for (int j = 0; j < m; j++) {
             int u = queries[j][0], v = queries[j][1];
             if (tin[u] > tin[v]) swap(u, v);
-            int w = lca(u, v);
-            if (w == u) qs[j] = {tin[u], tin[v], -1, j};
-            else qs[j] = {tout[u], tin[v], w, j};
+            int meet = lca(u, v);
+            int left = meet == u ? tin[u] : tout[u];
+            int right = tin[v];
+            int extra = meet == u ? -1 : meet;
+            qs[j] = {left, right, extra, j};
         }
         int root = 1;
         while ((root + 1) * (root + 1) <= m) root++;
