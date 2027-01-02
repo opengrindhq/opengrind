@@ -6,12 +6,14 @@ class Solution {
             for (int j = 0; j < matrix[i].length; j++) {
                 int value = matrix[i][j];
                 long cubes = 0;
-                for (int t = value; t > 0; t /= 10) {
-                    int d = t % 10;
-                    cubes += (long) d * d * d;
+                for (int rest = value; rest > 0; rest /= 10) {
+                    int digit = rest % 10;
+                    int cube = digit * digit * digit;
+                    cubes += cube;
                 }
                 if (cubes == value) {
-                    total += i * i + j * j;
+                    int added = i * i + j * j;
+                    total += added;
                     found = true;
                 }
             }

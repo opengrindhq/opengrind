@@ -9,12 +9,14 @@ function digitCubeTotal(matrix) {
         for (let j = 0; j < matrix[i].length; j++) {
             const value = matrix[i][j];
             let cubes = 0;
-            for (let t = value; t > 0; t = Math.floor(t / 10)) {
-                const d = t % 10;
-                cubes += d * d * d;
+            for (let rest = value; rest > 0; rest = Math.floor(rest / 10)) {
+                const digit = rest % 10;
+                const cube = digit * digit * digit;
+                cubes += cube;
             }
             if (cubes === value) {
-                total += i * i + j * j;
+                const added = i * i + j * j;
+                total += added;
                 found = true;
             }
         }
