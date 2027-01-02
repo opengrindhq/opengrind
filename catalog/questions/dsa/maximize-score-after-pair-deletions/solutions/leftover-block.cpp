@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -7,13 +6,15 @@ public:
     int maxScore(vector<int>& nums) {
         int total = 0;
         for (int x : nums) total += x;
-        if (nums.size() % 2 == 1) {
-            return total - *min_element(nums.begin(), nums.end());
+        int n = nums.size();
+        int size = n % 2 == 1 ? 1 : 2;  // how many elements stay at the end
+        int smallest = 0;
+        for (int start = 0; start + size <= n; start++) {
+            int end = start + size - 1;
+            int block = nums[start];
+            if (size == 2) block += nums[end];
+            if (start == 0 || block < smallest) smallest = block;
         }
-        int bestPair = nums[0] + nums[1];
-        for (size_t i = 1; i + 1 < nums.size(); i++) {
-            bestPair = min(bestPair, nums[i] + nums[i + 1]);
-        }
-        return total - bestPair;
+        return total - smallest;
     }
 };

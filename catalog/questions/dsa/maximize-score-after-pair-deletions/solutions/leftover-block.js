@@ -4,17 +4,14 @@
  */
 function maxScore(nums) {
     let total = 0;
-    let smallest = Infinity;
-    for (const x of nums) {
-        total += x;
-        smallest = Math.min(smallest, x);
+    for (const x of nums) total += x;
+    const size = nums.length % 2 === 1 ? 1 : 2;  // how many elements stay at the end
+    let smallest = 0;
+    for (let start = 0; start + size <= nums.length; start++) {
+        const end = start + size - 1;
+        let block = nums[start];
+        if (size === 2) block += nums[end];
+        if (start === 0 || block < smallest) smallest = block;
     }
-    if (nums.length % 2 === 1) {
-        return total - smallest;
-    }
-    let bestPair = nums[0] + nums[1];
-    for (let i = 1; i + 1 < nums.length; i++) {
-        bestPair = Math.min(bestPair, nums[i] + nums[i + 1]);
-    }
-    return total - bestPair;
+    return total - smallest;
 }
