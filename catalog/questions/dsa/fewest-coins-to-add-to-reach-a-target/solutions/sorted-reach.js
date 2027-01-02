@@ -1,16 +1,20 @@
 function fewestCoinsToAdd(coins, target) {
-  const sorted = [...coins].sort((a, b) => a - b);
+  const ordered = [...coins].sort((a, b) => a - b);
+  // Every amount from 1 up to `reach` can be made.
   let reach = 0;
   let added = 0;
   let i = 0;
   while (reach < target) {
-    if (i < sorted.length && sorted[i] <= reach + 1) {
-      reach += sorted[i];
+    const missing = reach + 1;
+    let coin;
+    if (i < ordered.length && ordered[i] <= missing) {
+      coin = ordered[i];
       i++;
     } else {
-      reach += reach + 1;
+      coin = missing;
       added++;
     }
+    reach += coin;
   }
   return added;
 }
