@@ -36,15 +36,15 @@ public:
         if (dist[pr][pc] < 0) return -1;
         // Leg two: mark the cells reachable from P going only down or right.
         vector<vector<bool>> reach(n, vector<bool>(m, false));
-        for (int r = pr; r < n; r++)
-            for (int c = pc; c < m; c++) {
-                if (grid[r][c] == '#') continue;
-                if (r == pr && c == pc) {
-                    reach[r][c] = true;
+        for (int row = pr; row < n; row++)
+            for (int col = pc; col < m; col++) {
+                if (grid[row][col] == '#') continue;
+                if (row == pr && col == pc) {
+                    reach[row][col] = true;
                 } else {
-                    bool fromAbove = r > pr && reach[r - 1][c];
-                    bool fromLeft = c > pc && reach[r][c - 1];
-                    reach[r][c] = fromAbove || fromLeft;
+                    bool fromAbove = row > pr && reach[row - 1][col];
+                    bool fromLeft = col > pc && reach[row][col - 1];
+                    reach[row][col] = fromAbove || fromLeft;
                 }
             }
         if (!reach[er][ec]) return -1;

@@ -3,8 +3,7 @@ from collections import deque
 
 def min_journey(grid: list[list[str]]) -> int:
     n, m = len(grid), len(grid[0])
-    # Where each letter is. Only the entries for S, P and D are used.
-    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m)}
+    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m) if grid[r][c] in 'SPD'}
     sr, sc = spots['S']
     pr, pc = spots['P']
     er, ec = spots['D']
@@ -27,16 +26,16 @@ def min_journey(grid: list[list[str]]) -> int:
 
     # Leg two: mark the cells reachable from P going only down or right.
     reach = [[False] * m for _ in range(n)]
-    for r in range(pr, n):
-        for c in range(pc, m):
-            if grid[r][c] == '#':
+    for row in range(pr, n):
+        for col in range(pc, m):
+            if grid[row][col] == '#':
                 continue
-            if r == pr and c == pc:
-                reach[r][c] = True
+            if row == pr and col == pc:
+                reach[row][col] = True
             else:
-                from_above = r > pr and reach[r - 1][c]
-                from_left = c > pc and reach[r][c - 1]
-                reach[r][c] = from_above or from_left
+                from_above = row > pr and reach[row - 1][col]
+                from_left = col > pc and reach[row][col - 1]
+                reach[row][col] = from_above or from_left
     if not reach[er][ec]:
         return -1
     # Every route down and right from P to D has this same length.

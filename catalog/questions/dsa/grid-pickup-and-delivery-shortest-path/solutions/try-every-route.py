@@ -1,7 +1,6 @@
 def min_journey(grid: list[list[str]]) -> int:
     n, m = len(grid), len(grid[0])
-    # Where each letter is. Only the entries for S, P and D are used.
-    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m)}
+    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m) if grid[r][c] in 'SPD'}
     trail = []  # the cells on the route being walked, in order
     best = -1  # the fewest steps of any finished route on this leg
 
@@ -10,6 +9,7 @@ def min_journey(grid: list[list[str]]) -> int:
         trail.append((r, c))
         if grid[r][c] == goal:
             length = len(trail) - 1
+            route = trail[:]  # the finished route
             if best < 0 or length < best:
                 best = length
         else:

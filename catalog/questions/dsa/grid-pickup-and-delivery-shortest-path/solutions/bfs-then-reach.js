@@ -27,15 +27,15 @@ function minJourney(grid) {
     if (dist[pr][pc] < 0) return -1;
     // Leg two: mark the cells reachable from P going only down or right.
     const reach = Array.from({ length: n }, () => new Array(m).fill(false));
-    for (let r = pr; r < n; r++) {
-        for (let c = pc; c < m; c++) {
-            if (grid[r][c] === '#') continue;
-            if (r === pr && c === pc) {
-                reach[r][c] = true;
+    for (let row = pr; row < n; row++) {
+        for (let col = pc; col < m; col++) {
+            if (grid[row][col] === '#') continue;
+            if (row === pr && col === pc) {
+                reach[row][col] = true;
             } else {
-                const fromAbove = r > pr && reach[r - 1][c];
-                const fromLeft = c > pc && reach[r][c - 1];
-                reach[r][c] = fromAbove || fromLeft;
+                const fromAbove = row > pr && reach[row - 1][col];
+                const fromLeft = col > pc && reach[row][col - 1];
+                reach[row][col] = fromAbove || fromLeft;
             }
         }
     }

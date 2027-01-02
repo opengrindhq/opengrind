@@ -4,8 +4,7 @@ from collections import deque
 def min_journey(grid: list[list[str]]) -> int:
     # Wrong on purpose: the loaded leg gets the same four-way search as the first leg.
     n, m = len(grid), len(grid[0])
-    # Where each letter is. Only the entries for S, P and D are used.
-    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m)}
+    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m) if grid[r][c] in 'SPD'}
 
     def distances(start):
         dist = [[-1] * m for _ in range(n)]

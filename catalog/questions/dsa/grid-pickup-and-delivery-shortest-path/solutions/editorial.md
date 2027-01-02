@@ -8,11 +8,9 @@ The picture below does this on the fourth example. Each step is one finished rou
 
 <figure data-figure="every-route"></figure>
 
-It is correct, because no useful route is skipped. But look at how alike the routes are. They walk the same cells again and again.
+It is correct, because no useful route is skipped. But the first route found took 6 steps when 2 were enough. We can't stop early, so we must walk them all.
 
 On an open 6 by 6 grid there are already over a million routes from corner to corner. Each cell offers up to three ways on, so the time can grow like O(3^(NM)). The space is O(NM), for the cells on the current route.
-
-Look at the last three routes too. All the loaded ones had the same length. We will use that.
 
 ## Search the first leg, sweep the second
 
@@ -20,7 +18,7 @@ Look at the last three routes too. All the loaded ones had the same length. We w
 
 To do that, keep the cells that still have to be looked at in a queue, a line where the first in is the first out. Take the front cell. Each open neighbour without a number gets one step more, and joins the back.
 
-The picture below shows it. Watch the numbers grow away from S.
+The picture below shows it on the same example. Watch the numbers grow away from S.
 
 <figure data-figure="count-outward"></figure>
 
@@ -38,7 +36,7 @@ To answer it, sweep the cells row by row, starting at P. A cell can be reached i
 
 <figure data-figure="sweep-loaded"></figure>
 
-If D can't be reached, return -1. If it can, add the two legs. Here that is 5 + 4 = 9. Reusing the answers of earlier cells like this is dynamic programming.
+If D can't be reached, return -1. If it can, add the two legs. Here that is 2 + 3 = 5. Reusing the answers of earlier cells like this is dynamic programming.
 
 ### Two ways to get it wrong
 
