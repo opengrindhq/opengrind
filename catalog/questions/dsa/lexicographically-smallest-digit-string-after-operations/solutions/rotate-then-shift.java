@@ -4,15 +4,15 @@ class Solution {
         int step = gcd(b, n);
         int unit = gcd(a, 10);
         String best = null;
-        for (int r = 0; r < n; r += step) {
-            String rotated = s.substring(n - r) + s.substring(0, n - r);
-            for (int c0 = 0; c0 < 10; c0 += unit) {
+        for (int turn = 0; turn < n; turn += step) {
+            String rotated = s.substring(n - turn) + s.substring(0, n - turn);
+            for (int evenAdd = 0; evenAdd < 10; evenAdd += unit) {
                 // Only an odd rotation can move a digit from an even position to an odd one.
-                if (b % 2 == 0 && c0 != 0) continue;
-                for (int c1 = 0; c1 < 10; c1 += unit) {
+                if (b % 2 == 0 && evenAdd != 0) continue;
+                for (int oddAdd = 0; oddAdd < 10; oddAdd += unit) {
                     char[] cand = new char[n];
                     for (int i = 0; i < n; i++) {
-                        int shift = (i % 2 == 0) ? c0 : c1;
+                        int shift = (i % 2 == 0) ? evenAdd : oddAdd;
                         cand[i] = (char) ('0' + (rotated.charAt(i) - '0' + shift) % 10);
                     }
                     String text = new String(cand);
