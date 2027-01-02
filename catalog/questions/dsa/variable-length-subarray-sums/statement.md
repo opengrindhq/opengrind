@@ -4,6 +4,8 @@ For each position `i`, build a window that ends at `i` and includes `i`. The win
 
 Add up the values inside each window, then add those window sums together. Return the total.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 100`
