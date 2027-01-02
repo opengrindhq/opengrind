@@ -19,8 +19,8 @@ class Solution {
         Arrays.sort(order, (a, b) -> count[a] != count[b] ? Long.compare(count[b], count[a]) : Integer.compare(a, b));
         int[] answer = new int[m];
         for (int cost = 1; cost <= m; cost++) {
-            int candy = order[cost - 1];
-            answer[candy - 1] = cost;
+            int pick = order[cost - 1];
+            answer[pick - 1] = cost;
         }
         return answer;
     }

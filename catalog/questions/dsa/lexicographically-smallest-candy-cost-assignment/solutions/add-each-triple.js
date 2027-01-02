@@ -10,8 +10,9 @@ function candyCosts(m, triples) {
     order.sort((a, b) => count[b] - count[a] || a - b);
     const answer = new Array(m).fill(0);
     for (let cost = 1; cost <= m; cost++) {
-        const candy = order[cost - 1];
-        answer[candy - 1] = cost;
+        const pick = order[cost - 1];
+        const times = count[pick]; // how often this candy is bought
+        answer[pick - 1] = cost;
     }
     return answer;
 }

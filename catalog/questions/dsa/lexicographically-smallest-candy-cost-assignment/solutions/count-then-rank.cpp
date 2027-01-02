@@ -28,8 +28,8 @@ public:
         });
         vector<int> answer(m);
         for (int cost = 1; cost <= m; cost++) {
-            int candy = order[cost - 1];
-            answer[candy - 1] = cost;
+            int pick = order[cost - 1];
+            answer[pick - 1] = cost;
         }
         return answer;
     }

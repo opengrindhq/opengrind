@@ -6,6 +6,7 @@ def candy_costs(m: int, triples: list[list[int]]) -> list[int]:
     # Most bought first, and the lower number first when two are bought equally often.
     order = sorted(range(1, m + 1), key=lambda candy: (-count[candy], candy))
     answer = [0] * m
-    for cost, candy in enumerate(order, 1):
-        answer[candy - 1] = cost
+    for cost, pick in enumerate(order, 1):
+        times = count[pick]  # how often this candy is bought
+        answer[pick - 1] = cost
     return answer
