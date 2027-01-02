@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  Design web analytics for website owners. They add your script to their pages and see visits and visitors per day, with top pages, sources, countries, campaigns and devices, and can filter by any mix.
+  The dashboard is at most two minutes old. At peak, {{peak_visits}} arrive. You may store nothing that identifies a person.
+plan:
+- part: 'Scope: what a visit is, and what may be stored'
+  minutes: 5
+- part: One signal, and a count per page per day
+  minutes: 7
+- part: Every panel, then any filter
+  minutes: 8
+- part: The busiest hour, a stopped store and a crash
+  minutes: 14
+- part: Counting people without knowing them
+  minutes: 11
+checkpoints:
+- id: we-are-down
+  case: Your servers are down for an hour. What does a reader of Crumb notice?
+  passes: Nothing. The page opens as before, and the visits of that hour are missing.
+  steps: [one-signal]
+  hints:
+  - What does the page wait for?
+  - The script runs after the page has loaded.
+  - Send one request in the background, without waiting for the answer and without trying again.
+- id: email-in-link
+  case: A link ends in "?campaign=spring&email=leo@mail.example". Where does the email end up?
+  passes: Nowhere. It's dropped in memory, because it isn't on the list of fields we keep.
+  steps: [trim]
+  hints:
+  - When is the request first written down?
+  - Is there a list of what to drop, or of what to keep?
+  - Keep the path and the campaign, and drop everything else before saving.
+- id: month-open
+  case: The owner of the busiest site opens last month, with {{month_visits}} in it. How many rows do you read for the top pages?
+  passes: '{{month_rows}}, one per page per day. It doesn''t depend on the number of visits.'
+  steps: [day-rows]
+  hints:
+  - Can the adding up happen earlier?
+  - How many different answers does one page have in one day?
+  - Keep one count per page per day, and add one as each visit comes in.
+- id: two-filters
+  case: Your panels say Portugal 3 and spring 3, out of 5 visits. Can you show how many were both?
+  passes: Yes, 2. There's a count for each combination that happened, and a filter adds up the rows that match.
+  steps: [filters, panels]
+  hints:
+  - Could the answer be 1? Could it be 3?
+  - Two totals don't say how much they overlap.
+  - Keep one row for each combination of page, source, country, campaign and device.
+- id: peak-writes
+  case: '{{peak_visits}} arrive, and your store takes {{store_inserts}} on a machine. How many writes does it see?'
+  passes: A few a second. Visits are added up in memory for about half a minute and written as one batch.
+  steps: [batches]
+  hints:
+  - How large can one write be?
+  - A thousand visits to one page can be one row.
+  - Count in memory, then write every count in one batch.
+- id: store-down
+  case: The store stops for {{outage_min}} at the busiest hour. How many visits do you lose?
+  passes: None. They wait on a log that keeps {{log_days}}, and counting goes on from the same place afterwards.
+  steps: [log]
+  hints:
+  - Where is a visit before it has been counted?
+  - Memory fills up, and a crash empties it.
+  - Save each visit on a log first, and count what you read from it.
+- id: answer-lost
+  case: A server puts a visit on the log, and the answer gets lost. It sends the visit again. Does it count twice?
+  passes: No. The log numbers each server's records, and drops one it already has.
+  steps: [log]
+  hints:
+  - How could the log know it has seen this one?
+  - The sender can number what it sends.
+  - Number each server's records, and have the log drop a repeat.
+- id: dies-after-write
+  case: The program that counts writes 40 visits to /sourdough, then crashes before noting how far it had read. What does the dashboard say?
+  passes: 40. The counts and the place in the log were saved in one step, so the next one starts after them.
+  steps: [same-batch]
+  hints:
+  - Where does the replacement start reading?
+  - There's a gap between two writes.
+  - Save the counts and the place together, and ask the store where to start.
+- id: old-one-wakes
+  case: A program that counts hangs, is replaced, and then wakes up with its old batch. What happens to that batch?
+  passes: The store refuses it, because the saved place has already moved past its start.
+  steps: [same-batch]
+  hints:
+  - How can the store tell this batch is old?
+  - Each batch says where it starts in the log.
+  - Accept a batch only if it starts at the saved place.
+- id: ten-behind
+  case: Counting is ten minutes behind, and the owner has just sent a newsletter. What does the dashboard show?
+  passes: The older numbers, with the time they reach, such as "as of 10:15". And someone on your side has been called.
+  steps: [as-of]
+  hints:
+  - How would the owner tell "nobody came" from "not counted yet"?
+  - You know how far each reader has got.
+  - Save the time reached with each batch, and print it on the dashboard.
+- id: known-address
+  case: Someone has a copy of your store and knows Leo's IP address. Can they find out what Leo read last week?
+  passes: No. The address was mixed with a daily secret that has been deleted, so there's nothing to compare with.
+  steps: [daily-token, trim]
+  hints:
+  - Can they hash the address themselves?
+  - What did you mix in, and where is it now?
+  - Use a secret that's new every day, and delete it when the day ends.
+- id: one-reader-two-pages
+  case: A filter matches two rows with 1 visitor each, and both are Leo. What number do you show?
+  passes: 1. Each row keeps a small grid of who came, and the filter joins the grids.
+  steps: [visitor-sketch, daily-token]
+  hints:
+  - Can counts of people be added up?
+  - Each row needs something that can be joined with another row's.
+  - Keep a HyperLogLog in each row, and take the larger number in each cell.
+- id: month-visitors
+  case: The owner asks how many different people came in March. What do you answer?
+  passes: That we can't tell. We can show each day's visitors, or the days added up and labelled as such.
+  steps: [visitor-sketch, daily-token]
+  hints:
+  - What is Leo's token on two different days?
+  - Joining two days' grids counts him twice.
+  - Show daily visitors added up, and say on the dashboard that that's what it is.
+- id: one-from-malta
+  case: An owner filters to one page and one country, and one visitor is left. What do you show?
+  passes: '"Fewer than 5". A count of one can point at a person the owner knows.'
+  steps: [small-groups]
+  hints:
+  - Could the owner guess who it is?
+  - Nothing you stored names anyone, and it still gives them away.
+  - Hide results that cover too few visitors, and round small numbers.
+self_check:
+  mid:
+  - I asked what a visit is, and what may be stored.
+  - The owner's page never waits for us.
+  - I kept a count per page per day, and one for each source, country and campaign.
+  - I never wrote an IP address to disk.
+  - I added up in memory before writing.
+  senior:
+  - I kept a count per combination, and sized a filter on the busiest site.
+  - I saved visits on a log before counting them.
+  - I saved the counts and the place in the log in one step.
+  - I counted visitors with a secret that's deleted each day.
+  staff:
+  - I added up every wait, with a crash in it, against the two minutes.
+  - I showed owners how old their numbers are.
+  - I joined visitors across rows with a small grid, and said why days can't be joined.
+  - I hid counts that point at one person.
+  - I said what fake visits can still do.
+variants:
+- id: custom-events
+  title: Clicks and purchases too
+  change: Owners also want to count things that happen on a page, such as a click on "Order". Each has a name the owner chooses, and a price. What new rows do you keep, and how do you stop a million different names?
+- id: right-now
+  title: How many people are here right now
+  change: Add a number to the dashboard that says how many visitors were active in the last five minutes, at most ten seconds old. What changes, and can it share the same counts?
+- id: three-steps
+  title: From a recipe to an order
+  change: Owners want to know how many visitors opened a recipe, then the shop, then the order page, in that order and on one day. What can your stored counts answer, and what would you have to keep for longer?

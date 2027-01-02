@@ -1,0 +1,223 @@
+# The interviewer's notes for Web Analytics, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design web analytics. Website owners add something of ours to their pages, and then see their visits, where the visitors
+  came from, and their most popular pages. Visitors' privacy comes first, so we may store nothing that identifies a person. Where would you start?
+clarifications:
+- ask: What counts as a visit?
+  answer: One page opened. Two pages opened by the same person are two visits.
+- ask: Do owners want to know how many different people came?
+  answer: Yes, visitors per day. An estimate within about 1% is fine on a big site.
+- ask: May we recognise a visitor at all?
+  answer: Within one day, on one site, yes. Not on another day, and not on another site. Nothing you store may lead back to a person.
+- ask: How current must the dashboard be?
+  answer: Within two minutes. And it should say how old its numbers are.
+  shows: question
+- ask: Which filters can owners use?
+  answer: Any mix of page, source, country, campaign and device, over the last {{combo_months}}.
+- ask: How many visits do we get?
+  answer: About {{visits_day}} over all sites, and {{peak_visits}} at peak.
+- ask: How big is the busiest site?
+  answer: '{{busy_visits}}, from {{busy_visitors}}, on {{busy_pages}}. That makes {{busy_combos}}, if you keep one for each different mix of page, source, country, campaign and device.'
+- ask: Must every visit be counted?
+  answer: No. Some browsers block the script, and that's fine. But one visit must not count twice.
+- ask: Whose midnight ends a day?
+  answer: The site's own. Each owner sets a time zone.
+- ask: What should happen to an owner's page when we're down?
+  answer: Nothing. It must open as fast as before.
+- ask: What can our stores take?
+  answer: >-
+    A plain database adds up about {{row_scan_rate}}. One built for adding up large tables reads about {{combo_scan_rate}}, but takes only
+    about {{store_inserts}} on a machine, each as large as you like.
+- ask: Do we track anything besides pages, such as clicks or purchases?
+  answer: Not now. Only pages opened.
+path:
+- phase: Scope, and what may be stored
+  minutes: 5
+  steps: []
+- phase: 'A first design: one signal, what we keep, a month at once'
+  minutes: 7
+  steps:
+  - one-signal
+  - trim
+  - day-rows
+- phase: 'What owners ask: every panel, then any filter'
+  minutes: 8
+  steps:
+  - panels
+  - filters
+- phase: 'The busiest hour, a stopped store, a crash, and how old it is'
+  minutes: 14
+  steps:
+  - batches
+  - log
+  - same-batch
+  - as-of
+- phase: Counting people without knowing them
+  minutes: 11
+  steps:
+  - daily-token
+  - visitor-sketch
+probes:
+- step: one-signal
+  first: How do we find out that a page was opened?
+  push:
+  - What does the owner's page do when our servers are slow?
+  good: A script sends one request in the background and never waits or retries. Names what is lost, such as browsers that block it.
+- step: trim
+  first: Walk me through one request. What exactly do you write down?
+  push:
+  - The page's address has someone's email in it. What happens to that? And if it's in the path?
+  - Where else could an IP address end up on disk?
+  good: >-
+    Trims in memory before saving, from a list of fields to keep. Turns the IP address into a country on our own server. Hides path parts that look like an email or a long id. Thinks of the web server's and the
+    load balancer's own request records, and of backups.
+- step: day-rows
+  first: An owner opens the dashboard for a month of the busiest site. What does it read?
+  push:
+  - What can you no longer answer?
+  good: >-
+    Sees that {{month_visits}} take {{month_scan}} to add up, and keeps a count per page per day, {{month_rows}} a month. Says that a question nobody counted can't be asked later.
+- step: filters
+  first: An owner wants visits from Portugal on one campaign. Can your data answer that?
+  push:
+  - And a filter on three things at once?
+  - How many rows is that on the busiest site, and how long does a filter take?
+  good: >-
+    Sees that two totals can't say how much they overlap, and keeps a count per combination that happened. Sizes it at {{combo_month}} a month, and {{combo_scan}} to add up in a
+    store that reads only some columns. Keeps the small totals for the first screen.
+- step: batches
+  first: At peak we get {{peak_visits}}. What does your store see?
+  push:
+  - One site gets a large part of that. Does its total become a problem?
+  good: >-
+    Counts in memory for about {{batch_s}} and writes one large batch, so the store sees a few writes a second. Sees that a row updated in place takes only about {{row_rate}}, against {{busy_site_rate}} on
+    the busiest site.
+- step: log
+  first: Your store stops for {{outage_min}} at the busiest hour. What happens to the visits?
+  push:
+  - Why not simply count on the servers that take the requests?
+  - How do you split the work among the programs that count?
+  - The store is back after {{outage_min}}. How long until the dashboard is current again?
+  good: >-
+    Saves each visit before counting it, and reads on from the same place afterwards. Splits by site, so one site's visits meet in one place, and checks that the busiest site's {{busy_site_rate}} fits the {{aggregator_rate}}
+    that one reader takes. Handles a record sent twice after a lost answer. Runs the readers at half load, so they catch up in about {{catch_up_min}}.
+- step: same-batch
+  first: The program that counts has written its numbers, and then it crashes. What does its replacement do?
+  push:
+  - What if the first one wasn't dead, only stuck?
+  good: Saves the counts and how far it had read in one step, and starts from there. A late write from the old one is refused, because the place has moved on.
+- step: as-of
+  first: An owner opens a page now. When does the dashboard show it, at the latest?
+  push:
+  - Counting has fallen ten minutes behind. What does the owner see?
+  good: >-
+    Adds up every wait at its slowest, {{normal_age}} and {{crash_age}} with a crash, against {{promise_s}}. Shows the time the numbers reach, and is called when the gap passes {{lag_alert_s}}.
+- step: daily-token
+  first: The same person opens two pages. How do you count one visitor?
+  push:
+  - I know someone's IP address. Can I find them in your data?
+  - How does every server come up with the same answer for one person?
+  good: >-
+    Hashes the address, the browser and the site with a secret that is new every day and deleted afterwards. Knows that a bare hash can be tried for all {{ipv4_addresses}} in {{try_all}}. Keeps the secret in memory, in one
+    small service, and says where the count is wrong.
+- step: visitor-sketch
+  first: Two rows match a filter, and each has one visitor. How many people is that?
+  push:
+  - What does each row have to keep?
+  - Can you tell me how many different people came this month?
+  good: >-
+    One or two, and only a set or a summary that joins can say. Sizes the set at {{token_list_bytes}} a day for the busiest site, and uses a small grid that joins by taking the larger of each cell. Keeps short lists for small rows. Says that a
+    month can only be daily visitors added up.
+- step: small-groups
+  first: An owner filters until one visitor is left. Is that a problem?
+  good: Yes, the owner may know who it is. Shows "fewer than 5" for small results, and rounds small numbers so that subtracting two answers says little.
+- step: whose-day
+  first: Sites sit in many time zones. When does a day end, and what else ends with it?
+  good: At the site's own midnight. The day's secret ends then too, so there is one for each time zone.
+- step: fake-visits
+  first: What stops someone from sending you a million visits that never happened?
+  good: Drops bots that say so, limits each address in memory only, and caps the different pages a site can have in a day. Admits it can't be stopped completely.
+- step: big-site
+  first: One site has ten times its usual traffic. What breaks?
+  good: At {{surge_rate}} it still fits one reader, which takes {{aggregator_rate}}, but with only {{surge_spare}} to spare, so a crash takes about {{surge_catch_min}} to catch up from. Splits the site by page before that, and puts the parts together when read.
+- step: store-lost
+  first: You find on Monday morning that visits without a campaign haven't been counted since Friday evening. What can you do?
+  good: Reads the saved visits again from Friday evening, on extra machines, and starts at once because they are kept only {{log_days}}. Adds just the skipped visits, once. Knows that swapping in a fresh count needs the whole day, and part of Friday is gone.
+wrong_roads:
+- says: Save every visit in full, and clean it up later
+  exposes: IP addresses and emails are on disk for a day, and in backups after that.
+  shows: visit-row
+- says: Work a filter out from two totals
+  exposes: Portugal 3 and spring 3 out of 5 visits fit an overlap of 1, 2 or 3.
+  shows: five-visits@totals
+- says: Write each visit straight to the store
+  exposes: It takes {{store_machines}} to take the peak, one visit at a time.
+- says: Note how far you read before or after writing the counts
+  exposes: A crash between the two either loses a batch or counts it twice.
+  shows: crash-twice
+- says: Hash the IP address and store that
+  exposes: Someone can hash every address there is in {{try_all}}, and match them.
+- says: Keep an id in the visitor's browser
+  exposes: It follows one person for months, which the rule forbids.
+- says: Add up the visitors of each page
+  exposes: Someone who read two pages counts twice.
+  shows: five-visits@visits
+levels:
+  mid: >-
+    Sends one request from a script and never makes the page wait. Keeps a count per page per day, and one per source, country and campaign. Drops the IP address. Adds up in
+    memory before writing, once asked what the store takes.
+  senior: >-
+    Keeps a count per combination for filters, and sizes it. Saves visits on a log before counting, and saves the counts with the place reached. Counts visitors with a daily secret that is deleted,
+    and knows that visitor counts can't be added up.
+  staff: >-
+    Decides what may be stored before designing. Adds up every wait, with a crash in it, and shows how old the numbers are. Joins visitors across any filter with a small summary, sizes it, and says what it can't
+    answer. Raises counts of one, each site's midnight, and fake visits.
+rubric:
+- dimension: requirements
+  strong: Asks what a visit is, whether people are counted, what may be stored, how current it must be, and which filters combine.
+  weak: Starts drawing, and never asks what "identifies a person" means.
+  level:
+    mid: Asks what a visit is and how current the dashboard must be.
+    senior: Asks whether a visitor may be recognised, and for how long.
+    staff: Turns the privacy rule into a list of what is written, before designing.
+- dimension: estimation
+  strong: Uses each number to decide something, such as the month's rows, a filter's rows, the peak against the store's writes, and the sum of waits.
+  weak: Works out a year of storage that decides nothing.
+  level:
+    mid: Compares the peak with what the store takes.
+    senior: Sizes the combinations and the time a filter takes.
+    staff: Adds up the slowest waits with a crash in them, and sizes the visitor summaries.
+- dimension: architecture
+  strong: A script, servers that trim, a log split by site, programs that count in memory, and a store that holds totals, combinations and the place reached.
+  weak: One table of raw visits that every dashboard reads.
+  level:
+    mid: Reaches daily counts and batched writes with some help.
+    senior: Puts a log before the counting, splits it by site, and separates dashboards from collection.
+    staff: Also places the daily secret, the time shown to owners and the alarm, each tied to a need.
+- dimension: deepDive
+  strong: Shows why two totals can't answer a filter, why visitor counts can't be added, and how a crash can count a batch twice.
+  weak: Names a summary for counting people without saying why it can be joined.
+  level:
+    mid: Sees the overlap problem once shown a case.
+    senior: Finds the double count after a crash, and fixes it in one step.
+    staff: Explains how the summaries join, why days can't be joined, and how the daily secret works with time zones.
+- dimension: tradeoffs
+  strong: 'Says what each choice gives up: questions nobody counted, half a minute of delay, exact visitors, visitors for a month.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay that adding up in memory brings.
+    senior: Weighs keeping every visit against keeping counts, and picks one with a reason.
+    staff: Says what privacy costs the owner, and would tell them so.
+- dimension: communication
+  strong: Starts from one number on the dashboard, and adds a part for each new question.
+  weak: Lists products, and can't say what each is for.
+  level:
+    mid: Explains each part when asked.
+    senior: Follows one visit through the design without being asked.
+    staff: Keeps time for the visitor count, the hardest part, and leads there.
+notes: >-
+  Save at least ten minutes for counting people. It's where candidates differ most, and it depends on the rest. Don't say how to do it. If they propose an id in the browser, ask what it knows about the person next month.
+  If they hash the IP address alone, ask whether someone who knows an address could find it. A filter worked out from two totals, and visitors added up across rows, both fail; neither "could work". A candidate who keeps every trimmed visit in a
+  fast store, and counts on reading, has a workable design. Ask what a month of the busiest site costs on each open, and what it shows about one visitor. Listen for where the IP address is ever written, including request records.
+  Exact visitor sets are right but large; ask for the size. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.
