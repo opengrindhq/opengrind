@@ -22,7 +22,8 @@ public:
                 times = stoll(s.substr(i + 1, end - i - 1));
                 i = end + 1;
             }
-            freq[letter - 1] += times;
+            int spot = letter - 1;
+            freq[spot] += times;
         }
         return freq;
     }

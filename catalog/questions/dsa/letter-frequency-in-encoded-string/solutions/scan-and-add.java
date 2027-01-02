@@ -17,7 +17,8 @@ class Solution {
                 times = Long.parseLong(s.substring(i + 1, end));
                 i = end + 1;
             }
-            freq[letter - 1] += times;
+            int spot = letter - 1;
+            freq[spot] += times;
         }
         return freq;
     }

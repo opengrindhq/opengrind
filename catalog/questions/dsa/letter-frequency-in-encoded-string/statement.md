@@ -1,8 +1,12 @@
-A string holds a code for a message. Read the code from left to right to recover the letters.
+A string `s` is the code for a message made of the letters A to Z. Read it from left to right to recover the letters.
 
-A letter code is either a single digit from 1 to 9, which stands for the letters A to I, or a number from 10 to 26 followed by `#`, which stands for the letters J to Z. So `1` is A, `9` is I, `10#` is J and `26#` is Z.
+- A digit from `1` to `9` stands for a letter from A to I. So `1` is A and `9` is I.
+- A number from `10` to `26` followed by `#` stands for a letter from J to Z. So `10#` is J and `26#` is Z.
+- Either kind of code may be followed by a repeat marker `[k]`. Its letter then appears `k` times in total. Without a marker, it appears once.
 
-A letter code may be followed by a repeat marker `[k]`, where `k` is a whole number. The letter just before the marker appears `k` times in the message. A letter code with no marker appears once. A marker only ever applies to the letter code directly before it.
+A marker applies only to the letter code directly before it. The same letter may be coded in several places.
+
+<figure data-figure="question"></figure>
 
 Return a list of 26 integers. Element 0 is how many times A appears in the message, element 1 is how many times B appears, and so on up to element 25 for Z. Do not build the message itself, because it can be far too long to hold in memory.
 
