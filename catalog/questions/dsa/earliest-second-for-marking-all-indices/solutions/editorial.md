@@ -25,7 +25,7 @@ So try second 1, then 2, and stop at the first that passes. A second by which so
 
 One check reads up to m seconds and sorts n marks. There can be m checks, so this takes O(m × (m + n log n)) time. The last listings and the marks take O(n) space.
 
-A value can be a billion, and two thousand of them add up to 2 trillion. Use a 64-bit sum in C++ and Java.
+A value can be a billion, and two thousand of them add up to 2 trillion. This check stops once the sum passes the free seconds, but a 64-bit sum in C++ and Java keeps it safe without relying on that.
 
 ## Binary search on the second with a work check
 
