@@ -1,11 +1,13 @@
-A word is a string of lowercase letters. A substring is a non-empty stretch of consecutive letters in the word. Two substrings at different positions count as different, even when they spell the same letters.
+You are given a word of lowercase letters and a number `k`. Count its complete substrings.
 
-A substring is complete when both of these hold:
+A substring is a non-empty run of neighbouring letters in the word. It is complete when both of these hold:
 
-- Every letter in it appears exactly `k` times.
+- Every letter in it appears exactly `k` times in it.
 - Any two neighbouring letters in it are at most 2 apart in the alphabet. So `b` and `d` may sit next to each other, but `a` and `d` may not.
 
-Return how many complete substrings the word has.
+<figure data-figure="question"></figure>
+
+Substrings at different positions count separately, even when they spell the same letters. Return how many are complete, or 0 if none is.
 
 ## Constraints
 
