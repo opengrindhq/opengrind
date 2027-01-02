@@ -4,13 +4,16 @@
  * @return {string}
  */
 function stringHash(s, k) {
-    let result = "";
+    const result = [];
     for (let start = 0; start < s.length; start += k) {
         let total = 0;
         for (let i = start; i < start + k; i++) {
-            total += s.charCodeAt(i) - 97;
+            const value = s.charCodeAt(i) - 97;
+            total += value;
         }
-        result += String.fromCharCode(97 + (total % 26));
+        const rest = total % 26;
+        const letter = String.fromCharCode(97 + rest);
+        result.push(letter);
     }
-    return result;
+    return result.join("");
 }

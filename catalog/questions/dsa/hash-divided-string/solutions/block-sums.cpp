@@ -8,9 +8,12 @@ public:
         for (int start = 0; start < (int)s.size(); start += k) {
             int total = 0;
             for (int i = start; i < start + k; i++) {
-                total += s[i] - 'a';
+                int value = s[i] - 'a';
+                total += value;
             }
-            result += (char)('a' + total % 26);
+            int rest = total % 26;
+            char letter = 'a' + rest;
+            result += letter;
         }
         return result;
     }
