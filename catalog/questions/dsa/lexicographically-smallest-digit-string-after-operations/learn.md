@@ -22,9 +22,9 @@ Any chain of moves ends as one rotation, one amount added to the even positions,
 ## Traps
 
 - **Never shifting the even positions.** Ask: "After one rotation by 1, where is the first digit?" Let them run `shift-after-rotate`.
-- **Shifting the even positions when `b` is even.** Ask which positions a digit can visit when it moves two places at a time. Let them run `example-2`, which expects `1032`.
+- **Shifting the even positions when b is even.** Ask which positions a digit can visit when it moves two places at a time. Let them run `example-2`, which expects 1032.
 - **Trying every rotation.** Ask which rotations come up when 4 digits rotate by 2. Let them run `mixed-typical`, where a full list of rotations finds a string nobody can reach.
-- **Only taking moves that shrink the string.** Let them run `example-1`. It stops at `0041`, but the answer is `0016`.
+- **Only taking moves that shrink the string.** Let them run `example-1`. It stops at 0041, but the answer is 0016.
 
 ## Prerequisites
 
