@@ -13,12 +13,13 @@ def smallest_word(str1: str, str2: str) -> str:
                 word[p] = str2[j]
                 fixed[p] = True
     for i in range(n):
-        if str1[i] == "F" and word[i:i + m] == list(str2):
-            for p in range(i, i + m):
-                if not fixed[p]:
-                    word[p] = "b"
-                    fixed[p] = True
-                    break
-            else:
+        window = "".join(word[i:i + m])
+        if str1[i] == "F" and window == str2:
+            first = i
+            while first < i + m and fixed[first]:
+                first += 1
+            if first == i + m:
                 return ""
+            word[first] = "b"
+            fixed[first] = True
     return "".join(word)
