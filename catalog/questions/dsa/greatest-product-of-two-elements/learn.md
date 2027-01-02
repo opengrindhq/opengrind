@@ -22,7 +22,7 @@ The answer is a value in the array, and its factors come in pairs. The smaller f
 
 - **Using one element twice.** Ask: "Where does the second 7 come from?" Let them run `self-pair-trap`.
 - **Forgetting that the value can be its own factor.** Ask: "What is 1 times 7?" Let them run `one-and-seven`.
-- **Stopping one test early.** Trying `a` only while `a × a` is below the value never tries 2 for 4. Let them run `square-with-two`.
+- **Stopping one test early.** Trying a factor only while its square is below the value never tries 2 for 4. Let them run `square-with-two`.
 - **Going from the smallest value up and returning the first that works.** Ask: "Could a greater value work too?" Let them run `rising-ten`.
 
 ## Prerequisites
