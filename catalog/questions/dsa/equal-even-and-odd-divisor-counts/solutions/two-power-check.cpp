@@ -6,7 +6,9 @@ public:
     vector<bool> splitTeamsEqually(vector<int>& numbers) {
         vector<bool> result;
         for (int n : numbers) {
-            result.push_back(n % 2 == 0 && n % 4 != 0);
+            int byTwo = n % 2;    // 0 when doubling the odd divisors gives divisors of n
+            int byFour = n % 4;   // 0 when doubling them a second time does too
+            result.push_back(byTwo == 0 && byFour != 0);
         }
         return result;
     }

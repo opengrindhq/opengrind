@@ -3,7 +3,9 @@ class Solution {
         boolean[] result = new boolean[numbers.length];
         for (int i = 0; i < numbers.length; i++) {
             int n = numbers[i];
-            result[i] = n % 2 == 0 && n % 4 != 0;
+            int byTwo = n % 2;    // 0 when doubling the odd divisors gives divisors of n
+            int byFour = n % 4;   // 0 when doubling them a second time does too
+            result[i] = byTwo == 0 && byFour != 0;
         }
         return result;
     }
