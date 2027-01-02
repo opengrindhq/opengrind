@@ -13,7 +13,8 @@ public:
         vector<int> result;
         for (auto& row : elements) {
             for (int p = 0; p < 3; p++) {
-                if (counts[p][row[p + 1]] > 1) {
+                int count = counts[p][row[p + 1]];
+                if (count > 1) {
                     result.push_back(row[0]);
                     break;
                 }

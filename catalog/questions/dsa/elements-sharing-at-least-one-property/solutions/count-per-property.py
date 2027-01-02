@@ -7,7 +7,8 @@ def shared_property_ids(elements: list[list[int]]) -> list[int]:
     result = []
     for row in elements:
         for p in range(3):
-            if counts[p][row[p + 1]] > 1:
+            count = counts[p][row[p + 1]]
+            if count > 1:
                 result.append(row[0])
                 break
     return sorted(result)
