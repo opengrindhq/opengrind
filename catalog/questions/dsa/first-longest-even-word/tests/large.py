@@ -22,3 +22,8 @@ def odd_crowd(rng):
     words.append("abcdefgh")
     words.append("abcdefghijk")
     return {"text": " ".join(words)}
+
+
+def short_pairs_then_longer(rng):
+    # 33,332 two-letter words, then the only longer even word at the very end.
+    return {"text": " ".join(["ab"] * 33332 + ["abcd"])}

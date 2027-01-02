@@ -1,12 +1,15 @@
 function firstLongestEvenWord(text) {
-    let best = "00";
+    // Repeated spaces leave empty pieces; drop them.
+    const words = text.split(" ").filter((word) => word.length > 0);
+    let bestAt = -1; // where the kept word is; -1 while there is none
     let bestLen = 0;
-    for (const word of text.split(" ")) {
-        const n = word.length;
-        if (n > 0 && n % 2 === 0 && n > bestLen) {
-            best = word;
+    for (let i = 0; i < words.length; i++) {
+        const n = words[i].length;
+        const spare = n % 2; // 1 when one letter is left without a partner
+        if (spare === 0 && n > bestLen) {
+            bestAt = i;
             bestLen = n;
         }
     }
-    return best;
+    return bestAt === -1 ? "00" : words[bestAt];
 }
