@@ -25,4 +25,5 @@ def minimum_white_tiles(floor: str, num_carpets: int, carpet_len: int) -> int:
         result = min(leave, cover)
         return result
 
-    return fewest(n, num_carpets)
+    answer = fewest(n, num_carpets)
+    return answer
