@@ -1,4 +1,6 @@
 function totalItems(x, y, z) {
     const paid = Math.floor(z / y);
-    return paid + Math.floor(paid / x);
+    const free = Math.floor(paid / x);  // only paid items earn a free one
+    const total = paid + free;
+    return total;
 }
