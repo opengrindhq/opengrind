@@ -23,7 +23,7 @@ If a string repeats `k` times, so does every string made of its first letters. S
 - **Counting letters instead of checking order.** Ask: "Does an a come between the two copies of b?" Let them run `order-trap`.
 - **Keeping the first of the longest strings.** ab and ba tie, and the later one wins. Let them run `example-4`, then `mixed-ten`.
 - **Starting the second copy from the front of s again.** The next copy must begin after the last letter of the one before. Let them run `two-same`, where this returns yy.
-- **Looking for the copies as one unbroken piece.** Letters may be skipped. Let them run `mixed-ten`.
+- **Looking for the copies as one unbroken piece.** Letters may be skipped. Let them run `example-4`.
 
 ## Prerequisites
 
