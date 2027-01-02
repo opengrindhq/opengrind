@@ -1,3 +1,8 @@
 def kth_digit(n: int, m: int, k: int) -> int:
-    # Wrong on purpose: reads position k counting from the left instead of the right.
-    return int(str(n ** m)[k - 1])
+    # Wrong on purpose: counts k places from the left, not from the right.
+    power = 1
+    for _ in range(m):
+        power *= n
+    text = str(power)
+    digit = int(text[k - 1])
+    return digit
