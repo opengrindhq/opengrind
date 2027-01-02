@@ -25,7 +25,7 @@ Once a start is below the bound, only its last digit decides what may follow. So
 - **Not putting low back.** The count up to low holds low itself. Let them run `low-is-stepping`, which gives 2 instead of 3.
 - **Keeping the cap after a lower digit.** Ask: "The number is already below the bound. What can the next digit be?" Let them run `seven-to-hundred`.
 - **Sharing a stored count between a start that matches the bound and one below it.** Let them run `three-digit-band`, which gives 2 instead of 4.
-- **Treating zeros in front as digits.** Then 3 looks like 03, which breaks the rule. Let them run `one-to-ninety-nine`, which gives 17 instead of 26.
+- **Treating zeros in front as digits.** Then 3 looks like 03, which breaks the rule. Let them run `one-to-ninety-nine`, which comes out well below the right 26.
 
 ## Prerequisites
 
