@@ -1,0 +1,279 @@
+# Streaming Job Scheduler's numbers. Each shows only where it decides something; the
+# outline names which step shows which. Units are words, so prose reads them aloud well.
+given:
+  - id: producers
+    label: Producers that push tasks
+    value: 5000
+    unit: producers
+  - id: peak_tasks
+    label: Tasks pushed at the busiest time
+    value: 50000
+    unit: tasks a second
+  - id: avg_run_s
+    label: How long a task runs, on average
+    value: 1
+    unit: seconds
+  - id: task_bytes
+    label: Size of one task in the log
+    value: 2000
+    unit: bytes
+  - id: start_target_ms
+    label: From push to start, for 99 tasks in 100, while a slot is free
+    value: 500
+    unit: milliseconds
+  - id: worker_slots
+    label: Tasks one worker runs at the same time
+    value: 50
+    unit: tasks
+  - id: hold_s
+    label: How long a question is held open
+    value: 30
+    unit: seconds
+  - id: spare_share
+    label: Room kept above the peak
+    value: 30
+    unit: '%'
+  - id: lease_s
+    label: How long a worker holds a task without a heartbeat
+    value: 10
+    unit: seconds
+  - id: heartbeat_s
+    label: Time between a worker's heartbeats
+    value: 3
+    unit: seconds
+  - id: run_limit_min
+    label: Longest a task may run
+    value: 10
+    unit: minutes
+  - id: db_writes
+    label: Writes one database takes
+    value: 10000
+    unit: writes a second
+  - id: dispatcher_rate
+    label: Tasks one dispatcher hands out, with their records and heartbeats
+    value: 10000
+    unit: tasks a second
+  - id: partitions
+    label: Pieces the log is cut into
+    value: 64
+    unit: partitions
+  - id: owner_lease_s
+    label: How long a dispatcher's claim lasts without a renewal
+    value: 5
+    unit: seconds
+  - id: log_read
+    label: How fast one partition is read back
+    value: 200000000
+    unit: bytes a second
+  - id: max_tries
+    label: Tries a task gets
+    value: 5
+    unit: tries
+  - id: first_wait_s
+    label: Longest wait after the first failed try
+    value: 1
+    unit: seconds
+  - id: flood_tasks
+    label: Tasks in Larkspur's flood
+    value: 3000000
+    unit: tasks
+  - id: index_bytes
+    label: Memory for one waiting task
+    value: 100
+    unit: bytes
+  - id: cap_share
+    label: Most of the slots one producer may hold
+    value: 20
+    unit: '%'
+  - id: surge_rate
+    label: Tasks pushed at the top of a busier evening
+    value: 70000
+    unit: tasks a second
+  - id: surge_ramp_min
+    label: How long that evening's climb takes
+    value: 10
+    unit: minutes
+  - id: boot_min
+    label: How long a new worker takes to start
+    value: 2
+    unit: minutes
+  - id: free_floor
+    label: Free slots below which we start workers
+    value: 15
+    unit: '%'
+  - id: push_ms
+    label: A push safe on two copies, at a slow moment
+    value: 90
+    unit: milliseconds
+  - id: read_ms
+    label: The dispatcher reads the task, at a slow moment
+    value: 40
+    unit: milliseconds
+  - id: record_ms
+    label: The start record safe on two copies, at a slow moment
+    value: 80
+    unit: milliseconds
+  - id: hand_ms
+    label: The task reaches a worker, at a slow moment
+    value: 40
+    unit: milliseconds
+  - id: copies
+    label: Machines that keep a copy of each log and each piece of the status table
+    value: 3
+    unit: machines
+  - id: row_keep_days
+    label: How long a row of the status table is kept
+    value: 7
+    unit: days
+  - id: log_keep_days
+    label: How long the logs are kept at most
+    value: 7
+    unit: days
+
+sums:
+  - id: slots_busy
+    label: Tasks running at once at the peak
+    formula: peak_tasks * avg_run_s
+    unit: tasks
+    how: '{{peak_tasks}}, each running for {{avg_run_s}}'
+  - id: slots
+    label: Slots in the whole fleet
+    formula: slots_busy * (1 + spare_share / 100)
+    unit: slots
+    how: 'a slot for each of the {{slots_busy}} running at the peak, and {{spare_share}} more'
+  - id: workers
+    label: Workers in the fleet
+    formula: ceil(slots / worker_slots)
+    unit: workers
+    how: '{{slots}}, with {{worker_slots}} on each worker'
+  - id: spare_slots
+    label: Slots free at the usual peak
+    formula: slots - slots_busy
+    unit: slots
+    how: 'all {{slots}}, less one for each of the {{slots_busy}} running'
+  - id: table_writes
+    label: Writes if each task were a row in a database
+    formula: peak_tasks * 3
+    unit: writes a second
+    how: '{{peak_tasks}}, each added, changed at the start and changed at the end'
+  - id: table_machines
+    label: Databases those writes would need, before any copies
+    formula: ceil(table_writes / db_writes)
+    unit: databases
+    how: '{{table_writes}}, at {{db_writes}} each'
+  - id: dispatchers
+    label: Dispatchers, with room and one to lose
+    formula: ceil(peak_tasks * (1 + spare_share / 100) / dispatcher_rate) + 1
+    unit: dispatchers
+    how: 'the peak and {{spare_share}} more, at {{dispatcher_rate}} each, rounded up, plus one'
+  - id: status_pieces
+    label: Pieces the status table is split into
+    formula: ceil(peak_tasks * (1 + spare_share / 100) / db_writes)
+    unit: pieces
+    how: 'one write a task, for the peak and {{spare_share}} more, at {{db_writes}} for each piece, rounded up'
+  - id: status_machines
+    label: Machines that keep the status table
+    formula: status_pieces * copies
+    unit: machines
+    how: '{{status_pieces}}, each on {{copies}}'
+  - id: read_back_s
+    label: Time to read back ten minutes of one partition
+    formula: round(10 * peak_tasks / partitions * run_limit_min * 60 * task_bytes / log_read) / 10
+    unit: seconds
+    how: 'one partition''s share of the peak for {{run_limit_min}}, at {{task_bytes}} a task, read at {{log_read}}'
+  - id: takeover_s
+    label: Time a dead dispatcher's tasks stand still, in the usual case
+    formula: owner_lease_s + read_back_s
+    unit: seconds
+    how: '{{owner_lease_s}} to notice, then {{read_back_s}} to read back'
+  - id: flood_wait_s
+    label: Wait behind the flood if tasks start in order
+    formula: flood_tasks * avg_run_s / spare_slots
+    unit: seconds
+    how: '{{flood_tasks}} of {{avg_run_s}} each, on the {{spare_slots}} to spare'
+  - id: slot_cap
+    label: Slots one producer may hold
+    formula: slots * cap_share / 100
+    unit: slots
+    how: '{{cap_share}} of {{slots}}'
+  - id: cap_each
+    label: Slots one producer may hold through one dispatcher
+    formula: slot_cap / dispatchers
+    unit: slots
+    how: '{{slot_cap}}, shared between {{dispatchers}}'
+  - id: flood_clear_s
+    label: Time for the flood to clear under the cap
+    formula: flood_tasks * avg_run_s / slot_cap
+    unit: seconds
+    how: '{{flood_tasks}} of {{avg_run_s}} each, on {{slot_cap}}'
+  - id: flood_index
+    label: Memory the flood takes in one dispatcher
+    formula: flood_tasks * index_bytes / dispatchers
+    unit: bytes
+    how: '{{index_bytes}} for each of {{flood_tasks}}, shared between {{dispatchers}}'
+  - id: full_min
+    label: When the busier evening has taken every slot
+    formula: spare_slots / ((surge_rate - peak_tasks) * avg_run_s / surge_ramp_min)
+    unit: minutes
+    how: 'the {{spare_slots}} to spare, used up by a climb to {{surge_rate}} over {{surge_ramp_min}}'
+  - id: ready_late_min
+    label: New workers ready, if we act when people wait
+    formula: full_min + boot_min
+    unit: minutes
+    how: 'every slot is taken at {{full_min}}, and a worker takes {{boot_min}} to start'
+  - id: floor_min
+    label: When free slots reach the low mark
+    formula: round(10 * (slots * (1 - free_floor / 100) - slots_busy) / ((surge_rate - peak_tasks) * avg_run_s / surge_ramp_min)) / 10
+    unit: minutes
+    how: 'the {{spare_slots}} to spare fall to {{free_floor}} of the fleet, as tasks climb to {{surge_rate}} over {{surge_ramp_min}}'
+    aside: true
+  - id: ready_early_min
+    label: First new workers ready, if we act on free slots
+    formula: round(10 * (floor_min + boot_min)) / 10
+    unit: minutes
+    how: 'free slots reach {{free_floor}} after {{floor_min}}, and a worker takes {{boot_min}} to start'
+  - id: retry_wait_s
+    label: Longest a task waits between its tries, all added up
+    formula: first_wait_s * (2 ** (max_tries - 1) - 1)
+    unit: seconds
+    how: 'the waits between {{max_tries}}, each up to twice the one before, from {{first_wait_s}}'
+  - id: tries_min
+    label: Longest that a task's tries can run, all added up
+    formula: max_tries * run_limit_min
+    unit: minutes
+    how: '{{max_tries}}, each up to {{run_limit_min}}'
+  - id: start_ms
+    label: From push to start at a slow moment, all parts
+    formula: push_ms + read_ms + record_ms + hand_ms
+    unit: milliseconds
+    how: '{{push_ms}}, {{read_ms}}, {{record_ms}} and {{hand_ms}}, added up'
+  - id: last_beat
+    label: The last heartbeat in the picture of a silent worker
+    formula: 2 * heartbeat_s
+    unit: seconds
+    how: 'two heartbeats, {{heartbeat_s}} apart'
+    aside: true
+  - id: lease_end
+    label: When the lease runs out in that picture
+    formula: last_beat + lease_s
+    unit: seconds
+    how: '{{lease_s}} after the last heartbeat, which came at {{last_beat}}'
+    aside: true
+  - id: all_dispatch
+    label: Tasks the dispatchers hand out together
+    formula: dispatchers * dispatcher_rate
+    unit: tasks a second
+    how: '{{dispatchers}}, each at {{dispatcher_rate}}'
+    aside: true
+  - id: read_from_ms
+    label: When the dispatcher has the task
+    formula: push_ms + read_ms
+    unit: milliseconds
+    how: '{{push_ms}} and {{read_ms}}, added up'
+    aside: true
+  - id: record_from_ms
+    label: When the start record is safe
+    formula: push_ms + read_ms + record_ms
+    unit: milliseconds
+    how: '{{read_from_ms}} and {{record_ms}}, added up'
+    aside: true

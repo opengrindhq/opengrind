@@ -1,0 +1,192 @@
+# The interviewer's notes for Streaming Job Scheduler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Thousands of shops and kiosks push small pieces of work to us all day, such as a phone top-up. A pool of worker machines runs them, and people often stand and wait for the result. How would you design the system that takes the work in and gets it run?
+clarifications:
+- ask: How many producers push work, and how fast?
+  answer: About {{producers}}. At the busiest time they push {{peak_tasks}} between them, and it never stops.
+  shows: question
+- ask: How long does a task take?
+  answer: About {{avg_run_s}} on average, mostly waiting for some other company's system. A few take minutes. None may take more than {{run_limit_min}}.
+- ask: How soon must a task start?
+  answer: While a worker has room, 99 tasks in 100 start within {{start_target_ms}} of the push.
+- ask: What may happen to a task we accepted?
+  answer: It ends as done, or it ends where a person looks at it. It never just disappears.
+- ask: Does it matter if a task runs twice?
+  answer: For some it does. A top-up run twice gives away money. Most phone companies ignore a repeat if it carries the same id. A few can't.
+- ask: Must tasks run in order?
+  answer: Only tasks about the same thing, such as one phone number. The rest can run in any order.
+- ask: Whose code do the workers run?
+  answer: Our own teams' code. Every worker has the code for every kind of task.
+- ask: How does a producer learn the result?
+  answer: It asks us, and it wants to know within a moment of the task ending. It may also ask hours later.
+- ask: How many tasks can one worker run at the same time?
+  answer: About {{worker_slots}}. They mostly wait on the network.
+- ask: Can tasks be set for a future time, or wait for other tasks' results?
+  answer: Not now. A task is pushed when it should run.
+- ask: How long does a new worker take to start?
+  answer: About {{boot_min}}.
+path:
+- phase: Scope, and the sizes that matter
+  minutes: 5
+  steps: []
+- phase: 'A first design: one server that loses nothing'
+  minutes: 8
+  steps:
+  - ask-for-work
+  - keep-tasks
+  - restart-place
+- phase: Silent workers, repeats and order
+  minutes: 14
+  steps:
+  - dead-worker
+  - same-id
+  - in-order
+- phase: Many machines, and losing one of them
+  minutes: 9
+  steps:
+  - split
+  - dead-dispatcher
+- phase: Bad tasks, floods and what to watch
+  minutes: 9
+  steps:
+  - failing-task
+  - flood
+  - watch
+probes:
+- step: ask-for-work
+  first: A task has just arrived. How does it get to a worker that has room?
+  push:
+  - How long can a task sit there while a worker is free?
+  good: Lets a worker with room ask for work, and holds the question open so a task starts at once. Or pushes to workers and says how the server keeps the count of free places right when workers die.
+- step: keep-tasks
+  first: At what exact moment do you tell the producer yes?
+  push:
+  - The producer never hears your answer. What does it do?
+  good: Says yes only once the task is on disk on two machines. Has the producer push again with an id it made itself, and sees that the task may then be stored twice. Knows what a row per task in a database costs at this rate, {{table_writes}} against about {{db_writes}}.
+- step: restart-place
+  first: Your server restarts. The first task in line still runs, and the two behind it are done. Where does it pick up?
+  push:
+  - What did you have to write down for that, and when?
+  good: Sees that one remembered place either forgets the slow task or runs the finished ones again. Keeps a record of each start and each end, writes the start before handing out, and reads from the oldest unfinished task.
+- step: dead-worker
+  first: A worker has a task, and you hear nothing from it. What do you do, and when?
+  push:
+  - It still tells you it's alive, but one task never ends. Now what?
+  - What does a shorter time cost you?
+  good: Lends the task for about {{lease_s}}, renewed every {{heartbeat_s}}, by the server's own timer, then hands it on with a new attempt number. Caps a task's run time, and stops renewing past it. Says a shorter time means more healthy tasks started twice.
+- step: same-id
+  first: You gave the task to a second worker. Then the first one wakes up. What does the customer see?
+  push:
+  - Could the worker check first whether it was done?
+  - Who makes that id, and when?
+  good: Says plainly that a task can run twice. Sends one id, made by the producer before its first push, on every attempt, and has the phone company save it with the credit. Shows how a freeze between a check and a call still adds the money twice.
+- step: in-order
+  first: A customer buys credit, and then a data pack paid from that credit. The first task is being retried. What may run?
+  push:
+  - What about a different customer's task?
+  good: Holds back only later tasks about the same phone number, through every retry, and lets all others go. Names the cost, that tasks about one thing run one at a time.
+- step: split
+  first: At {{peak_tasks}}, one server isn't enough. How do you share the work out?
+  push:
+  - How are a customer's two tasks still kept in order?
+  - The producer asks how its task ended. Who answers?
+  good: Cuts the work up by phone number, so one machine sees all tasks about it. One machine hands out about {{dispatcher_rate}}, so runs {{dispatchers}}, with room and one to lose. Keeps results in a table split by task id, with copies, so a lost machine loses no result.
+- step: dead-dispatcher
+  first: One of those machines goes silent, and another takes its share. Then the first one wakes up. What can go wrong?
+  push:
+  - How long do its tasks stand still?
+  good: Rebuilds the state from what was written down. Gives each new owner a higher number and has the store refuse writes with a lower one, before the new owner reads. Adds up the pause, about {{owner_lease_s}} to notice and the rest to read back.
+- step: failing-task
+  first: One task fails every time it runs. What happens to it?
+  push:
+  - What if it takes its whole worker down with it?
+  - What happens to the tasks that wait behind it?
+  good: Tries about {{max_tries}} times with growing, random waits, then parks it where a person sees it and tells the producer. Runs a suspect alone so innocent tasks aren't blamed. Lets the producer choose what happens to the tasks behind it.
+- step: flood
+  first: One producer pushes {{flood_tasks}} at once. A top-up from someone else arrives a second later. When does it start?
+  push:
+  - Their tasks take five minutes each. Does your answer still hold?
+  - Five producers do it at the same time. Now what?
+  good: Keeps a line for each producer and lets them take turns, and caps how many places one may hold, such as a fifth. Says that the cap leaves places empty, and that several floods at once still fill the fleet.
+- step: watch
+  first: It's your first evening on call. What's on your screen, and what wakes you up?
+  push:
+  - '{{flood_tasks}} are waiting. Is that bad?'
+  - Which number starts new workers?
+  good: Watches how long tasks wait, for each producer, not how many. Adds workers when free places run low, because a new worker takes {{boot_min}}. Calls a person when a producer under its cap waits too long.
+- step: urgent
+  first: A producer wants some of its own tasks to jump the queue. Do you let it?
+  good: Producers take turns first, and only then does the urgent line inside one producer go first. So nobody gains by marking everything. A small share still goes to the ordinary line, and order for one phone number still holds.
+- step: no-repeat-check
+  first: This phone company can't recognise a repeat. A worker was lost mid-call. What do you do with the task?
+  good: Writes down before the call that it is about to happen, and after that never calls again without a person. Looks the top-up up. If it's there, the task is done. If not, parks it as unsure, because the lost worker may be frozen and call later. Treats a call with no answer the same way, and skips a second push of the same id.
+- step: carrier-down
+  first: A phone company is down for an hour. What happens to its tasks?
+  good: Notices that most calls fail, stops handing those tasks out, tests with one now and then, and lets them back slowly. Other tasks go on. A task may have a time to start by, and ends as expired if it was never called.
+- step: other-ways
+  first: Why not a database table, or a queue you can buy?
+  good: A table that workers claim rows from is right up to a few thousand tasks a second. A ready-made queue gives the timers, the order and the failed list, and gives up turns and caps. Picks by size.
+wrong_roads:
+- says: Remember one place in the line, and restart from there
+  exposes: Tasks don't finish in line. One place either forgets a slow task or runs finished ones again.
+  shows: places@one-place
+- says: Hand a task on, and refuse the first worker's late report
+  exposes: The phone company was already called twice, so the customer has double credit.
+  shows: two-calls@no-id
+- says: Check whether it was done before doing it
+  exposes: A worker can freeze between the check and the call. Checking and a late refusal both fail for the same reason, so neither "could work".
+- says: Give each task to the least busy machine
+  exposes: Two tasks about one phone number land on two machines, and the second can start first.
+- says: Start tasks in the order they arrived
+  exposes: After {{flood_tasks}} from one producer, everyone else waits {{flood_wait_s}}.
+  shows: turns@one-line
+- says: Add workers when many tasks are waiting
+  exposes: A flood can wait with nobody harmed, and a busy evening shows no waiting tasks until every place is taken.
+levels:
+  mid: Takes tasks in, stores them before saying yes, and has free workers ask for work. Hands a silent worker's task to another after a timeout, and sends the same id on every attempt once shown the double top-up. Gives each task a few tries.
+  senior: Says without a push that a task can run twice, and makes the repeat harmless. Records each start and end, and explains why one remembered place fails. Keeps order by phone number and uses the same number to split the work. Lets producers take turns in a flood.
+  staff: 'Stops a replaced machine with a number the store checks, and adds up how long a takeover takes. Finds the limits of each promise: the gap just before a freeze, a phone company that can''t ignore repeats, several floods at once. Chooses what to watch, and says why free places add workers and long waits call a person.'
+rubric:
+- dimension: requirements
+  strong: Asks what a repeat costs, which tasks need order, how long tasks run, and how soon they must start, before designing.
+  weak: Starts with a queue and workers, and never asks whether running twice does harm.
+  level:
+    mid: Asks about the rate and how long tasks take.
+    senior: Asks whether a task may run twice, and what has to stay in order.
+    staff: Also asks who waits for the result and what may happen to a task that can't be run.
+- dimension: estimation
+  strong: 'Uses each number to decide something: {{peak_tasks}} against one machine, tasks running at once for the fleet, the pause of a takeover.'
+  weak: Sizes storage at length, and never works out how many tasks run at once.
+  level:
+    mid: Compares the busiest rate with what one machine hands out.
+    senior: Works out how many tasks run at once, and keeps room for a lost machine.
+    staff: Adds up a takeover, and how soon new workers must be ordered.
+- dimension: architecture
+  strong: Intake servers, a log split by key, one dispatcher for each part with a record of starts and ends, workers that ask, and a table of results.
+  weak: A single queue that deletes a task when it's handed out.
+  level:
+    mid: Reaches a stored queue, workers that ask for work, and a timeout.
+    senior: Splits by key, records starts and ends, and keeps results apart.
+    staff: Adds ownership with numbers, turns between producers, and the signals that run the fleet.
+- dimension: deepDive
+  strong: Walks a freeze through every step, and shows what stops the second run from doing harm at each one.
+  weak: Claims exactly once, or trusts a check before the call.
+  level:
+    mid: Sees the double top-up once shown a frozen worker.
+    senior: Finds it alone, and explains why a check first doesn't help.
+    staff: Carries the same argument to a frozen dispatcher, and names the gap that's left.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a longer wait against more repeats, empty places against a flood, order against speed.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a shorter timeout when asked.
+    senior: Weighs order against speed, and a database table against a log.
+    staff: Names a cost for every choice unasked, and says at what size a simpler design wins.
+- dimension: communication
+  strong: Follows one task from start to end, and says what goes wrong before each fix.
+  weak: Lists parts, and can't say what happens to one task when a worker dies.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with one task, and names what breaks.
+    staff: Keeps time across phases, and steers toward the hardest case.
+notes: 'Never hand over a fix. When a candidate is stuck, follow one top-up and ask what happens to it next. The good answers above are for judging, not for saying. Listen for "exactly once". If they say it, give them the frozen worker and let them find the second call. Checking first and refusing the late report both fail, so never say that either could work. A candidate who pushes tasks to workers instead of letting them ask is fine, if they say how the count of free places stays right. A candidate who picks a database table is fine for a small service; give them the busiest rate and ask for the writes. Pictures with Ines show a customer''s two tasks: Top-up adds credit, and Pack is paid from it. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.'
