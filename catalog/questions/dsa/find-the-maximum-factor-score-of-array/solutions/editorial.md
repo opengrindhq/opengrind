@@ -35,7 +35,7 @@ In the picture below, the small grid joins the two sides. In the large one, blue
 
 An integer divides every number left exactly when it divides every number on both sides. That is the same as dividing both sides' GCDs, so the largest such integer is the GCD of the two. The same argument with multiples gives the LCM.
 
-At either end, one side is empty. Its GCD is 0 and its LCM is 1, and joining with them changes nothing. Starting an empty side's GCD at 1 is a common slip: 1 is the GCD of 1 and anything, so every drop at that end scores too low. On `[2, 3]` it returns 6, but dropping the 2 leaves 3, which scores 9.
+At either end, one side is empty. Its GCD is 0 and its LCM is 1, and joining with them changes nothing. Starting an empty side's GCD at 1 is a common slip: 1 is the GCD of 1 and anything, so a drop at that end gets GCD 1, whatever is left. On `[2, 3]` it returns 6, but dropping the 2 leaves 3, which scores 9.
 
 The order inside the second walk matters too. Score the gap first, and only then take `nums[i]` into the right side. The other way round, the dropped number is still counted. On `[30, 1, 30]` that returns 30, and the answer is 900.
 
