@@ -1,8 +1,15 @@
 You get an integer array `nums` and an integer `k`.
 
-Call the value at position `i` a winner when it beats the value `k` places to its left and also the value `k` places to its right. Beating means being strictly larger. A side that falls off the array is skipped, so it cannot stop a winner. A value with both sides off the array is a winner as well.
+An element `nums[i]` is **good** when it is strictly bigger than both of these:
 
-Return the total of all the winners.
+- the element `k` places before it, `nums[i - k]`
+- the element `k` places after it, `nums[i + k]`
+
+If one of those positions is outside the array, skip it and compare with the other one only.
+
+Return the sum of all the good elements. Return 0 if there are none. Values can repeat, and each good element is added once.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
