@@ -1,0 +1,196 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A city wants live traffic. Some roads have sensors, and many drivers have your app. Show the traffic on a map, and suggest the fastest way to drivers. Readings can be noisy or missing, and suggestions should reflect the roads within a minute. How would you build it?
+clarifications:
+- ask: What does a road sensor send?
+  answer: Every ten seconds, how many cars passed and how fast they were. It's a wire loop under the road that senses the metal of a car above it.
+  shows: question
+- ask: What do the phones send?
+  answer: Drivers with our app share their position every five seconds while they drive. About {{app_share}} of cars have it.
+- ask: What exactly must happen within a minute?
+  answer: If a road slows down, the map and every suggestion show it within a minute, also for drivers on their way. That's for roads with at least three phones on them, or a queue standing on the sensor.
+- ask: What about quiet roads with one phone or none?
+  answer: We may find out later. Show your best guess there, and say that it's a guess.
+- ask: If another road clears and becomes the faster way?
+  answer: That can take up to five minutes. A missed shortcut is a smaller harm than a jam.
+- ask: How big is the city?
+  answer: 'About {{roads}}, counting each direction between two junctions. {{sensors}} have a sensor.'
+- ask: How many drivers use the app at once?
+  answer: About {{drivers}} at the morning peak, and about {{open_maps}} are open.
+- ask: Must everyone get the very fastest way?
+  answer: No. A minute or two slower is fine, if there's a good reason.
+- ask: Do we draw the base map, or find addresses?
+  answer: No. Both exist. We add the traffic and the routes.
+- ask: Do we forecast traffic for later today?
+  answer: No. Only how the roads are now.
+path:
+- phase: What the readings are, and what a minute covers
+  minutes: 5
+  steps: []
+- phase: 'A first design: a speed for each road, a route, and phones'
+  minutes: 7
+  steps: [one-sensor, fastest-way, phones]
+- phase: Keeping up with every phone
+  minutes: 8
+  steps: [keep-in-memory, two-keys]
+- phase: Readings that are wrong or missing, and sensors that fail
+  minutes: 13
+  steps: [middle-vote, five-votes, zero-cars, stuck-sensor, two-lines]
+- phase: Getting it to maps and drivers, within the minute
+  minutes: 12
+  steps: [one-snapshot, keep-the-route, count-places]
+probes:
+- step: fastest-way
+  first: You have a speed for each road. How do you find the fastest route for one driver?
+  push:
+  - A road's speed is zero. What does your search do with it?
+  - How long does one search take, and do you need any work ahead of time?
+  good: Searches a graph of junctions with crossing times as costs, such as with Dijkstra's. Puts a floor under the speed. Says a city is small enough for a search of about {{search_ms}}, so nothing needs working out ahead.
+- step: phones
+  first: A phone sends a position, and two roads are within ten metres of it. Which road is it on?
+  push:
+  - One of them passes over the other. Does that change your answer?
+  good: Uses several positions together, and picks the roads a car could really have driven through all of them. Doesn't just take the nearest road.
+- step: keep-in-memory
+  first: The phones send {{phone_points}} at the peak. What happens to each one?
+  push:
+  - The machine that holds the recent readings dies. What's lost?
+  good: Sees that one database takes about {{db_writes}}, and that a position is useful for about half a minute. Puts them on a log, keeps recent ones in memory, and writes one row a road every ten seconds. A new worker reads the log again.
+- step: two-keys
+  first: Working out a phone's road takes about {{match_ms}} on one core. How do you share that work?
+  push:
+  - Does each machine now see everything it needs for one road?
+  good: Works out about {{match_cores}}, more than one server of {{server_cores}}. Splits by trip for the matching, then by road for the speed, and says why one split can't do both. An area split is fine if they name the overloaded centre and the trips that cross borders.
+- step: middle-vote
+  first: Five phones on one bridge say 12, 43, 45, 47 and 133. What speed do you show?
+  push:
+  - What if you drop everything that looks too slow or too fast?
+  - How many wrong phones can your rule survive?
+  good: Takes the middle one, 45, not the average of 56. Sees that cutting off slow readings throws away real jams. Two wrong out of five do no harm, and three can win.
+- step: five-votes
+  first: One phone on a quiet street says 8 kilometres an hour. What does the map show?
+  push:
+  - Where does your other number come from?
+  - When does your rule miss a real jam?
+  good: Doesn't believe one phone. Fills up with the road's sensor, then the usual speed for that hour, learned from measured speeds only. Says a street with no sensor needs three phones before a jam shows, and marks the road as a guess.
+- step: zero-cars
+  first: A tunnel's sensor says it counted zero cars. There's no phone signal in there. Do you send people through?
+  push:
+  - How would you tell the cases apart?
+  - What can your answer still not see?
+  good: Names empty, standing still and broken. Asks the sensor how much of the time it was covered, and waits for a few reports in a row. Treats no report as cut off. Says a sensor watches one spot, so a queue that hasn't reached it is missed.
+- step: stuck-sensor
+  first: It's three in the morning. A sensor has said a street is standing still since midnight, and the street is empty. How does your system find out?
+  push:
+  - Cars pass one at a time, minutes apart. Does your rule still notice?
+  - When do you trust that sensor again?
+  good: Checks the sensor against phones that pass it, and remembers the result between cars. Takes its votes away after about three that disagree, and gives them back slowly. Compares at the sensor's own spot. Sees that routing people away from the street leaves it with few phones to check.
+- step: two-lines
+  first: A queue drains, and the speed goes 18, 21, 19, 22, 27, 31. When does the map stop showing red?
+  push:
+  - Is 20 kilometres an hour a jam on every road?
+  good: Uses two limits with a gap, and keeps the colour in between. Compares a road with its own free speed. Routes use crossing times, never colours.
+- step: one-snapshot
+  first: Every open map and every route server wants the newest speeds. How do they get them?
+  push:
+  - A route search is running while the speeds change. What does it read?
+  - The part that hands them out stops. What does a driver see?
+  good: 'Sees that they all want the same thing, and publishes one numbered file every ten seconds: {{snapshot_bytes}} for the city. Route servers switch to it in one go, and maps get squares of it from a CDN. Falls back to usual speeds, and says so on the map.'
+- step: keep-the-route
+  first: A driver is ten minutes into the trip, and the road ahead stops. How do they find out, and when?
+  push:
+  - What does it cost to do that for every driver?
+  - Add up every wait, from the road to the phone. Does it fit in the minute?
+  good: Adds up the kept route every ten seconds, and searches only when it got slower, so about {{kept_cores}} in place of {{recheck_cores}}. Sums the waits at their slowest to about {{freshness_s}}, and knows it takes enough phones on the road.
+- step: count-places
+  first: A bridge closes, and your system tells everyone about the same way round. What happens next?
+  push:
+  - Your readings will show that road filling up. Is that soon enough?
+  - Two servers hand out the last bit of room at once. What stops them?
+  good: Sees that our own advice makes the next jam, and that readings show it too late. Counts cars before they get there, against each road's room, with one shared step to take a place. Random splitting is fair if they say what it doesn't know.
+- step: red-lights
+  first: Half the phones before a traffic light are standing still. Is that a jam?
+  good: No. Counts the whole crossing, wait included, once a phone is across, and calls a phone stopped only after a full turn of the light. Says this makes a jam at a light slower to show.
+- step: parts-fail
+  first: The machine that holds a road's readings dies. What did it know, and where does the next one get it?
+  good: The last 30 seconds come from the log again. The last colours, and any slow speed kept after readings stopped, come from the newest file, and the sensors without votes from the checker's database. Until then, those roads keep their last times.
+- step: how-much-room
+  first: You say a road has room for {{canal_room}}. How do you know?
+  good: The most it has carried without slowing, less what uses it now, less booked cars that haven't arrived. A booking has the trip's id, goes once the road is no longer ahead of that driver, and runs out on its own. Admits that it's a guess, and that cars can still arrive in a bunch.
+- step: who-was-there
+  first: Someone walks down a street with a cart full of phones, all running your app. What does your map show?
+  good: Phones that move as one group share one vote. Trip ids go only to signed-in apps, one at a time. Says that careful fakes from many accounts can still get through, and that a sensor which disagrees is a clue.
+wrong_roads:
+- says: Average the last readings of each road
+  exposes: One phone that jumped moves the whole road. Five phones with one at 133 give 56, where no car drives above 47.
+  shows: votes-bridge@cards
+- says: Put each phone on the nearest road
+  exposes: A street under a bridge gets the bridge's speed.
+  shows: which-road@points
+- says: Write every position to a database, and query it for each map
+  exposes: The phones send {{phone_points}}, and one database takes about {{db_writes}}.
+- says: A sensor with no cars means the road is clear
+  exposes: Cars that stand still don't pass a sensor either.
+  shows: no-cars@counted
+- says: Search every driver's route again every few seconds
+  exposes: It can be done, with {{recheck_cores}} busy all morning. Nearly every search gives the same answer as before. Let them find what's cheaper.
+- says: Work out shortcuts for the whole city ahead of time
+  exposes: Speeds change every ten seconds, and one search of a city takes about {{search_ms}}. It pays off for a country.
+- says: Give everyone the fastest way
+  exposes: Everyone gets the same one, and the cars we sent fill it.
+  shows: herd@fork
+levels:
+  mid: Builds a current speed for each road and a search over crossing times. Uses phones where there are no sensors, and keeps recent readings in memory behind a log. Takes the middle reading once shown a bad one, and uses the usual speed where there's nothing else.
+  senior: Splits the work by trip and then by road, and says why. Tells an empty road from a standstill, and checks a sensor against phones. Publishes one file for everyone, adds up kept routes in place of searching, and sums the waits against the minute.
+  staff: Sees that the system's own advice makes the next jam, and counts cars before they arrive. Finds the gaps in the checks, such as a stuck sensor that drives its witnesses away. Says what the promise of a minute doesn't cover, and what every failed part shows to a driver.
+rubric:
+- dimension: requirements
+  strong: Asks what sensors and phones really send, what "within a minute" covers, and what to show when nothing is known.
+  weak: Starts drawing without asking what a reading is, or takes the minute as true for every road.
+  level:
+    mid: Asks what each source sends, and how fresh the map must be.
+    senior: Asks what to show when a road has no readings.
+    staff: Narrows the minute to roads with enough readings, before promising it.
+- dimension: estimation
+  strong: Compares phone positions with one database, and the cost of searching for everyone with adding up. Sums the waits against the minute.
+  weak: Opens with long sums that decide nothing, or claims a city's roads need many machines just to store.
+  level:
+    mid: Works out the positions a second, and compares them with one database.
+    senior: Sizes the matching and the repeated searches, and lets them decide the design.
+    staff: Adds up every wait at its slowest, and knows which one to cut first.
+- dimension: architecture
+  strong: A log split by trip, matchers, a second log split by road, road workers that vote, one published file, and route servers that hold the city in memory.
+  weak: Every position written to a database that maps and routes both query.
+  level:
+    mid: Reaches a log, workers with recent readings in memory, and a route server.
+    senior: Splits twice, and says what each split is for. Serves maps and routes from one file.
+    staff: Adds the sensor checker and the shared count of places, each tied to a failure it prevents.
+- dimension: deepDive
+  strong: Explains why the middle reading survives bad ones, and how zero cars can mean opposite things. Follows a stuck sensor from the first wrong report to its repair.
+  weak: Says "filter the noise" without a rule, or trusts a sensor because it still reports.
+  level:
+    mid: Shows why an average fails on one bad reading.
+    senior: Tells empty, standing still and cut off apart, and finds a stuck sensor.
+    staff: Says when each rule still fails, such as with three bad phones or a queue short of the sensor.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a slower colour for steadiness, a missed jam on quiet streets for fewer false ones, a slower way for some drivers.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names the delay that waiting for more readings brings.
+    senior: Weighs pushing news to drivers against having them check, and picks one.
+    staff: Names a cost for every choice unasked, and says what would change their mind.
+- dimension: communication
+  strong: Starts with one road, and shows what goes wrong on the street before fixing it.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads the design, with a small example for each change.
+    staff: Keeps time, and spends it where readings can't be trusted.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, give a smaller case from the street, such as one more car or one more report.
+  The good answers are for judging, not for saying. Spend most of the time on wrong and missing readings, since that's where this question
+  separates people. Listen for "filter the noise" with no rule behind it, and give them the five phones. Hold the tunnel until they have a
+  rule for missing readings, then ask what it does there. When they trust the sensor again, make it lie. Ask about everyone taking the same way only
+  once drivers on the road get new routes. Both pushing news and having drivers check can work, if they say what each costs. So can splitting drivers at
+  random, if they say what it doesn't know. A weighted average of sources is fine too, if they can say what one wild reading does to it.
+  Judge by what the candidate reached alone, and keep to the phase minutes.

@@ -1,0 +1,806 @@
+# Traffic monitoring and routing: the story's spine, written before any other file,
+# from the question alone. Every other file names these step ids. A number is an id
+# in numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing
+# map's stage for that step; <figure>:<group> is a staged figure at that group).
+#
+# One clock for the whole story, Tuesday unless said:
+#   07:55  a car breaks down inside the Old Tunnel; traffic in it stands still
+#   08:00  Noor sets off. Tunnel sensor: 0 cars counted. She is sent by Dock Bridge
+#   08:05  the five readings on Dock Bridge; the five votes on Park Street
+#   08:10  a truck stops across Dock Bridge. By 08:10:58 Noor's phone knows
+#   08:40  the truck is gone and the queue drains (colours)
+#   Wed 03:00  Park Street's sensor is stuck on "covered"; phones at 03:10, 03:25, 03:40
+# Noor's arrival: tunnel 08:25 on a usual day, 08:32 while it stands; bridge 08:27,
+# 08:31 with the truck; Canal Road 08:29; Ring Road 08:30.
+#
+# For numbers.yaml, all stated assumptions: 100,000 road segments; 5,000 with a
+# sensor; 200,000 drivers with our app at the morning peak, a point every 5 s;
+# 10,000 row writes a second for one database; 20 ms of one core for a search of the
+# city; a recheck every 10 s; a full search for every trip every 5 min at most;
+# 50,000 open maps, a fetch every 10 s; 8 bytes a road in a snapshot; 1 ms of one core
+# to match a point, and 16 cores in a server.
+# Dock Bridge: 300 m, usual 45 km/h is 24 s, the 4 km/h floor is 270 s. Old Tunnel:
+# 500 m, 50 km/h is 36 s, the floor is 450 s. So +4 and +7 minutes.
+# Bridge: 60 cars a minute, 30% with our app, 15 minutes ahead: 270 drivers.
+# Canal Road: carries 30 cars a minute, has 24 now: room for 90 in 15 minutes.
+# All 270 sent there: 180 too many, over 30 a minute, is a 6 minute queue.
+# Ring Road: carries 50 a minute, has 35: room for 225, so the other 180 fit there.
+# Freshness, each part at its slowest, where three phones or a queue on the sensor tell
+# us: votes 30 s (or a stopped car's two full sensor reports, after the one it spoils: also 30 s), send and match 3 s, next snapshot 10 s, the publisher's wait for the
+# road workers 2 s, load 2 s, next check 10 s, search and answer 1 s: 58 s. One tick
+# drives the publisher and the road workers, so there is one ten-second wait, not two.
+# The map's path is as long: reading the newest number takes the place of the load.
+outline: 1
+question: hld-traffic-monitoring-and-routing
+
+hard: >-
+  Each reading, on its own, can lie. A phone jumps to the next street, a cyclist looks
+  like a jam, and a sensor that counts no cars may be on an empty road, under a
+  standstill, or broken. From these we owe one honest speed per road, within a minute.
+  And our answer changes the road: send every driver the same way round a jam, and we
+  make the next one.
+
+way_in:
+  main: grow-by-pressure
+  also: [follow-one-thing, grow-by-requirement]
+  why: >-
+    The roads of one city fit in one computer, so size is not what makes this hard.
+    Trust is. So we start with the simplest thing that works, one sensor and one row,
+    and then let one morning break it. Each step opens on something false the map would
+    have told one driver, Noor, and fixes that one thing. A newcomer can see every
+    reason on the street, without knowing any system. All the cleaning is a single rule,
+    the middle of at least five votes, and later steps only change who gets a vote.
+    That keeps four different faults in one picture. Load breaks the design at steps 4,
+    5, 11 and 12, where a number shows it. The puzzle on the first page is a
+    sensor that counts no cars. Step 8 solves it, and step 9 asks what if that sensor is
+    stuck. The twist, that our own advice makes jams, comes last, when everything it
+    needs is built.
+
+example:
+  story: >-
+    Noor drives to work at the hospital. At 08:00 she sets off and asks for the fastest
+    way. The Old Tunnel is usually fastest, then Dock Bridge, then Canal Road. At 08:10,
+    with the bridge still ahead of her, a truck stops across it. We follow what the
+    roads tell us, and what Noor's phone tells her, until she arrives at 08:30 by a
+    fourth way, Ring Road.
+  small: >-
+    The puzzle on the first page. It is 08:00. The sensor in the Old Tunnel says it
+    counted 0 cars in the last ten seconds. Phones lose their signal in there, so the
+    sensor is all we have. The tunnel may be empty, and then it's the best way we could
+    suggest. It may be at a standstill, with no car moving over the sensor, and then it's
+    the worst. Or the sensor may be faulty. All three look the same. Do we
+    send Noor in? Step 8 answers the first two, and step 9 the third.
+  values:
+    driver: Noor
+    leaves: '08:00'
+    tunnel: Old Tunnel
+    bridge: Dock Bridge
+    way_round: Canal Road
+    second_way_round: Ring Road
+    quiet_street: Park Street
+    truck_stops: '08:10'
+    bridge_readings_kmh: [12, 43, 45, 47, 133]
+    park_street_votes_kmh: [8, 36, 36, 38, 38]
+    arrives_by_bridge: '08:27'
+    arrives_by_bridge_with_truck: '08:31'
+    arrives_by_canal: '08:29'
+    arrives_by_ring: '08:30'
+
+scope:
+  asks:
+    - you: What does a road sensor send us?
+      them: >-
+        It's a wire loop under the road that senses the metal of a car above it. Every ten
+        seconds it reports how many cars passed, and how fast.
+    - you: And the phones?
+      them: Drivers who use our app share their position every five seconds while they drive. About three cars in ten have it.
+    - you: '"Within a minute" of what?'
+      them: >-
+        If a road we hear enough from slows down, the map and every suggestion that uses it show it
+        within a minute, also for drivers already on their way. Enough means three phones on
+        it, or a queue that stands on its sensor.
+    - you: And on a quiet road, with one phone or none?
+      them: We may find out later. Show that we're guessing there.
+    - you: And if some other road clears and becomes the faster way?
+      them: That can take up to five minutes. A missed shortcut is a smaller harm than a jam.
+    - you: How big is the city?
+      them: 'About 100,000 pieces of road, and 200,000 drivers with the app at the morning peak.'
+    - you: If we don't know a road's speed, what should the map show?
+      them: Your best guess is fine, as long as the map says it's a guess.
+    - you: Must everyone get the very fastest way?
+      them: No. A way a minute or two slower is fine, if it keeps us from causing a new jam.
+  must:
+    - Turn readings from sensors and phones into one current speed for each piece of road.
+    - Show on a map which roads are jammed.
+    - Suggest the fastest way, and a better one when the road ahead slows down.
+    - Keep working, and say so, when sensors fail.
+  well:
+    - 'A slow road reaches the map and the drivers within a minute, once three phones or its sensor show it.'
+    - 'Keeps up with {{phone_points}} from phones at the morning peak.'
+  not_now:
+    - Drawing the base map, finding addresses and spoken directions.
+    - Forecasting traffic hours ahead.
+    - Controlling traffic lights.
+
+numbers_that_matter:
+  - n: sensed_share
+    decides: That sensors alone can't tell us about the city, so we need phones.
+  - n: phone_points
+    decides: That readings can't each be a write to one database.
+  - n: recheck_cores
+    decides: 'That searching again every ten seconds wastes {{recheck_cores}}, so we add up instead.'
+
+steps:
+  - id: one-sensor
+    title: Show the speed of one road
+    reason:
+      kind: requirement
+      says: 'The city wants a map that shows how fast each road is moving.'
+    idea: >-
+      Cut the roads into road segments: a stretch in one direction, from one junction to
+      the next, with its own id. We say "road" for short. A sensor is fixed to one road, so its
+      report needs no working out. Every ten seconds the sensor on Dock Bridge
+      sends its speed to one server, and the server writes it over the old one in the bridge's row
+      of a road table. The map asks for the rows in view every ten seconds, and
+      colours each road by its speed.
+    moves: [simplest-design]
+    cost: A row holds only the newest report, and we believe it whatever it says.
+    leaves_open: The map shows Noor the traffic. It doesn't tell her which way to go.
+    numbers: []
+    term: road-segment
+    pictures: [map:one-sensor, road-row]
+    ask: One sensor is fixed to Dock Bridge. What is the least we can build to show that road's speed on a map?
+    wrong:
+      - says: 'Keep one speed for each street'
+        breaks: 'a street can be jammed one way and clear the other, and clear again after the next junction'
+      - says: 'Save every report, and average them when the map asks'
+        works_at_a_cost: 'the map only shows now, so nearly every row it saves and reads is an old one'
+    exit: Why do we keep a speed for each road segment, and not for each street?
+
+  - id: fastest-way
+    title: Suggest the fastest way
+    reason:
+      kind: requirement
+      says: 'Noor asks for the fastest way to the hospital. A colour for each road is not an answer.'
+    idea: >-
+      Turn each speed into a crossing time: the road's length over its speed. The roads are
+      then a graph, junctions joined by roads, and each road costs its crossing time.
+      A route server keeps the graph in memory and reads the road table every ten
+      seconds. It runs a shortest-path search, such as Dijkstra's. From Noor's
+      junction, it always goes on from the junction it can reach soonest, until that junction is
+      the hospital. A whole city is small enough for one search to take about 20
+      milliseconds, so it needs no work done ahead of time. A road with no sensor gets its speed limit.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Dock Bridge is 300 metres. At 45 km/h it takes 24 seconds. On a usual day Noor
+      arrives at 08:25 by the tunnel, 08:27 by the bridge and 08:29 by Canal Road, so the
+      tunnel wins. A speed of 0 would make a road take forever, so nothing counts as slower than
+      4 km/h: a stopped bridge costs 270 seconds.
+    cost: >-
+      The route is only as good as the crossing times. One wrong road can send Noor the
+      wrong way.
+    leaves_open: Most roads have no sensor, so most of her route is a guess from speed limits.
+    numbers: []
+    term: dijkstra
+    pictures: [map:fastest-way, 'ways:usual-day']
+    ask: We have a speed for each road. How do we find Noor's fastest way to the hospital?
+    wrong:
+      - says: 'Take the shortest way'
+        breaks: 'a short road at walking pace takes longer than a long clear one'
+      - says: 'Avoid every red road'
+        breaks: 'a red road 100 metres long can still beat a five-minute detour: only the time added up can tell'
+    exit: Why does the search add up crossing times, and not speeds or distances?
+
+  - id: phones
+    title: Hear from roads that have no sensor
+    reason:
+      kind: number
+      n: sensed_share
+      says: 'Only {{sensed_share}} of our roads have a sensor. Canal Road has none, so we quote its speed limit even when it is jammed.'
+    idea: >-
+      Use the drivers. While someone drives with our app, the phone sends its position every
+      five seconds. A position has no road in it, and it can be ten metres out. So we use
+      map matching: look at the last few positions together, and pick the chain of joined-up roads
+      that a car could really have driven through all of them. Then the metres moved along the
+      road in the last ten seconds give a speed. Each trip has a random id, never the driver's name.
+    moves: [wrong-answer-failing]
+    worked: >-
+      Dock Bridge passes over Quay Street. One position lands between them, nearer
+      to Quay Street. But the three before it came up the bridge's ramp, and no road joins the ramp to
+      Quay Street. So the phone is on the bridge.
+    cost: >-
+      Phones need a signal, so the tunnel stays dark to them. And some of the phones aren't in
+      cars that are moving with the traffic.
+    leaves_open: Every driver now sends us something every five seconds.
+    numbers: [sensed_share]
+    term: map-matching
+    pictures: [map:phones, which-road]
+    ask: Most roads have no sensor, and the city won't dig up all the others. What else could tell us how fast they move?
+    wrong:
+      - says: 'Put each position on the nearest road'
+        breaks: 'a position ten metres out lands on the street under the bridge, and that street gets the bridge''s speed'
+      - says: 'Use the speed limit when we have no sensor'
+        breaks: 'the limit is the same at 08:00 and at 03:00, and a jam never shows'
+    exit: Why do we need the last few positions of a phone, and not just its newest one?
+
+  - id: keep-in-memory
+    title: Stop writing down every position
+    reason:
+      kind: number
+      n: phone_points
+      against: db_writes
+      says: 'Phones send {{phone_points}}. One database takes about {{db_writes}}.'
+    idea: >-
+      Most of these points are used once and never read again, so don't write each to
+      a table. Ingest servers take them in and put them on a log, a saved list that programs read in order, such as Kafka.
+      A speed worker reads the log, and keeps the last 30 seconds of each road in memory. Every
+      ten seconds it writes the roads whose speed changed to the road table, in one batch.
+      A road is then one row every ten seconds, however many phones are on it. For now its
+      speed is the average of what the phones and the sensor say.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split the table over several databases'
+        verdict: 'works at a cost'
+        why: 'a disk write for each position, for a number we need for 30 seconds'
+      - try: 'Ask phones to send once a minute'
+        verdict: breaks
+        why: 'a jam could be a minute old before we first hear of it'
+      - try: 'Keep the last 30 seconds in memory, fed by a log'
+        verdict: 'our pick'
+    cost: >-
+      If the worker dies, its memory is gone. That is 30 seconds of readings, and its replacement
+      reads them from the log again. Anything a later step makes it remember for longer has to be saved.
+      And if every road changes at once, the batch is {{road_writes}}, which is all one database takes.
+    leaves_open: One speed worker now does everything, and matching a position to a road is slow work.
+    numbers: [phone_points, db_writes, road_writes]
+    term: log
+    pictures: [map:keep-in-memory, last-thirty]
+    ask: 'Phones send {{phone_points}}, and one database takes about {{db_writes}}. Where should each position go?'
+    wrong:
+      - says: 'Use a bigger database'
+        breaks: 'we would pay for a saved copy of every position, and read almost none of them'
+      - says: 'Ask phones to send once a minute'
+        breaks: 'a jam would be a minute old before we first heard of it, and we promised the whole trip from road to driver in that minute'
+    exit: Why does a road cost us one row every ten seconds, and not one for each position?
+
+  - id: two-keys
+    title: Share the work over many machines
+    reason:
+      kind: number
+      n: match_cores
+      against: server_cores
+      says: 'Matching a position takes about {{match_ms}} of one core. All of them together keep {{match_cores}} busy, and a server has {{server_cores}}.'
+    idea: >-
+      So we need several speed workers, and they must share the log. A log is split into parts, and
+      a partition key says which part a message goes to. Map matching needs one phone's points together. The speed
+      of a road needs one road's readings together. One key can't do both, so use two, one after the other. Points are
+      split by trip, so one matcher sees all of Noor's points in order. Its results go on a second
+      log, split by road, so one road worker sees everything about Dock Bridge: phones and sensor.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Split only by trip'
+        verdict: breaks
+        why: 'the phones on Dock Bridge end up on different workers, and none of them sees the whole bridge'
+      - try: 'Split only by area of the city'
+        verdict: 'works at a cost'
+        why: 'one pass, but the city centre overloads one worker, and a trip that crosses a border has to be handed over'
+      - try: 'Split by trip, then by road'
+        verdict: 'our pick'
+    cost: >-
+      Each position passes through two logs, up to three seconds in all. And there are two
+      groups of machines to run: {{matchers}}, which stay half busy with one to spare, and a few road workers.
+    leaves_open: One road worker now holds every reading of Dock Bridge from the last 30 seconds. They don't agree.
+    numbers: [match_ms, match_cores, server_cores, matchers]
+    term: partition-key
+    pictures: [map:two-keys, by-trip-by-road]
+    ask: 'Matching keeps {{match_cores}} busy, and a server has {{server_cores}}. How do we split the positions, so that each machine has what it needs?'
+    wrong:
+      - says: 'Send each position to any free machine'
+        breaks: 'map matching needs the last few positions of one phone, and they''d be on different machines'
+      - says: 'Split them by road from the start'
+        breaks: 'we don''t know a position''s road until it has been matched'
+    exit: Why are the positions split by trip first, and by road after that?
+
+  - id: middle-vote
+    title: Stop one bad reading from moving the road
+    reason:
+      kind: example
+      says: >-
+        At 08:05 five phones on Dock Bridge say 12, 43, 45, 47 and 133 km/h. The average is 56,
+        on a bridge where nobody is driving above 47.
+    idea: >-
+      The 12 is a cyclist. The 133 is a phone whose position jumped. Each is an outlier, a
+      value far from the rest, and an average lets every outlier pull. So take the median: line the
+      readings up and pick the middle one, 45. Each phone gets one vote, its newest
+      speed from the last 30 seconds. A point sent twice, or out of order, still
+      leaves one vote per phone. We vote with speeds, then turn the winner into a crossing time.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      12, 43, 45, 47, 133. The average is 56. The middle is 45. Turn the 133 into 500: the
+      average leaps, and the middle is still 45. For two wrong readings out of five, the middle
+      is always a car's real speed, or lies between two of them. Three wrong ones can win.
+    cost: >-
+      A real jam has to win the vote too. When the bridge stops, the readings
+      from before it stopped keep voting for up to 30 seconds.
+    leaves_open: It takes five phones to outvote two bad ones. Most streets don't have five.
+    numbers: []
+    term: outlier
+    pictures: [votes-bridge, map:middle-vote]
+    ask: 'Five phones on one bridge say 12, 43, 45, 47 and 133 km/h. What speed do we show?'
+    wrong:
+      - says: 'The average'
+        breaks: 'it gives 56, faster than any of the three real cars'
+      - says: 'Throw away anything outside 20 to 80 km/h, then average'
+        breaks: 'a real jam moves at 5 km/h, so this throws away exactly the readings we need'
+    exit: Two of five readings are wrong. Why can't they drag the median far, when they can drag an average?
+
+  - id: five-votes
+    title: Fill in when readings are missing
+    reason:
+      kind: example
+      says: >-
+        At the peak there are about {{phones_per_road}} for each road. At 08:05 Park
+        Street has one, and it says 8 km/h. Its driver is looking for a place to park.
+        The middle of one vote is that vote, so the whole street turns red.
+    idea: >-
+      Every road needs at least five votes, and we fill the empty places in a fixed order. Phones
+      vote first, because they have driven along the road. Then the road's sensor, one
+      vote for each car it counted in the last 30 seconds. Then the usual speed, which is the
+      fallback, what we use when nothing better came. A nightly job works it out from
+      saved history: this road's typical speed in this quarter hour of the week.
+      When enough phones come, the sensor and the usual speed have no votes left.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Show nothing until five phones have passed'
+        verdict: breaks
+        why: 'most streets would be blank, and a route can''t add up a blank'
+      - try: 'Keep the last speed until a new one comes'
+        verdict: breaks
+        why: 'one car at 03:00 would speak for the street until morning'
+      - try: 'Fill up to five votes: phones, then the sensor, then the usual speed'
+        verdict: 'our pick'
+    worked: >-
+      Park Street. One phone: 8. The sensor counted two cars at 36. Two places are left, and
+      the usual speed here is 38. So 8, 36, 36, 38, 38, and the middle is 36. The street stays green.
+    cost: >-
+      On a quiet street with no sensor, two stopped cars can't outvote the usual speed. We miss
+      that jam until a third phone comes. So each road also says where its votes came from, and the
+      map draws a road in a paler line when most are "usual". The promise of a minute starts at three phones.
+    leaves_open: A sensor that counted no cars has no votes. That sounds harmless.
+    numbers: [phones_per_road]
+    term: fallback
+    pictures: [votes-park, map:five-votes]
+    ask: 'One phone on Park Street says 8 km/h, and nobody else is there. Is the street jammed?'
+    wrong:
+      - says: 'Yes, it is the only reading we have'
+        breaks: 'one driver looking for a parking place turns a clear street red'
+      - says: 'Average the phone with the sensor'
+        breaks: 'one wrong phone still pulls the answer halfway, which is what we just stopped'
+    exit: In what order do we fill the five votes, and why do phones go first?
+
+  - id: zero-cars
+    title: Tell an empty road from a standstill
+    reason:
+      kind: example
+      says: >-
+        The puzzle. At 08:00 the tunnel's sensor counts 0 cars, and there are no phones. By our
+        rule all five votes go to the usual speed. So we'd show green, and send Noor
+        into a tunnel where nothing moves.
+    idea: >-
+      Ask the sensor for one more number. It senses metal above it, so it knows how much of
+      the ten seconds a car was over it. This is its occupancy. No cars and 0% covered
+      gets no votes, so the usual speed stands. No cars and 100% covered is a car that isn't
+      moving. When two full reports in a row say so, which takes 30 seconds at most, it is a standstill, and the sensor fills every empty place with a stopped vote. And a
+      sensor that sends no report at all for 30 seconds is broken or cut off, so it has no votes. Zero cars is a
+      report. Silence is not.
+    moves: [tiny-example]
+    worked: >-
+      The tunnel's sensor has said 0 cars, 100% covered since 07:55. Five stopped votes, so the
+      tunnel counts as 4 km/h, and Noor would arrive at 08:32. Dock Bridge gets her there at
+      08:27. She is sent by the bridge.
+    cost: >-
+      A sensor watches one spot. If the queue hasn't reached it, or its loop lies in the gap between
+      two stopped cars, a full road looks empty. Where there are phones, they vote first. The tunnel
+      has none, so it deserves a second sensor. And a car at a red light also covers a sensor (go deeper: red-lights).
+    leaves_open: We now close a road on the word of one sensor. What if the sensor is the thing that's stuck?
+    numbers: []
+    term: occupancy
+    pictures: ['no-cars:covered', sensor-says, 'ways:tunnel', map:zero-cars]
+    ask: The tunnel's sensor counted no cars. What one extra thing could it tell us, to know if the tunnel is empty or standing still?
+    wrong:
+      - says: 'No cars means no traffic, so the tunnel is clear'
+        breaks: 'cars that stand still don''t pass the sensor either, and this tunnel is full of them'
+      - says: 'Treat zero cars as a jam, to be safe'
+        breaks: 'every empty street turns red at 03:00'
+      - says: 'If it counts nothing, the sensor must be broken'
+        breaks: 'it is still reporting every ten seconds, and a dead sensor would send nothing'
+    exit: A sensor counts zero cars. Which two other facts tell you whether the road looks empty, is standing still or isn't being watched?
+
+  - id: stuck-sensor
+    title: Stop listening to a sensor that lies
+    reason:
+      kind: example
+      says: >-
+        Wednesday, 03:00. Park Street's sensor has said "0 cars, 100% covered" since midnight. Its
+        wire is damaged. The street is empty, the map shows a standstill, and drivers are sent round it.
+    idea: >-
+      A sensor can't vouch for itself, so check it against something else: the phones that drive past it.
+      A sensor checker, one more reader of the log, compares each phone that passes
+      the sensor with what it said at that moment. A phone disagrees if it is more than twice as fast, or less than half,
+      or if the sensor counted no car. When three in a row disagree, the sensor goes into quarantine: it keeps
+      reporting, but gets no votes. The checker saves the list of these sensors, and each one's count, in a
+      small database, and tells the road workers. The usual speed takes its places, and the repair team gets a ticket. It
+      gets its votes back after it has agreed with 50 phones in a row.
+    moves: [tiny-example]
+    worked: >-
+      At 03:10 one car drives down Park Street at 37. The votes are 37 and four times
+      stopped, so the middle is still "stopped". Half a minute later its vote is gone. Cars at 03:25 and 03:40
+      do the same. Each is alone in its 30 seconds, so the vote never changes, but the checker remembers all three.
+      In quarantine, the votes are 37 and the usual 40 of that hour four times, so the middle is 40.
+    why_enough: >-
+      Losing a sensor by mistake costs little: phones and the usual speed fill its places.
+      Trusting a bad one closes a street. So it takes three phones to lose the vote, and
+      fifty to win it back.
+    cost: >-
+      Three cyclists in a row can cost a good sensor its votes. It needs phones, and our own routes send drivers round a street that looks stopped. So at night it can take hours. A real
+      standstill would have phones in it, so a sensor that says "standing still" for 30 minutes with no phone on
+      its road gets a ticket at once. In the tunnel phones have no signal, but one that comes
+      out at the far end shows how long the tunnel took.
+    leaves_open: Each road now has one speed we can defend. People want a colour.
+    numbers: []
+    term: quarantine
+    pictures: [votes-stuck, map:stuck-sensor]
+    ask: A sensor has said "standing still" since midnight, and the street is empty. How could we find out without sending someone to look?
+    wrong:
+      - says: 'Ignore a sensor whose reading never changes'
+        breaks: 'a sensor on an empty street says the same thing all night too, and it is right'
+      - says: 'Wait for the repair team to notice'
+        breaks: 'until then every driver is sent round an empty street'
+    exit: Why is a sensor quick to lose its votes, and slow to get them back?
+
+  - id: two-lines
+    title: Show a jam without flicker
+    reason:
+      kind: example
+      says: >-
+        At 08:40 the truck is gone, and the queue on Dock Bridge drains. Its speed goes 18, 21, 19, 22,
+        27, 31. If red means under 20, the bridge turns red, green, red, green in half a minute.
+    idea: >-
+      First, slow for what? 20 km/h is a jam on a motorway and normal in a lane. So compare the speed
+      with the road's own free speed, its speed late at night when it is clear. Dock Bridge's is 50.
+      Then use two lines. A road turns red when it drops under 40% of its free speed, and stops being red
+      only when it climbs over 60%. Between the lines it keeps the colour it had. That colour is saved in the road's row, so a new worker knows it too. Two limits
+      with a gap between them is called hysteresis. Only the map uses colours. The
+      route server always adds up crossing times.
+    moves: [tiny-example]
+    worked: >-
+      On Dock Bridge the lines are at 20 and 30. At 18 it is red. 21, 19, 22 and 27 are all under 30, so it stays
+      red. At 31 it turns green, once.
+    cost: The map calls a draining jam "red" for a little longer than it needs to. Routes don't wait for it.
+    leaves_open: The speeds and colours are right, inside the road workers. Now everyone needs them at once.
+    numbers: []
+    term: hysteresis
+    pictures: [two-lines, map:two-lines]
+    ask: The bridge's speed goes 18, 21, 19, 22, 27, 31. When should the map stop calling it jammed?
+    wrong:
+      - says: 'As soon as it is back over 20'
+        breaks: 'it would change colour three times in half a minute, and nobody trusts a map that blinks'
+      - says: 'Average the last five minutes'
+        breaks: 'a new jam would take minutes to turn red, and we promised one'
+    exit: Why do we need two lines and not one, and who doesn't look at the colour at all?
+
+  - id: one-snapshot
+    title: Hand the whole city out at once
+    reason:
+      kind: number
+      n: road_writes
+      against: db_writes
+      says: >-
+        When every road changes, the road table takes {{road_writes}}, all that one database does. On top of
+        that, open maps ask it {{map_reads}}, each for hundreds of roads, and every route server reads it whole.
+    idea: >-
+      They all want the same thing, so make it once. Every ten seconds a publisher starts a new number. The road workers
+      answer with each road's crossing time, its colour and where its votes came from. The publisher waits two seconds at most, and writes one
+      numbered file: a snapshot, everything as it stood at one moment. It is only {{snapshot_bytes}}. Each
+      route server loads it beside the old one, then switches in one go, so a search never mixes two moments. For the map,
+      the publisher also cuts it into squares of the city. Phones fetch the squares on
+      their screen from a CDN, a set of servers close to people that hand out copies. The newest number is in a tiny file that the CDN keeps for a second.
+      The road table is gone. A road worker that restarts gets each road's last colour back from the publisher, which keeps the newest snapshot.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Add copies of the road table for reading'
+        verdict: 'works at a cost'
+        why: 'each copy takes every write too, and a search can still read half old and half new speeds'
+      - try: 'Push each changed road to everyone who shows it'
+        verdict: 'works at a cost'
+        why: 'a little fresher, for an open connection per map and a list of who watches what'
+      - try: 'One numbered snapshot every ten seconds'
+        verdict: 'our pick'
+    cost: >-
+      News waits up to ten seconds for the next snapshot. And one publisher now feeds everyone. A second one stands by. If no new number comes for a
+      minute, the route servers and the map go over to the usual speeds, which the nightly job leaves beside the snapshots, and the map says "live traffic paused".
+    leaves_open: The route servers know about the truck. Noor doesn't. She asked at 08:00.
+    numbers: [road_writes, map_reads, snapshot_bytes]
+    term: snapshot
+    pictures: [map:one-snapshot, same-file]
+    ask: 'Every open map and every route server wants the newest speeds, every ten seconds. How do we serve them all?'
+    wrong:
+      - says: 'Let each route server ask the road workers as it searches'
+        breaks: 'a search reads thousands of roads, so each one becomes calls to every worker'
+    exit: What does a numbered snapshot give a route search that reading a live table doesn't?
+
+  - id: keep-the-route
+    title: Tell drivers who are already on the road
+    reason:
+      kind: number
+      n: recheck_cores
+      says: >-
+        At 08:10 a truck stops across Dock Bridge. By the time the route servers have it, {{spent_s}} of our minute
+        are gone. So each driver must check every ten seconds. A new search each time would keep
+        {{recheck_cores}} busy.
+    idea: >-
+      Don't search again. Add up again. Noor's app keeps her route as a list of roads. Every ten seconds it
+      sends the roads still ahead, and any route server adds up their times from its newest
+      snapshot: forty additions for forty roads. Only if the trip has become more than a minute slower since its last search does it search again, and
+      it offers the new way if that saves at least a minute. Every trip also gets a fresh search at least every five minutes, to
+      catch a road that has cleared. That leaves about {{kept_cores}} for searches. The phone holds the route, so a route
+      server that dies loses nothing.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Search again for every driver, every ten seconds'
+        verdict: 'works at a cost'
+        why: '{{recheck_cores}} busy all morning, and nearly every search gives the same answer as before'
+      - try: 'Push to the drivers who have the bridge ahead'
+        verdict: 'works at a cost'
+        why: 'less asking, but we must keep a list of every driver on every road, and keep it right as they move'
+      - try: 'Add up the kept route, search only when it got slower'
+        verdict: 'our pick'
+    worked: >-
+      The latency budget, where each part of the wait gets a share of the minute, at its slowest. With three or more phones on the bridge, or a queue on its sensor,
+      the votes from before the truck are gone after 30 seconds. Sending and matching: 3. The next snapshot: 10. Waiting for the
+      road workers: 2. Loading it: 2. Noor's next check: 10.
+      Searching and answering: 1. That is {{freshness_s}}, so Noor knows before 08:11.
+    cost: A road that clears somewhere else can take five minutes to help her. We agreed to that.
+    leaves_open: Noor's new way is Canal Road. So is everybody else's.
+    numbers: [spent_s, recheck_cores, kept_cores, freshness_s]
+    term: latency-budget
+    pictures: [map:keep-the-route, add-up, 'ways:truck', minute-budget]
+    ask: 'Every driver must hear about a slow road within a minute. A new search for each of them every ten seconds keeps {{recheck_cores}} busy. What can we do instead?'
+    wrong:
+      - says: 'Check each driver once a minute'
+        breaks: 'the news is already {{spent_s}} old when it reaches the route servers, so the minute is over before most drivers ask'
+      - says: 'Send an alert to all drivers that the bridge is blocked'
+        breaks: 'most of them don''t cross it, and those who do still need a way round'
+    exit: What does a route server do on most checks, and when does it search?
+
+  - id: count-places
+    title: Don't send everyone the same way
+    reason:
+      kind: number
+      n: bridge_drivers
+      against: canal_room
+      says: >-
+        {{bridge_drivers}} with our app reach the bridge in the next 15 minutes. All are told "Canal Road", within seconds of each other.
+        Canal Road has room for {{canal_room}} in that time.
+    idea: >-
+      Our own advice would jam Canal Road, and its readings would show it only when it's too late. This is
+      herding: many people act on the same news, and make it untrue. So count the cars we
+      send, before they get there. Each snapshot also carries each busy road's room: how many more cars it can take in
+      15 minutes before it slows. Before a route server suggests a way over one, it books a place there, in
+      an in-memory store, such as Redis. Taking a place, if any is left, is one step, so two servers can't take the last one. When the
+      places are gone, the search treats Canal Road as full, and the next driver gets the next best way.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Wait for the readings to show the new jam, and send people back'
+        verdict: breaks
+        why: 'the cars are already in the queue, and then everyone swings back to the next road at once'
+      - try: 'Pick one of the good ways at random'
+        verdict: 'works at a cost'
+        why: 'no counting, and it splits the crowd, but it doesn''t know that one way has far less room'
+      - try: 'Book a place on each busy road'
+        verdict: 'our pick'
+    worked: >-
+      Send all {{bridge_drivers}} to Canal Road, and it ends up with a queue of {{canal_queue_min}}. The last of them
+      lose all of that, more than the four minutes the truck costs. With places, {{canal_room}} go by
+      Canal Road. Every app checks within ten seconds, and when Noor's does, those places are gone. So she goes by Ring Road and arrives at 08:30.
+    cost: >-
+      Noor's way is a minute slower than someone else's. And we count only our own drivers, so room is a good guess.
+      If the store is down, we suggest without counting, and the readings correct us a minute later.
+    leaves_open: Nothing. This is the final design.
+    numbers: [bridge_drivers, canal_room, canal_queue_min]
+    term: herding
+    pictures: ['herd:places', map:count-places]
+    ask: '{{bridge_drivers}} are about to be told to take Canal Road, all at once. It has room for {{canal_room}}. What should we do?'
+    wrong:
+      - says: 'Nothing: the readings will show if Canal Road fills up'
+        breaks: 'they show it once the cars are in the queue, and then we send the next crowd somewhere else'
+      - says: 'Have each route server remember how many it sent'
+        breaks: 'there are many route servers, and each would fill the same places'
+    exit: Why isn't it enough to wait for Canal Road's own readings?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-point
+      title: One phone on the bridge, to the bridge's speed
+      lines:
+        - At 08:05 a phone on Dock Bridge sends its position, and any ingest server takes it.
+        - The ingest server puts it on the point log, under its trip id.
+        - The trip's matcher looks at its last few positions, and places it on Dock Bridge at 45 km/h.
+        - It puts that speed on the reading log, under the bridge's id.
+        - The bridge's road worker puts it in place of that phone's last vote.
+    - id: flow-publish
+      title: The next file, to route servers and maps
+      lines:
+        - Every ten seconds, the publisher asks the road workers for the next number.
+        - Each works out the middle vote of its roads, and sends their times, colours and sources.
+        - After two seconds at most, the publisher writes the file, whole and in squares.
+        - Each route server loads it beside the old one, then switches.
+        - Maps fetch the squares on their screen from the CDN.
+    - id: flow-recheck
+      title: A slow road ahead, to a new way
+      lines:
+        - A driver's app sends the roads still ahead to any route server.
+        - The server adds up their times from its newest snapshot. The trip has become about four minutes slower.
+        - It searches for the fastest way now.
+        - It books a place on each busy road of that way, all of them or none. If one is full, it leaves that road out and searches again.
+        - The app shows the new way and the new arrival time.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: red-lights
+    title: 'A red light is not a jam'
+    covers: 'half the phones before a light stand still for a minute; on a road that ends at a light, a phone votes with its time across the whole road once it has crossed, and a stopped phone only counts as slow after one full turn of the light; what this costs in freshness'
+    pictures: [red-light]
+  - id: closed-roads
+    title: 'A road that is closed'
+    covers: 'why 4 km/h is a floor and not a forecast, so a blocked bridge looks better than it is; closures sent by the city or confirmed by a person go into the snapshot as closed; why no readings at all never means closed; how a closure ends'
+  - id: gone-quiet
+    title: 'When readings stop in the middle of a jam'
+    covers: 'the last slow phone loses its signal and the usual speed turns the road green; so a road that was slow keeps that one vote for ten more minutes, marked as old, then goes back to usual; why this differs from the option step 7 refused (that kept any speed, for ever; this keeps only a slow one, for ten minutes); the kept speed is in the snapshot, so a restart keeps it'
+  - id: parts-fail
+    title: 'When a part of ours stops'
+    covers: 'a district of sensors goes silent together; a matcher or road worker dies, and where each thing it knew is read back from; a worker misses the two-second limit; the standby publisher, and how two never both publish; a storm that makes every trip want a search at once; what a driver sees each time'
+    pictures: [worker-stops]
+  - id: how-much-room
+    title: 'How much room does a road have?'
+    covers: 'the most cars it has carried in a quarter hour without slowing, minus what flows now and the places booked by cars that haven''t got there yet; a booking goes once its road is no longer ahead, or the car counts twice; why cars still bunch; counting cars from phones where there is no sensor; a trip id per booking; places that run out'
+  - id: time-of-arrival
+    title: 'The speed when Noor gets there'
+    covers: 'a road 20 minutes ahead will not be as it is now; trust the live time for the next few minutes, then fade into the usual time for that hour; checking arrival times against finished trips'
+  - id: who-was-there
+    title: 'Private phones, and phones that lie'
+    covers: 'a new trip id for every trip, the first and last few hundred metres left out of the saved history, how long history is kept, and why one phone can''t pull a street''s speed past the other votes; a trip id only for a signed-in app and one trip at a time; phones that move as one group, a bus or a cart of phones, share one vote; what this doesn''t stop'
+  - id: other-ways
+    title: 'Other ways, and a bigger map'
+    covers: 'one search backwards from a stadium that serves everyone driving there; work done ahead of time when the map is a country and a search takes seconds; a weighted average that trusts each source by its past error, in place of the vote'
+
+pictures:
+  - id: question
+    shows: 'Readings from sensors and phones in, a map and a route out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: no-cars
+    shows: 'The Old Tunnel''s sensor and the three things "0 cars" can mean, then how much of the time it was covered'
+    kind: 'three drawn road strips over a sensor, two stages'
+    look: sketch
+    where: [question, zero-cars]
+    stages: [counted, covered]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-sensor, fastest-way, phones, keep-in-memory, two-keys, middle-vote, five-votes, stuck-sensor, two-lines, one-snapshot, keep-the-route, count-places]
+    note: >-
+      Ingest servers, a log and one speed worker come at keep-in-memory; the speed worker splits into matchers and road workers at two-keys. History files and the nightly usual-speed job come at five-votes. The road table leaves at one-snapshot, and the nightly job also feeds the snapshot store. middle-vote and two-lines change only the road workers' note; zero-cars shows the stage before it.
+  - id: road-row
+    shows: 'Dock Bridge between two junctions, one way, and its row in the road table'
+    kind: 'small street drawing with a table row'
+    look: sketch
+    where: one-sensor
+  - id: ways
+    shows: 'Noor''s ways to the hospital with their arrival times: a usual day, then with the tunnel stopped, then the bridge'
+    kind: 'hand-drawn street map, two stages'
+    look: sketch
+    where: [fastest-way, zero-cars, keep-the-route]
+    stages: [usual-day, tunnel, truck]
+  - id: which-road
+    shows: 'Four positions of one phone: the ramp, then between Dock Bridge and Quay Street'
+    kind: 'street drawing with points'
+    look: sketch
+    where: phones
+    stages: [nearest, all-four]
+  - id: last-thirty
+    shows: 'Dock Bridge''s readings on the log, with the last 30 seconds kept in memory and one row out'
+    kind: 'hand-drawn strip with a window'
+    look: sketch
+    where: keep-in-memory
+  - id: by-trip-by-road
+    shows: 'Points split by trip for the matchers, then by road for the road workers'
+    kind: 'hand-made drawing of lanes, animated'
+    look: sketch
+    where: two-keys
+  - id: votes-bridge
+    shows: 'Dock Bridge''s five votes in a line, with the average and the middle'
+    kind: 'a row of drawn vote cards'
+    look: sketch
+    where: middle-vote
+    note: 'The same drawing three times, for three roads, so the reader sees that only the voters change.'
+  - id: votes-park
+    shows: 'Park Street''s one phone, then five votes from three sources'
+    kind: 'the same vote cards'
+    look: sketch
+    where: five-votes
+  - id: votes-stuck
+    shows: 'Park Street at 03:40: the sensor''s stopped votes, then the usual speed in their places'
+    kind: 'the same vote cards'
+    look: sketch
+    where: stuck-sensor
+  - id: sensor-says
+    shows: 'Empty, standing still, broken: the report, the count, the time covered, and who gets the votes'
+    kind: 'grid, three rows'
+    look: clean
+    where: zero-cars
+  - id: two-lines
+    shows: 'Dock Bridge''s speed from 08:40 as the queue drains, with the two lines'
+    kind: 'hand-drawn line between two levels, with a colour strip under it'
+    look: sketch
+    where: two-lines
+  - id: same-file
+    shows: 'One snapshot, loaded by the route servers and cut into squares for the maps'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-snapshot
+  - id: add-up
+    shows: 'The roads ahead of Noor with their times, ten seconds ago and now'
+    kind: 'two rows of drawn cards'
+    look: sketch
+    where: keep-the-route
+  - id: minute-budget
+    shows: 'From the truck stopping to Noor''s phone: each wait at its slowest, against the minute'
+    kind: 'bands on a time axis'
+    look: clean
+    where: keep-the-route
+    note: 'At most four bands a chart: join loading with the next check, and searching with answering, or draw the parts as series.'
+  - id: herd
+    shows: 'The bridge''s drivers at the turn-off: all to Canal Road, then a place for each'
+    kind: 'hand-drawn fork with cars, two stages'
+    look: sketch
+    where: count-places
+    stages: [all-one-way, places]
+  - id: flow-point
+    shows: 'One phone on the bridge, to the bridge''s speed'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-publish
+    shows: 'The next file, to route servers and maps'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: flow-recheck
+    shows: 'A slow road ahead, to a new way'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where, and for how long'
+    kind: tables
+    look: clean
+    where: final
+  - id: red-light
+    shows: 'Phones before a light over one full turn: stopped, then across'
+    kind: 'timeline drawn by hand'
+    look: sketch
+    where: 'go deeper'
+  - id: worker-stops
+    shows: 'A road worker dies, and its replacement reads 30 seconds from the log again'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
