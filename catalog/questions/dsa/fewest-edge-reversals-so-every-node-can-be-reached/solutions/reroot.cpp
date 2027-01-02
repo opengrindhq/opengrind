@@ -34,8 +34,9 @@ public:
         vector<int> answer(n, 0);
         answer[0] = base;
         for (size_t i = 1; i < order.size(); i++) {
-            int y = order[i];
-            answer[y] = answer[parent[y]] + delta[y];
+            int child = order[i];
+            int p = parent[child];
+            answer[child] = answer[p] + delta[child];
         }
         return answer;
     }

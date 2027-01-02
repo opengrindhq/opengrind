@@ -28,8 +28,9 @@ function minEdgeReversals(n, edges) {
   const answer = new Array(n).fill(0);
   answer[0] = base;
   for (let i = 1; i < order.length; i++) {
-    const y = order[i];
-    answer[y] = answer[parent[y]] + delta[y];
+    const child = order[i];
+    const p = parent[child];
+    answer[child] = answer[p] + delta[child];
   }
   return answer;
 }
