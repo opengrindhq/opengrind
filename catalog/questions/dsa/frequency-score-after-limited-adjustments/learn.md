@@ -23,7 +23,7 @@ A group is cheapest to make equal at its middle value, because that value lies b
 ## Traps
 
 - **Meeting at the largest value.** Ask: "What if the largest one came down a little?" Let them run `middle-not-largest`.
-- **Forgetting to sort.** Ask: "Is the value at the middle place the middle value?" Let them run `falling-run`.
+- **Forgetting to sort.** Ask: "Are the values before the middle place really the smaller ones?" Let them run `falling-run`.
 - **Stopping one short of the budget.** Ask: "Can you spend every operation you are allowed?" Let them run `example-4`.
 - **Running totals kept in 32 bits.** In C++ and Java, ask: "How large can the sum of the list get?" Let them run `spread-some-budget`.
 

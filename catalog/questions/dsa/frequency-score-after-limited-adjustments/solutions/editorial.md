@@ -46,7 +46,7 @@ Dropping stops as soon as the window fits. So for each `right` we measure the la
 
 <figure data-figure="largest-trap"></figure>
 
-**Forgetting to sort.** The middle place then doesn't hold the middle value, and the two sums can go below zero. On `[9, 8, 7, 6, 5, 4, 3]` with `k = 4`, every window seems to fit. The code returns 7, but the answer is 4.
+**Forgetting to sort.** The two sums need smaller values before the middle place. On `[9, 8, 7, 6, 5, 4, 3]` with `k = 4` they are larger. Both sums go below zero, and every window seems to fit. The code returns 7, but the answer is 4.
 
 **Small integers.** The running totals can reach 100,000 × 1,000,000,000, or 10^14. In C++ and Java, use 64-bit integers for them and for the cost.
 
