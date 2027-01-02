@@ -5,15 +5,23 @@ using namespace std;
 class Solution {
 public:
     long long maximumTotalCost(vector<int>& nums) {
-        long long bestEven = 0, bestOdd = -(1LL << 60);
-        long long alt = 0, best = 0;
+        long long bestEven = 0;            // best head start among the even cuts
+        long long bestOdd = -(1LL << 60);  // no odd cut yet
+        long long alt = 0;                 // running sum with signs + - + - from index 0
+        long long best = 0;
         for (size_t i = 0; i < nums.size(); i++) {
-            long long altNext = alt + (i % 2 == 0 ? (long long)nums[i] : -(long long)nums[i]);
-            best = max(altNext + bestEven, bestOdd - altNext);
-            size_t j = i + 1;
-            if (j % 2 == 0) bestEven = max(bestEven, best - altNext);
-            else bestOdd = max(bestOdd, best + altNext);
-            alt = altNext;
+            alt += i % 2 == 0 ? (long long)nums[i] : -(long long)nums[i];
+            long long fromEven = alt + bestEven;
+            long long fromOdd = bestOdd - alt;
+            best = max(fromEven, fromOdd);
+            size_t cut = i + 1;
+            if (cut % 2 == 0) {
+                long long headStart = best - alt;
+                bestEven = max(bestEven, headStart);
+            } else {
+                long long headStart = best + alt;
+                bestOdd = max(bestOdd, headStart);
+            }
         }
         return best;
     }
