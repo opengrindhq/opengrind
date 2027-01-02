@@ -3,11 +3,8 @@ from collections import deque
 
 def min_journey(grid: list[list[str]]) -> int:
     n, m = len(grid), len(grid[0])
-    spots = {}
-    for r in range(n):
-        for c in range(m):
-            if grid[r][c] in 'SPD':
-                spots[grid[r][c]] = (r, c)
+    # Where each letter is. Only the entries for S, P and D are used.
+    spots = {grid[r][c]: (r, c) for r in range(n) for c in range(m)}
     sr, sc = spots['S']
     pr, pc = spots['P']
     er, ec = spots['D']
@@ -18,11 +15,13 @@ def min_journey(grid: list[list[str]]) -> int:
     queue = deque([(sr, sc)])
     while queue:
         r, c = queue.popleft()
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < n and 0 <= nc < m and dist[nr][nc] < 0 and grid[nr][nc] != '#':
-                dist[nr][nc] = dist[r][c] + 1
-                queue.append((nr, nc))
+        steps = dist[r][c] + 1  # what a neighbour reached from here gets
+        fresh = [(r + dr, c + dc) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                 if 0 <= r + dr < n and 0 <= c + dc < m
+                 and dist[r + dr][c + dc] < 0 and grid[r + dr][c + dc] != '#']
+        for nr, nc in fresh:
+            dist[nr][nc] = steps
+        queue.extend(fresh)
     if dist[pr][pc] < 0:
         return -1
 
@@ -35,7 +34,12 @@ def min_journey(grid: list[list[str]]) -> int:
             if r == pr and c == pc:
                 reach[r][c] = True
             else:
-                reach[r][c] = (r > pr and reach[r - 1][c]) or (c > pc and reach[r][c - 1])
+                from_above = r > pr and reach[r - 1][c]
+                from_left = c > pc and reach[r][c - 1]
+                reach[r][c] = from_above or from_left
     if not reach[er][ec]:
         return -1
-    return dist[pr][pc] + (er - pr) + (ec - pc)
+    # Every route down and right from P to D has this same length.
+    first = dist[pr][pc]
+    second = (er - pr) + (ec - pc)
+    return first + second

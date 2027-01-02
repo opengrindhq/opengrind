@@ -10,6 +10,8 @@ Each of `S`, `P` and `D` appears exactly once. The drone can fly over those thre
 
 The trip has two legs. First, without the package, the drone flies from `S` to `P`, one step at a time to a neighbouring cell: up, down, left or right. Then, carrying the package, it flies from `P` to `D`, and it can only step down or right.
 
+<figure data-figure="question"></figure>
+
 Return the fewest total steps for both legs together. If either leg cannot be flown, return -1.
 
 ## Constraints

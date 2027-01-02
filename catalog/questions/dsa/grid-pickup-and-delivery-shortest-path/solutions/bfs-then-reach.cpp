@@ -24,10 +24,11 @@ public:
             pair<int, int> cur = q.front();
             q.pop();
             int r = cur.first, c = cur.second;
+            int steps = dist[r][c] + 1;  // what a neighbour reached from here gets
             for (auto &d : dirs) {
                 int nr = r + d[0], nc = c + d[1];
                 if (nr >= 0 && nr < n && nc >= 0 && nc < m && dist[nr][nc] < 0 && grid[nr][nc] != '#') {
-                    dist[nr][nc] = dist[r][c] + 1;
+                    dist[nr][nc] = steps;
                     q.push({nr, nc});
                 }
             }
@@ -38,10 +39,18 @@ public:
         for (int r = pr; r < n; r++)
             for (int c = pc; c < m; c++) {
                 if (grid[r][c] == '#') continue;
-                if (r == pr && c == pc) reach[r][c] = true;
-                else reach[r][c] = (r > pr && reach[r - 1][c]) || (c > pc && reach[r][c - 1]);
+                if (r == pr && c == pc) {
+                    reach[r][c] = true;
+                } else {
+                    bool fromAbove = r > pr && reach[r - 1][c];
+                    bool fromLeft = c > pc && reach[r][c - 1];
+                    reach[r][c] = fromAbove || fromLeft;
+                }
             }
         if (!reach[er][ec]) return -1;
-        return dist[pr][pc] + (er - pr) + (ec - pc);
+        // Every route down and right from P to D has this same length.
+        int first = dist[pr][pc];
+        int second = (er - pr) + (ec - pc);
+        return first + second;
     }
 };
