@@ -1,6 +1,8 @@
-You are given the result of each game, in order. Each result is `A` when Team A won that game, or `B` when Team B won it.
+Two teams, A and B, play a series of games. You are given `outcomes`, one letter per game in the order played: `A` when Team A won that game, `B` when Team B won it.
 
-Return the team that won more games, as `A` or `B`.
+<figure data-figure="question"></figure>
+
+Return the letter of the team that won more games.
 
 ## Constraints
 
