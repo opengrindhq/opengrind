@@ -1,5 +1,5 @@
 def largest_even_subsequence(digits: str) -> str:
-    # Wrong on purpose: take the largest digit that can still be completed at each step,
+    # Wrong on purpose: for each place, take the largest digit that can still be completed,
     # ignoring that a longer number is always larger.
     n = len(digits)
     last = [-1] * 10
