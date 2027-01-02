@@ -23,7 +23,7 @@ A piece that fits in a letter's fourth longest block also fits in the three long
 
 - **Looking only at the longest block.** Ask: "Can a copy from another block help?" Let them run `two-long-blocks`, where two copies in one block and one in the other win.
 - **Leaving one spare letter for three copies.** Ask: "How many places does mmmm start in mmmmm?" Let them run `five-m`.
-- **Forgetting that two copies need a spare letter.** Taking `second` alone for the two-block case returns 3 on `example-1`. Ask how many copies of `aaa` two blocks of three hold.
+- **Forgetting that two copies need a spare letter.** Ask: "How many copies of aaa do two blocks of three hold?" Let them run `example-1`, where taking the second length as it is returns 3.
 - **Keeping only different lengths.** Equal blocks each hold a copy of their own. Let them run `three-blocks-of-w`.
 - **Mixing letters, or returning 0.** Ask what three blocks of three different letters have in common. Let them run `all-different`.
 
