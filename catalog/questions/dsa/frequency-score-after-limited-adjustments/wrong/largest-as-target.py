@@ -11,9 +11,10 @@ def max_frequency_score(nums: list[int], k: int) -> int:
     for right in range(n):
         while True:
             target = a[right]
-            cost = target * (right - left + 1) - (prefix[right + 1] - prefix[left])
+            size = right - left + 1
+            cost = target * size - (prefix[right + 1] - prefix[left])
             if cost <= k:
                 break
             left += 1
-        best = max(best, right - left + 1)
+        best = max(best, size)
     return best
