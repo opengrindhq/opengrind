@@ -4,11 +4,11 @@ function groupDuplicateIndices(nums) {
         if (!positions.has(value)) positions.set(value, []);
         positions.get(value).push(i);
     });
-    const values = [...positions.keys()].sort((a, b) => a - b);
+    const keys = [...positions.keys()].sort((a, b) => a - b);
     const rows = [];
-    for (const value of values) {
-        const idx = positions.get(value);
-        if (idx.length > 1) rows.push([value, ...idx]);
+    for (const key of keys) {
+        const spots = positions.get(key);
+        if (spots.length > 1) rows.push([key, ...spots]);
     }
     return rows;
 }
