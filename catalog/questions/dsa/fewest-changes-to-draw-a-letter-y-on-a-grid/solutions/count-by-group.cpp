@@ -18,9 +18,13 @@ public:
         int yTotal = yCounts[0] + yCounts[1] + yCounts[2];
         int otherTotal = otherCounts[0] + otherCounts[1] + otherCounts[2];
         int best = INT_MAX;
-        for (int y = 0; y < 3; y++) {
-            for (int o = 0; o < 3; o++) {
-                if (y != o) best = min(best, (yTotal - yCounts[y]) + (otherTotal - otherCounts[o]));
+        for (int yValue = 0; yValue < 3; yValue++) {
+            for (int otherValue = 0; otherValue < 3; otherValue++) {
+                if (yValue == otherValue) continue;
+                int yChanges = yTotal - yCounts[yValue];
+                int otherChanges = otherTotal - otherCounts[otherValue];
+                int cost = yChanges + otherChanges;
+                best = min(best, cost);
             }
         }
         return best;

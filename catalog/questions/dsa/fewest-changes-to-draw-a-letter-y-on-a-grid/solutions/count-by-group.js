@@ -11,9 +11,13 @@ function minimumOperationsToWriteY(grid) {
     const yTotal = yCounts[0] + yCounts[1] + yCounts[2];
     const otherTotal = otherCounts[0] + otherCounts[1] + otherCounts[2];
     let best = Infinity;
-    for (let y = 0; y < 3; y++) {
-        for (let o = 0; o < 3; o++) {
-            if (y !== o) best = Math.min(best, (yTotal - yCounts[y]) + (otherTotal - otherCounts[o]));
+    for (let yValue = 0; yValue < 3; yValue++) {
+        for (let otherValue = 0; otherValue < 3; otherValue++) {
+            if (yValue === otherValue) continue;
+            const yChanges = yTotal - yCounts[yValue];
+            const otherChanges = otherTotal - otherCounts[otherValue];
+            const cost = yChanges + otherChanges;
+            best = Math.min(best, cost);
         }
     }
     return best;
