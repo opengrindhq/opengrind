@@ -9,5 +9,6 @@ def longest_substring_with_at_most_k_normal(s: str, is_normal: list[bool], k: in
             if is_normal[left]:
                 normals -= 1
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best

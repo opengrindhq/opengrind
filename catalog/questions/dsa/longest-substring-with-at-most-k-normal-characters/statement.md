@@ -1,6 +1,10 @@
-You are given a string `s` of lowercase letters `a` to `z`, and a list `is_normal` of the same length. Position `i` holds the character `s[i]`. It is normal when `is_normal[i]` is true, and special when it is false.
+You are given a string `s` of lowercase letters and a list `is_normal` of the same length. The character at position `i` is normal when `is_normal[i]` is true, and special when it is false.
 
-Return the length of the longest substring of `s` that contains at most `k` normal characters. A substring is a run of characters that sit next to each other. The answer can be 0, when no character can be used.
+<figure data-figure="question"></figure>
+
+Return the length of the longest substring of `s` that contains at most `k` normal characters. A substring is a run of characters that sit next to each other. It can hold any number of special characters.
+
+If `k` is 0 and every character is normal, return 0.
 
 ## Constraints
 

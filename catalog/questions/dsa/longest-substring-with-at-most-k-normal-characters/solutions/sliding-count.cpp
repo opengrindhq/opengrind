@@ -13,7 +13,8 @@ public:
                 if (isNormal[left]) normals--;
                 left++;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }
