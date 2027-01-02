@@ -11,7 +11,8 @@ class Solution {
             if (!present[v] || v == k) continue;
             // Score +1 for each copy of v, -1 for each copy of k, and find the best run.
             int current = 0;
-            for (int a : nums) {
+            for (int i = 0; i < nums.length; i++) {
+                int a = nums[i];
                 if (a == v) {
                     current++;
                     bestGain = Math.max(bestGain, current);
