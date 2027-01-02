@@ -1,6 +1,8 @@
-You have two energy drinks, A and B, and a plan for `n` hours numbered from 0. In hour `i`, drinking A adds `energy_drink_a[i]` to your energy, and drinking B adds `energy_drink_b[i]`. In each hour you drink at most one of them.
+You have two energy drinks, A and B, and a plan for `n` hours numbered from 0. Drinking A in hour `i` adds `energy_drink_a[i]` to your energy, and drinking B adds `energy_drink_b[i]`. In each hour you drink at most one of them.
 
-Staying on the same drink costs nothing. Switching to the other drink does: if your last drink was A in hour `i`, hour `i + 1` gives no energy, so the earliest you can drink B is hour `i + 2`. The same holds the other way round. You may start with either drink.
+You may start with either drink, and staying on it costs nothing. Switching costs an hour. If you drink A in hour `i`, the earliest you can drink B is hour `i + 2`, and you gain nothing in the hour between. The same holds from B to A.
+
+<figure data-figure="question"></figure>
 
 Return the largest total energy you can gain over the `n` hours.
 
