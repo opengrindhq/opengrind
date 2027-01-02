@@ -11,11 +11,11 @@ public:
         for (size_t i = 0; i < keys.size(); i++) {
             totals[keys[i]] += values[i];
         }
-        vector<string> out;
-        for (auto& entry : totals) {
-            if (entry.second != 0) out.push_back(entry.first);
+        vector<string> kept;
+        for (auto& [name, total] : totals) {
+            if (total != 0) kept.push_back(name);
         }
-        sort(out.begin(), out.end());
-        return out;
+        sort(kept.begin(), kept.end());
+        return kept;
     }
 };

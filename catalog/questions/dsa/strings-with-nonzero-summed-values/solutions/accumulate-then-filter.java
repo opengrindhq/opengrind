@@ -4,11 +4,13 @@ class Solution {
         for (int i = 0; i < keys.length; i++) {
             totals.merge(keys[i], (long) values[i], Long::sum);
         }
-        List<String> out = new ArrayList<>();
+        List<String> kept = new ArrayList<>();
         for (Map.Entry<String, Long> entry : totals.entrySet()) {
-            if (entry.getValue() != 0) out.add(entry.getKey());
+            String name = entry.getKey();
+            long total = entry.getValue();
+            if (total != 0) kept.add(name);
         }
-        Collections.sort(out);
-        return out;
+        Collections.sort(kept);
+        return kept;
     }
 }

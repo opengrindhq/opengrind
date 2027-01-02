@@ -3,10 +3,10 @@ function nonzeroSums(keys, values) {
     for (let i = 0; i < keys.length; i++) {
         totals.set(keys[i], (totals.get(keys[i]) || 0) + values[i]);
     }
-    const out = [];
-    for (const [key, total] of totals) {
-        if (total !== 0) out.push(key);
+    const kept = [];
+    for (const [name, total] of totals) {
+        if (total !== 0) kept.push(name);
     }
-    out.sort();
-    return out;
+    kept.sort();
+    return kept;
 }
