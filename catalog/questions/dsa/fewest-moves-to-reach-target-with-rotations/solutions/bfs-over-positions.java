@@ -5,36 +5,38 @@ class Solution {
 
     public int minimumMoves(int[][] grid) {
         int n = grid.length;
-        // dist[r][c][up] is the move count to reach that position, or -1 if not reached yet.
-        int[][][] dist = new int[n][n][2];
-        for (int[][] row : dist)
-            for (int[] cell : row) Arrays.fill(cell, -1);
+        // A position is the snake's upper-left cell (r, c), and up: 0 when it lies flat, 1 when it stands.
+        // moves[up][r][c] is the number of moves to reach that position, or -1 if it is not reached yet.
+        int[][][] moves = new int[2][n][n];
+        for (int[][] layer : moves)
+            for (int[] row : layer) Arrays.fill(row, -1);
         ArrayDeque<int[]> queue = new ArrayDeque<>();
-        dist[0][0][0] = 0;
+        moves[0][0][0] = 0;
         queue.add(new int[]{0, 0, 0});
         while (!queue.isEmpty()) {
-            int[] s = queue.poll();
-            int r = s[0], c = s[1], up = s[2];
-            int d = dist[r][c][up];
-            if (r == n - 1 && c == n - 2 && up == 0) return d;
-            List<int[]> next = new ArrayList<>();
+            int[] position = queue.poll();
+            int r = position[0], c = position[1], up = position[2];
+            int count = moves[up][r][c];
+            if (r == n - 1 && c == n - 2 && up == 0) return count;
+            List<int[]> options = new ArrayList<>();
             if (up == 1) {
                 if (isFree(grid, r, c + 1) && isFree(grid, r + 1, c + 1)) {
-                    next.add(new int[]{r, c + 1, 1});
-                    next.add(new int[]{r, c, 0});
+                    options.add(new int[]{r, c + 1, 1}); // slide right
+                    options.add(new int[]{r, c, 0});     // turn flat
                 }
-                if (isFree(grid, r + 2, c)) next.add(new int[]{r + 1, c, 1});
+                if (isFree(grid, r + 2, c)) options.add(new int[]{r + 1, c, 1}); // slide down
             } else {
-                if (isFree(grid, r, c + 2)) next.add(new int[]{r, c + 1, 0});
+                if (isFree(grid, r, c + 2)) options.add(new int[]{r, c + 1, 0}); // slide right
                 if (isFree(grid, r + 1, c) && isFree(grid, r + 1, c + 1)) {
-                    next.add(new int[]{r + 1, c, 0});
-                    next.add(new int[]{r, c, 1});
+                    options.add(new int[]{r + 1, c, 0}); // slide down
+                    options.add(new int[]{r, c, 1});     // turn upright
                 }
             }
-            for (int[] t : next) {
-                if (dist[t[0]][t[1]][t[2]] < 0) {
-                    dist[t[0]][t[1]][t[2]] = d + 1;
-                    queue.add(t);
+            for (int[] option : options) {
+                int nr = option[0], nc = option[1], nup = option[2];
+                if (moves[nup][nr][nc] < 0) {
+                    moves[nup][nr][nc] = count + 1;
+                    queue.add(option);
                 }
             }
         }
