@@ -4,8 +4,10 @@ class Solution {
         for (int x : arr) values.add(x);
         int n = arr.length;
         for (int i = 0; i < n; i++)
-            for (int j = i + 1; j < n; j++)
-                if (values.contains(arr[i] + arr[j])) return true;
+            for (int j = i + 1; j < n; j++) {
+                int total = arr[i] + arr[j];
+                if (values.contains(total)) return true;
+            }
         return false;
     }
 }

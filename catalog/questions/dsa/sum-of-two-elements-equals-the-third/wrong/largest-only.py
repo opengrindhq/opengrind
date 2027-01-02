@@ -3,7 +3,8 @@ def has_triplet(arr: list[int]) -> bool:
     target = max(arr)
     seen = set()
     for x in arr:
-        if target - x in seen:
+        need = target - x
+        if need in seen:
             return True
         seen.add(x)
     return False
