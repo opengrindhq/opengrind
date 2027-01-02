@@ -4,6 +4,7 @@ class Solution {
         for (int i = 0; i < s.length(); i++) {
             counts[s.charAt(i) - 'a']++;
         }
+        // Only letters that appear at least k times can be part of an answer.
         StringBuilder letters = new StringBuilder();
         for (int c = 0; c < 26; c++) {
             if (counts[c] >= k) {
@@ -14,18 +15,22 @@ class Solution {
         List<String> level = new ArrayList<>();
         level.add("");
         while (!level.isEmpty()) {
+            // A string that repeats k times has a prefix that does too, so only survivors get extended.
             List<String> survivors = new ArrayList<>();
             for (String seq : level) {
                 for (int i = 0; i < letters.length(); i++) {
                     String cand = seq + letters.charAt(i);
-                    if (repeats(s, cand, k)) {
+                    String wanted = cand.repeat(k);
+                    List<Integer> spots = earliestSpots(s, wanted);
+                    boolean fits = spots.size() == wanted.length();
+                    if (fits) {
                         survivors.add(cand);
                     }
                 }
             }
-            for (String cand : survivors) {
-                if (cand.length() > best.length() || (cand.length() == best.length() && cand.compareTo(best) > 0)) {
-                    best = cand;
+            for (String kept : survivors) {
+                if (kept.length() > best.length() || (kept.length() == best.length() && kept.compareTo(best) > 0)) {
+                    best = kept;
                 }
             }
             level = survivors;
@@ -33,17 +38,17 @@ class Solution {
         return best;
     }
 
-    private boolean repeats(String s, String seq, int k) {
-        int pos = 0;
-        for (int r = 0; r < k; r++) {
-            for (int i = 0; i < seq.length(); i++) {
-                pos = s.indexOf(seq.charAt(i), pos);
-                if (pos < 0) {
-                    return false;
-                }
-                pos++;
+    // Where each letter of wanted is found in s, always the earliest one left. Stops at the first letter not found.
+    private List<Integer> earliestSpots(String s, String wanted) {
+        List<Integer> spots = new ArrayList<>();
+        int spot = -1;
+        for (int i = 0; i < wanted.length(); i++) {
+            spot = s.indexOf(wanted.charAt(i), spot + 1);
+            if (spot < 0) {
+                break;
             }
+            spots.add(spot);
         }
-        return true;
+        return spots;
     }
 }

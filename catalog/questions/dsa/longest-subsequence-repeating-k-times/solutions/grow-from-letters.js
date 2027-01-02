@@ -6,35 +6,41 @@
 function longestSubsequenceRepeatedK(s, k) {
     const counts = new Array(26).fill(0);
     for (const ch of s) counts[ch.charCodeAt(0) - 97]++;
-    let letters = [];
+    // Only letters that appear at least k times can be part of an answer.
+    const letters = [];
     for (let c = 0; c < 26; c++) {
         if (counts[c] >= k) letters.push(String.fromCharCode(97 + c));
     }
-    const repeats = (seq) => {
-        let pos = 0;
-        for (let r = 0; r < k; r++) {
-            for (const ch of seq) {
-                pos = s.indexOf(ch, pos);
-                if (pos < 0) return false;
-                pos++;
-            }
-        }
-        return true;
-    };
     let best = "";
     let level = [""];
     while (level.length > 0) {
+        // A string that repeats k times has a prefix that does too, so only survivors get extended.
         const survivors = [];
         for (const seq of level) {
             for (const ch of letters) {
                 const cand = seq + ch;
-                if (repeats(cand)) survivors.push(cand);
+                const wanted = cand.repeat(k);
+                const spots = earliestSpots(s, wanted);
+                const fits = spots.length === wanted.length;
+                if (fits) survivors.push(cand);
             }
         }
-        for (const cand of survivors) {
-            if (cand.length > best.length || (cand.length === best.length && cand > best)) best = cand;
+        for (const kept of survivors) {
+            if (kept.length > best.length || (kept.length === best.length && kept > best)) best = kept;
         }
         level = survivors;
     }
     return best;
+}
+
+// Where each letter of wanted is found in s, always the earliest one left. Stops at the first letter not found.
+function earliestSpots(s, wanted) {
+    const spots = [];
+    let spot = -1;
+    for (const ch of wanted) {
+        spot = s.indexOf(ch, spot + 1);
+        if (spot < 0) break;
+        spots.push(spot);
+    }
+    return spots;
 }
