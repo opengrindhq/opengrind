@@ -2,6 +2,8 @@ You are given `similar`, a list of lists. `similar[i]` lists the movies similar 
 
 Given a `clicked` movie and a number `k`, return up to `k` movies from `similar[clicked]`, in the same order. A list may contain the same movie more than once; repeats are kept as they appear. If that list has fewer than `k` movies, return all of them. If it is empty or `k` is 0, return an empty list.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= len(similar) <= 10^5`
